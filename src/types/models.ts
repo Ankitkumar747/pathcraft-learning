@@ -1,0 +1,322 @@
+export type RoadmapMode = 'skill' | 'academic';
+export type SkillLevel = 'Beginner' | 'Intermediate' | 'Advanced' | 'Academic';
+export type TopicStatus = 'locked' | 'unlocked' | 'completed';
+export type SubtopicStatus = 'pending' | 'current' | 'completed';
+export type ResourceType = 'youtube' | 'documentation' | 'article' | 'tutorial' | 'reference';
+export type VerificationStatus = 'verified' | 'ai_suggested' | 'unable_to_verify';
+export type ReportStatus = 'open' | 'reviewing' | 'resolved' | 'dismissed';
+
+export interface UserProfile {
+  uid: string;
+  displayName: string;
+  email: string;
+  photoURL?: string;
+  preferredLanguage?: string;
+  learningGoal?: string;
+  bio?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface StageOrUnitMeta {
+  id: string;
+  title: string;
+  description?: string;
+  order: number;
+}
+
+export interface Roadmap {
+  id: string;
+  userId: string;
+  title: string;
+  mode: RoadmapMode;
+  subjectOrSkill: string;
+  skillLevel: SkillLevel;
+  learningGoal?: string;
+  preferredLanguage?: string;
+  syllabusFileName?: string;
+  syllabusStorageUrl?: string;
+  totalTopics: number;
+  completedTopics: number;
+  progressPercent: number;
+  stagesOrUnits: StageOrUnitMeta[];
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PracticalExample {
+  title: string;
+  explanation: string;
+  codeSnippet?: string;
+  expectedOutput?: string;
+  scenarioContext?: string;
+}
+
+export interface PracticeExercise {
+  title: string;
+  prompt: string;
+  hint: string;
+  sampleSolution: string;
+}
+
+export interface TopicContent {
+  overview: {
+    introduction: string;
+    detailedExplanation: string;
+    importantConcepts: string[];
+  };
+  whyLearn: {
+    importance: string;
+    knowledgeProvided: string;
+    goalContribution: string;
+    dependentFutureTopics: string[];
+  };
+  realLifeApplications: {
+    useCases: string[];
+    industryApplications: string;
+    projectExamples: string;
+  };
+  practicalExamples: {
+    isProgramming: boolean;
+    examples: PracticalExample[];
+  };
+  studyMaterials: {
+    topicNotes: string;
+    revisionPoints: string[];
+  };
+  practiceExercises: PracticeExercise[];
+}
+
+export interface Topic {
+  id: string;
+  userId: string;
+  roadmapId: string;
+  stageOrUnitId: string;
+  stageOrUnitTitle: string;
+  orderIndex: number;
+  title: string;
+  description?: string;
+  subtopics: string[];
+  prerequisites: string[];
+  prerequisiteTitles?: string[];
+  isPrerequisiteBridge: boolean;
+  learningObjectives: string[];
+  practicalTasks?: string[];
+  suggestedProjects?: string[];
+  status: TopicStatus;
+  passingScore: number;
+  bestScore: number;
+  attemptsCount: number;
+  passedAttemptId?: string;
+  contentCached: boolean;
+  content?: TopicContent;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface Subtopic {
+  id: string;
+  userId: string;
+  roadmapId: string;
+  topicId: string;
+  orderIndex: number;
+  title: string;
+  status: SubtopicStatus;
+  contentCached: boolean;
+  content?: TopicContent;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface AssessmentQuestion {
+  id: string;
+  prompt: string;
+  questionType: string;
+  options: string[];
+  conceptTag: string;
+}
+
+export interface Assessment {
+  id: string;
+  userId: string;
+  roadmapId: string;
+  topicId: string;
+  topicTitle: string;
+  passingScore: number;
+  questionsCount: number;
+  questions: AssessmentQuestion[];
+  answerToken: string;
+  createdAt?: unknown;
+}
+
+export interface GradedQuestionResult {
+  questionId: string;
+  prompt: string;
+  selectedIndex: number;
+  selectedText: string;
+  correctIndex: number;
+  correctText: string;
+  isCorrect: boolean;
+  explanation: string;
+  conceptTag: string;
+}
+
+export interface AssessmentAttempt {
+  id: string;
+  userId: string;
+  roadmapId: string;
+  topicId: string;
+  assessmentId: string;
+  score: number;
+  passed: boolean;
+  attemptNumber: number;
+  weakConcepts: string[];
+  resultsSummary: GradedQuestionResult[];
+  createdAt?: unknown;
+}
+
+export interface LearningProgress {
+  id: string;
+  userId: string;
+  totalRoadmaps: number;
+  totalTopics: number;
+  completedTopics: number;
+  totalAttempts: number;
+  averageScore: number;
+  lastActivityTitle?: string;
+  updatedAt?: unknown;
+}
+
+export interface LearningResource {
+  id: string;
+  userId: string;
+  roadmapId?: string;
+  topicId?: string;
+  subtopicId?: string;
+  title: string;
+  resourceType: ResourceType;
+  platform: string;
+  url: string;
+  relevantTopic: string;
+  description: string;
+  verificationStatus: VerificationStatus;
+  isCatalogItem: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+  timestamp: string;
+}
+
+export interface Conversation {
+  id: string;
+  userId: string;
+  roadmapId: string;
+  topicId: string;
+  topicTitle: string;
+  messages: ChatMessage[];
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ResourceReport {
+  id: string;
+  userId: string;
+  reporterEmail: string;
+  resourceId?: string;
+  resourceTitle: string;
+  resourceUrl?: string;
+  topicId?: string;
+  roadmapId?: string;
+  reason: string;
+  details?: string;
+  status: ReportStatus;
+  adminNotes?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface CatalogTopic {
+  id: string;
+  title: string;
+  category: string;
+  skillLevel: 'Beginner' | 'Intermediate' | 'Advanced';
+  prerequisites: string[];
+  description: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ExtractedSyllabus {
+  subjectName: string;
+  units: Array<{
+    id: string;
+    title: string;
+    topics: Array<{
+      id: string;
+      title: string;
+      description: string;
+      subtopics: string[];
+      learningObjectives: string[];
+    }>;
+  }>;
+  prerequisiteConcepts: Array<{
+    id: string;
+    title: string;
+    description: string;
+    subtopics: string[];
+    learningObjectives: string[];
+    included: boolean;
+  }>;
+}
+
+export interface PrebuiltResourceItem {
+  title: string;
+  resourceType: ResourceType;
+  platform: string;
+  url: string;
+  relevantTopic: string;
+  description: string;
+  verificationStatus: VerificationStatus;
+}
+
+export interface RoadmapTemplateTopic {
+  id: string;
+  title: string;
+  description: string;
+  subtopics: string[];
+  prerequisiteTitles?: string[];
+  isPrerequisiteBridge?: boolean;
+  learningObjectives: string[];
+  practicalTasks?: string[];
+  suggestedProjects?: string[];
+}
+
+export interface RoadmapTemplateStage {
+  id: string;
+  title: string;
+  description?: string;
+  order: number;
+  topics: RoadmapTemplateTopic[];
+}
+
+export interface RoadmapTemplate {
+  id: string;
+  title: string;
+  mode: RoadmapMode;
+  subjectOrSkill: string;
+  skillLevel: SkillLevel;
+  category: string;
+  description: string;
+  learningGoal?: string;
+  preferredLanguage?: string;
+  estimatedHours?: number;
+  topicsCount: number;
+  stagesOrUnits: RoadmapTemplateStage[];
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+

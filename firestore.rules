@@ -1,0 +1,584 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'emailankitkumar747@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt', 'grantedBy'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedAt', 'grantedBy'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.grantedAt is timestamp
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'preferredLanguage', 'learningGoal', 'bio', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000))
+        && (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage.size() <= 60))
+        && (!('learningGoal' in data) || (data.learningGoal is string && data.learningGoal.size() <= 300))
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 600))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoadmap(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'mode', 'subjectOrSkill', 'skillLevel', 'totalTopics', 'completedTopics', 'progressPercent', 'stagesOrUnits', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'mode', 'subjectOrSkill', 'skillLevel', 'learningGoal', 'preferredLanguage', 'syllabusFileName', 'syllabusStorageUrl', 'totalTopics', 'completedTopics', 'progressPercent', 'stagesOrUnits', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.mode in ['skill', 'academic']
+        && data.subjectOrSkill is string && data.subjectOrSkill.size() >= 1 && data.subjectOrSkill.size() <= 160
+        && data.skillLevel in ['Beginner', 'Intermediate', 'Advanced', 'Academic']
+        && (!('learningGoal' in data) || (data.learningGoal is string && data.learningGoal.size() <= 400))
+        && (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage.size() <= 60))
+        && (!('syllabusFileName' in data) || (data.syllabusFileName is string && data.syllabusFileName.size() <= 200))
+        && (!('syllabusStorageUrl' in data) || (data.syllabusStorageUrl is string && data.syllabusStorageUrl.size() <= 1500))
+        && data.totalTopics is int && data.totalTopics >= 1 && data.totalTopics <= 100
+        && data.completedTopics is int && data.completedTopics >= 0 && data.completedTopics <= data.totalTopics
+        && data.progressPercent is int && data.progressPercent >= 0 && data.progressPercent <= 100
+        && data.stagesOrUnits is list && data.stagesOrUnits.size() >= 1 && data.stagesOrUnits.size() <= 25
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTopic(data) {
+      return data.keys().hasAll(['id', 'userId', 'roadmapId', 'stageOrUnitId', 'stageOrUnitTitle', 'orderIndex', 'title', 'subtopics', 'prerequisites', 'isPrerequisiteBridge', 'learningObjectives', 'status', 'passingScore', 'bestScore', 'attemptsCount', 'contentCached', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'roadmapId', 'stageOrUnitId', 'stageOrUnitTitle', 'orderIndex', 'title', 'description', 'subtopics', 'prerequisites', 'prerequisiteTitles', 'isPrerequisiteBridge', 'learningObjectives', 'practicalTasks', 'suggestedProjects', 'status', 'passingScore', 'bestScore', 'attemptsCount', 'passedAttemptId', 'contentCached', 'content', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.roadmapId)
+        && data.stageOrUnitId is string && data.stageOrUnitId.size() >= 1 && data.stageOrUnitId.size() <= 128
+        && data.stageOrUnitTitle is string && data.stageOrUnitTitle.size() >= 1 && data.stageOrUnitTitle.size() <= 160
+        && data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 200
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && data.subtopics is list && data.subtopics.size() <= 20 && (data.subtopics.size() == 0 || data.subtopics[0] is string)
+        && data.prerequisites is list && data.prerequisites.size() <= 10 && (data.prerequisites.size() == 0 || data.prerequisites[0] is string)
+        && (!('prerequisiteTitles' in data) || (data.prerequisiteTitles is list && data.prerequisiteTitles.size() <= 10 && (data.prerequisiteTitles.size() == 0 || data.prerequisiteTitles[0] is string)))
+        && data.isPrerequisiteBridge is bool
+        && data.learningObjectives is list && data.learningObjectives.size() <= 15 && (data.learningObjectives.size() == 0 || data.learningObjectives[0] is string)
+        && (!('practicalTasks' in data) || (data.practicalTasks is list && data.practicalTasks.size() <= 10 && (data.practicalTasks.size() == 0 || data.practicalTasks[0] is string)))
+        && (!('suggestedProjects' in data) || (data.suggestedProjects is list && data.suggestedProjects.size() <= 10 && (data.suggestedProjects.size() == 0 || data.suggestedProjects[0] is string)))
+        && data.status in ['locked', 'unlocked', 'completed']
+        && data.passingScore is int && data.passingScore >= 50 && data.passingScore <= 100
+        && data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 100
+        && data.attemptsCount is int && data.attemptsCount >= 0 && data.attemptsCount <= 500
+        && (!('passedAttemptId' in data) || (data.passedAttemptId is string && data.passedAttemptId.size() <= 128))
+        && data.contentCached is bool
+        && (!('content' in data) || (data.content is map && data.content.keys().size() <= 12))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubtopic(data) {
+      return data.keys().hasAll(['id', 'userId', 'roadmapId', 'topicId', 'orderIndex', 'title', 'status', 'contentCached', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'roadmapId', 'topicId', 'orderIndex', 'title', 'status', 'contentCached', 'content', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.roadmapId)
+        && isValidId(data.topicId)
+        && data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 20
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.status in ['pending', 'current', 'completed']
+        && data.contentCached is bool
+        && (!('content' in data) || (data.content is map && data.content.keys().size() <= 12))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssessment(data) {
+      return data.keys().hasAll(['id', 'userId', 'roadmapId', 'topicId', 'topicTitle', 'passingScore', 'questionsCount', 'questions', 'answerToken', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'roadmapId', 'topicId', 'topicTitle', 'passingScore', 'questionsCount', 'questions', 'answerToken', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.roadmapId)
+        && isValidId(data.topicId)
+        && data.topicTitle is string && data.topicTitle.size() >= 1 && data.topicTitle.size() <= 200
+        && data.passingScore is int && data.passingScore >= 50 && data.passingScore <= 100
+        && data.questionsCount is int && data.questionsCount >= 1 && data.questionsCount <= 15
+        && data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 15
+        && data.answerToken is string && data.answerToken.size() >= 10 && data.answerToken.size() <= 20000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAttempt(data) {
+      return data.keys().hasAll(['id', 'userId', 'roadmapId', 'topicId', 'assessmentId', 'score', 'passed', 'attemptNumber', 'weakConcepts', 'resultsSummary', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'roadmapId', 'topicId', 'assessmentId', 'score', 'passed', 'attemptNumber', 'weakConcepts', 'resultsSummary', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.roadmapId)
+        && isValidId(data.topicId)
+        && isValidId(data.assessmentId)
+        && data.score is int && data.score >= 0 && data.score <= 100
+        && data.passed is bool
+        && data.attemptNumber is int && data.attemptNumber >= 1 && data.attemptNumber <= 500
+        && data.weakConcepts is list && data.weakConcepts.size() <= 10 && (data.weakConcepts.size() == 0 || data.weakConcepts[0] is string)
+        && data.resultsSummary is list && data.resultsSummary.size() <= 15
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLearningProgress(data, progressId) {
+      return data.keys().hasAll(['id', 'userId', 'totalRoadmaps', 'totalTopics', 'completedTopics', 'totalAttempts', 'averageScore', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'totalRoadmaps', 'totalTopics', 'completedTopics', 'totalAttempts', 'averageScore', 'lastActivityTitle', 'updatedAt'])
+        && data.id == progressId
+        && isValidId(data.id)
+        && data.userId == progressId
+        && data.totalRoadmaps is int && data.totalRoadmaps >= 0 && data.totalRoadmaps <= 500
+        && data.totalTopics is int && data.totalTopics >= 0 && data.totalTopics <= 5000
+        && data.completedTopics is int && data.completedTopics >= 0 && data.completedTopics <= data.totalTopics
+        && data.totalAttempts is int && data.totalAttempts >= 0 && data.totalAttempts <= 5000
+        && data.averageScore is int && data.averageScore >= 0 && data.averageScore <= 100
+        && (!('lastActivityTitle' in data) || (data.lastActivityTitle is string && data.lastActivityTitle.size() <= 200))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLearningResource(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'resourceType', 'platform', 'url', 'relevantTopic', 'description', 'verificationStatus', 'isCatalogItem', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'roadmapId', 'topicId', 'subtopicId', 'title', 'resourceType', 'platform', 'url', 'relevantTopic', 'description', 'verificationStatus', 'isCatalogItem', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && (!('roadmapId' in data) || (data.roadmapId is string && data.roadmapId.size() <= 128))
+        && (!('topicId' in data) || (data.topicId is string && data.topicId.size() <= 128))
+        && (!('subtopicId' in data) || (data.subtopicId is string && data.subtopicId.size() <= 128))
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.resourceType in ['youtube', 'documentation', 'article', 'tutorial', 'reference']
+        && data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 100
+        && data.url is string && data.url.size() <= 1000
+        && data.relevantTopic is string && data.relevantTopic.size() >= 1 && data.relevantTopic.size() <= 200
+        && data.description is string && data.description.size() <= 600
+        && data.verificationStatus in ['verified', 'ai_suggested', 'unable_to_verify']
+        && data.isCatalogItem is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['id', 'userId', 'roadmapId', 'topicId', 'topicTitle', 'messages', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'roadmapId', 'topicId', 'topicTitle', 'messages', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.roadmapId)
+        && isValidId(data.topicId)
+        && data.topicTitle is string && data.topicTitle.size() >= 1 && data.topicTitle.size() <= 200
+        && data.messages is list && data.messages.size() <= 50
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['id', 'userId', 'reporterEmail', 'resourceTitle', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'reporterEmail', 'resourceId', 'resourceTitle', 'resourceUrl', 'topicId', 'roadmapId', 'reason', 'details', 'status', 'adminNotes', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.reporterEmail is string && data.reporterEmail.size() >= 3 && data.reporterEmail.size() <= 254
+        && (!('resourceId' in data) || (data.resourceId is string && data.resourceId.size() <= 128))
+        && data.resourceTitle is string && data.resourceTitle.size() >= 1 && data.resourceTitle.size() <= 200
+        && (!('resourceUrl' in data) || (data.resourceUrl is string && data.resourceUrl.size() <= 1000))
+        && (!('topicId' in data) || (data.topicId is string && data.topicId.size() <= 128))
+        && (!('roadmapId' in data) || (data.roadmapId is string && data.roadmapId.size() <= 128))
+        && data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 120
+        && (!('details' in data) || (data.details is string && data.details.size() <= 1000))
+        && data.status in ['open', 'reviewing', 'resolved', 'dismissed']
+        && (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCatalogTopic(data) {
+      return data.keys().hasAll(['id', 'title', 'category', 'skillLevel', 'prerequisites', 'description', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'category', 'skillLevel', 'prerequisites', 'description', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 120
+        && data.skillLevel in ['Beginner', 'Intermediate', 'Advanced']
+        && data.prerequisites is list && data.prerequisites.size() <= 15 && (data.prerequisites.size() == 0 || data.prerequisites[0] is string)
+        && data.description is string && data.description.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoadmapTemplate(data) {
+      return data.keys().hasAll(['id', 'title', 'mode', 'subjectOrSkill', 'skillLevel', 'category', 'description', 'topicsCount', 'stagesOrUnits', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'mode', 'subjectOrSkill', 'skillLevel', 'category', 'description', 'learningGoal', 'preferredLanguage', 'estimatedHours', 'topicsCount', 'stagesOrUnits', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.mode in ['skill', 'academic']
+        && data.subjectOrSkill is string && data.subjectOrSkill.size() >= 1 && data.subjectOrSkill.size() <= 160
+        && data.skillLevel in ['Beginner', 'Intermediate', 'Advanced', 'Academic']
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 100
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 500
+        && (!('learningGoal' in data) || (data.learningGoal is string && data.learningGoal.size() <= 400))
+        && (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage.size() <= 60))
+        && (!('estimatedHours' in data) || (data.estimatedHours is int && data.estimatedHours >= 1 && data.estimatedHours <= 1000))
+        && data.topicsCount is int && data.topicsCount >= 1 && data.topicsCount <= 100
+        && data.stagesOrUnits is list && data.stagesOrUnits.size() >= 1 && data.stagesOrUnits.size() <= 25
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdminRecord(incoming()) && incoming().uid == uid && incoming().grantedAt == request.time;
+      allow update: if isValidId(uid) && isAdmin() && isValidAdminRecord(incoming()) && incoming().uid == existing().uid && incoming().grantedAt == existing().grantedAt;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUserProfile(incoming(), userId) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'preferredLanguage', 'learningGoal', 'bio', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /roadmaps/{roadmapId} {
+      allow get: if isValidId(roadmapId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(roadmapId)
+        && isVerifiedUser()
+        && isValidRoadmap(incoming())
+        && incoming().id == roadmapId
+        && incoming().userId == request.auth.uid
+        && incoming().completedTopics == 0
+        && incoming().progressPercent == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(roadmapId)
+        && isVerifiedUser()
+        && isValidRoadmap(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().mode == existing().mode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['completedTopics', 'progressPercent', 'updatedAt'])
+            )
+          )
+        );
+      allow delete: if isValidId(roadmapId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /topics/{topicId} {
+      allow get: if isValidId(topicId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(topicId)
+        && isVerifiedUser()
+        && isValidTopic(incoming())
+        && incoming().id == topicId
+        && incoming().userId == request.auth.uid
+        && incoming().bestScore == 0
+        && incoming().attemptsCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/roadmaps/$(incoming().roadmapId))
+        && get(/databases/$(database)/documents/roadmaps/$(incoming().roadmapId)).data.userId == request.auth.uid;
+      allow update: if isValidId(topicId)
+        && isVerifiedUser()
+        && isValidTopic(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().roadmapId == existing().roadmapId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid && (
+              // Action 1: Save cached AI study content without changing status
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['content', 'contentCached', 'updatedAt']) &&
+                incoming().status == existing().status
+              ) ||
+              // Action 2: Record failed attempt without unlocking/completing
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['attemptsCount', 'bestScore', 'updatedAt']) &&
+                incoming().status == existing().status &&
+                incoming().attemptsCount == existing().attemptsCount + 1
+              ) ||
+              // Action 3: Complete topic via verified passing assessment attempt in atomic batch
+              (
+                existing().status == 'unlocked' &&
+                incoming().status == 'completed' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'attemptsCount', 'bestScore', 'passedAttemptId', 'updatedAt']) &&
+                incoming().attemptsCount == existing().attemptsCount + 1 &&
+                isValidId(incoming().passedAttemptId) &&
+                getAfter(/databases/$(database)/documents/assessmentAttempts/$(incoming().passedAttemptId)).data.passed == true &&
+                getAfter(/databases/$(database)/documents/assessmentAttempts/$(incoming().passedAttemptId)).data.userId == request.auth.uid &&
+                getAfter(/databases/$(database)/documents/assessmentAttempts/$(incoming().passedAttemptId)).data.topicId == topicId
+              ) ||
+              // Action 4: Unlock topic only when prerequisite is completed
+              (
+                existing().status == 'locked' &&
+                incoming().status == 'unlocked' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                (
+                  existing().prerequisites.size() == 0 ||
+                  (
+                    getAfter(/databases/$(database)/documents/topics/$(existing().prerequisites[0])).data.status == 'completed' &&
+                    (existing().prerequisites.size() <= 1 || getAfter(/databases/$(database)/documents/topics/$(existing().prerequisites[1])).data.status == 'completed') &&
+                    (existing().prerequisites.size() <= 2 || getAfter(/databases/$(database)/documents/topics/$(existing().prerequisites[2])).data.status == 'completed')
+                  )
+                )
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(topicId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /subtopics/{subtopicId} {
+      allow get: if isValidId(subtopicId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(subtopicId)
+        && isVerifiedUser()
+        && isValidSubtopic(incoming())
+        && incoming().id == subtopicId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/topics/$(incoming().topicId))
+        && get(/databases/$(database)/documents/topics/$(incoming().topicId)).data.userId == request.auth.uid
+        && get(/databases/$(database)/documents/topics/$(incoming().topicId)).data.roadmapId == incoming().roadmapId;
+      allow update: if isValidId(subtopicId)
+        && isVerifiedUser()
+        && isValidSubtopic(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().roadmapId == existing().roadmapId
+        && incoming().topicId == existing().topicId
+        && incoming().orderIndex == existing().orderIndex
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'content', 'contentCached', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(subtopicId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /assessments/{assessmentId} {
+      allow get: if isValidId(assessmentId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(assessmentId)
+        && isVerifiedUser()
+        && isValidAssessment(incoming())
+        && incoming().id == assessmentId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/topics/$(incoming().topicId))
+        && get(/databases/$(database)/documents/topics/$(incoming().topicId)).data.userId == request.auth.uid;
+      allow update: if isValidId(assessmentId) && isAdmin();
+      allow delete: if isValidId(assessmentId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /assessmentAttempts/{attemptId} {
+      allow get: if isValidId(attemptId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(attemptId)
+        && isVerifiedUser()
+        && isValidAttempt(incoming())
+        && incoming().id == attemptId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/topics/$(incoming().topicId))
+        && get(/databases/$(database)/documents/topics/$(incoming().topicId)).data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(attemptId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /learningProgress/{progressId} {
+      allow get: if isValidId(progressId) && isSignedIn() && (isOwner(progressId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(progressId)
+        && isVerifiedUser()
+        && isOwner(progressId)
+        && isValidLearningProgress(incoming(), progressId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(progressId)
+        && isVerifiedUser()
+        && (isOwner(progressId) || isAdmin())
+        && isValidLearningProgress(incoming(), progressId)
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['totalRoadmaps', 'totalTopics', 'completedTopics', 'totalAttempts', 'averageScore', 'lastActivityTitle', 'updatedAt']);
+      allow delete: if isValidId(progressId) && isAdmin();
+    }
+
+    match /learningResources/{resourceId} {
+      allow get: if isValidId(resourceId) && isSignedIn() && (existing().isCatalogItem == true || existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().isCatalogItem == true || existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(resourceId)
+        && isVerifiedUser()
+        && isValidLearningResource(incoming())
+        && incoming().id == resourceId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().userId == request.auth.uid && incoming().isCatalogItem == false)
+        );
+      allow update: if isValidId(resourceId)
+        && isVerifiedUser()
+        && isValidLearningResource(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid && existing().isCatalogItem == false && incoming().isCatalogItem == false && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'url', 'description', 'verificationStatus', 'updatedAt']))
+        );
+      allow delete: if isValidId(resourceId) && isVerifiedUser() && (isAdmin() || (existing().userId == request.auth.uid && existing().isCatalogItem == false));
+    }
+
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(conversationId)
+        && isVerifiedUser()
+        && isValidConversation(incoming())
+        && incoming().id == conversationId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(conversationId)
+        && isVerifiedUser()
+        && isValidConversation(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().roadmapId == existing().roadmapId
+        && incoming().topicId == existing().topicId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['messages', 'updatedAt'])));
+      allow delete: if isValidId(conversationId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidReport(incoming())
+        && incoming().id == reportId
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId)
+        && isAdmin()
+        && isValidReport(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']);
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /catalogTopics/{catalogId} {
+      allow get: if isValidId(catalogId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(catalogId)
+        && isAdmin()
+        && isValidCatalogTopic(incoming())
+        && incoming().id == catalogId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(catalogId)
+        && isAdmin()
+        && isValidCatalogTopic(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'skillLevel', 'prerequisites', 'description', 'updatedAt']);
+      allow delete: if isValidId(catalogId) && isAdmin();
+    }
+
+    match /roadmapTemplates/{templateId} {
+      allow get: if isValidId(templateId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(templateId)
+        && isAdmin()
+        && isValidRoadmapTemplate(incoming())
+        && incoming().id == templateId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(templateId)
+        && isAdmin()
+        && isValidRoadmapTemplate(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mode', 'subjectOrSkill', 'skillLevel', 'category', 'description', 'learningGoal', 'preferredLanguage', 'estimatedHours', 'topicsCount', 'stagesOrUnits', 'updatedAt']);
+      allow delete: if isValidId(templateId) && isAdmin();
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "PathCraft Learning",
+  "description": "AI-powered personalized skill and academic syllabus roadmap learning platform with topic mastery, assessments, and progress tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

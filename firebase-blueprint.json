@@ -1,0 +1,315 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Verified administrator account entry.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "grantedAt": { "type": "string", "format": "date-time" },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["uid", "email", "grantedAt", "grantedBy"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated learner profile and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "preferredLanguage": { "type": "string", "maxLength": 60 },
+        "learningGoal": { "type": "string", "maxLength": 300 },
+        "bio": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "Roadmap": {
+      "title": "Roadmap",
+      "description": "Skill-based or Academic Syllabus-based learning roadmap.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "mode": { "type": "string", "enum": ["skill", "academic"] },
+        "subjectOrSkill": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "skillLevel": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced", "Academic"] },
+        "learningGoal": { "type": "string", "maxLength": 400 },
+        "preferredLanguage": { "type": "string", "maxLength": 60 },
+        "syllabusFileName": { "type": "string", "maxLength": 200 },
+        "syllabusStorageUrl": { "type": "string", "maxLength": 1500 },
+        "totalTopics": { "type": "integer" },
+        "completedTopics": { "type": "integer" },
+        "progressPercent": { "type": "integer" },
+        "stagesOrUnits": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "mode", "subjectOrSkill", "skillLevel", "totalTopics", "completedTopics", "progressPercent", "stagesOrUnits", "createdAt", "updatedAt"]
+    },
+    "Topic": {
+      "title": "Topic",
+      "description": "Individual topic inside a roadmap with unlock state and learning materials.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roadmapId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stageOrUnitId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "stageOrUnitTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "orderIndex": { "type": "integer" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "subtopics": { "type": "array" },
+        "prerequisites": { "type": "array" },
+        "prerequisiteTitles": { "type": "array" },
+        "isPrerequisiteBridge": { "type": "boolean" },
+        "learningObjectives": { "type": "array" },
+        "practicalTasks": { "type": "array" },
+        "suggestedProjects": { "type": "array" },
+        "status": { "type": "string", "enum": ["locked", "unlocked", "completed"] },
+        "passingScore": { "type": "integer" },
+        "bestScore": { "type": "integer" },
+        "attemptsCount": { "type": "integer" },
+        "passedAttemptId": { "type": "string", "maxLength": 128 },
+        "contentCached": { "type": "boolean" },
+        "content": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "roadmapId", "stageOrUnitId", "stageOrUnitTitle", "orderIndex", "title", "subtopics", "prerequisites", "isPrerequisiteBridge", "learningObjectives", "status", "passingScore", "bestScore", "attemptsCount", "contentCached", "createdAt", "updatedAt"]
+    },
+    "Subtopic": {
+      "title": "Subtopic",
+      "description": "Individual subtopic belonging to a parent roadmap topic with dedicated study content and progress status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roadmapId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderIndex": { "type": "integer" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "status": { "type": "string", "enum": ["pending", "current", "completed"] },
+        "contentCached": { "type": "boolean" },
+        "content": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "roadmapId", "topicId", "orderIndex", "title", "status", "contentCached", "createdAt", "updatedAt"]
+    },
+    "Assessment": {
+      "title": "Assessment",
+      "description": "Generated assessment metadata for a topic (answer keys remain protected).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roadmapId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "passingScore": { "type": "integer" },
+        "questionsCount": { "type": "integer" },
+        "questions": { "type": "array" },
+        "answerToken": { "type": "string", "maxLength": 20000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "roadmapId", "topicId", "topicTitle", "passingScore", "questionsCount", "questions", "answerToken", "createdAt"]
+    },
+    "AssessmentAttempt": {
+      "title": "AssessmentAttempt",
+      "description": "Server-graded assessment attempt record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roadmapId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assessmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "score": { "type": "integer" },
+        "passed": { "type": "boolean" },
+        "attemptNumber": { "type": "integer" },
+        "weakConcepts": { "type": "array" },
+        "resultsSummary": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "roadmapId", "topicId", "assessmentId", "score", "passed", "attemptNumber", "weakConcepts", "resultsSummary", "createdAt"]
+    },
+    "LearningProgress": {
+      "title": "LearningProgress",
+      "description": "Aggregated learner progress summary.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "totalRoadmaps": { "type": "integer" },
+        "totalTopics": { "type": "integer" },
+        "completedTopics": { "type": "integer" },
+        "totalAttempts": { "type": "integer" },
+        "averageScore": { "type": "integer" },
+        "lastActivityTitle": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "totalRoadmaps", "totalTopics", "completedTopics", "totalAttempts", "averageScore", "updatedAt"]
+    },
+    "LearningResource": {
+      "title": "LearningResource",
+      "description": "Topic learning resource or catalog item with verification status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roadmapId": { "type": "string", "maxLength": 128 },
+        "topicId": { "type": "string", "maxLength": 128 },
+        "subtopicId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "resourceType": { "type": "string", "enum": ["youtube", "documentation", "article", "tutorial", "reference"] },
+        "platform": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "url": { "type": "string", "maxLength": 1000 },
+        "relevantTopic": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 600 },
+        "verificationStatus": { "type": "string", "enum": ["verified", "ai_suggested", "unable_to_verify"] },
+        "isCatalogItem": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "resourceType", "platform", "url", "relevantTopic", "description", "verificationStatus", "isCatalogItem", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Topic-aware AI learning assistant conversation thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roadmapId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "messages": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "roadmapId", "topicId", "topicTitle", "messages", "createdAt", "updatedAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "User-submitted report of a broken or inaccurate learning resource.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "resourceId": { "type": "string", "maxLength": 128 },
+        "resourceTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "resourceUrl": { "type": "string", "maxLength": 1000 },
+        "topicId": { "type": "string", "maxLength": 128 },
+        "roadmapId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved", "dismissed"] },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "reporterEmail", "resourceTitle", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "CatalogTopic": {
+      "title": "CatalogTopic",
+      "description": "Admin-curated reference topic and prerequisite catalog entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "skillLevel": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"] },
+        "prerequisites": { "type": "array" },
+        "description": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "skillLevel", "prerequisites", "description", "createdAt", "updatedAt"]
+    },
+    "RoadmapTemplate": {
+      "title": "RoadmapTemplate",
+      "description": "Pre-stored reusable Skill-Based or Academic Syllabus-Based roadmap template.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "mode": { "type": "string", "enum": ["skill", "academic"] },
+        "subjectOrSkill": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "skillLevel": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced", "Academic"] },
+        "category": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "learningGoal": { "type": "string", "maxLength": 400 },
+        "preferredLanguage": { "type": "string", "maxLength": 60 },
+        "estimatedHours": { "type": "integer" },
+        "topicsCount": { "type": "integer" },
+        "stagesOrUnits": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "mode", "subjectOrSkill", "skillLevel", "category", "description", "topicsCount", "stagesOrUnits", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin authorization registry documents."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Student and admin profile records with PII isolation."
+    },
+    "/roadmaps/{roadmapId}": {
+      "schema": { "$ref": "#/entities/Roadmap" },
+      "description": "User learning roadmaps (skill-based and academic syllabus-based)."
+    },
+    "/topics/{topicId}": {
+      "schema": { "$ref": "#/entities/Topic" },
+      "description": "Ordered parent topics belonging to roadmaps with lock/completion state."
+    },
+    "/subtopics/{subtopicId}": {
+      "schema": { "$ref": "#/entities/Subtopic" },
+      "description": "Ordered subtopics inside parent topics with individual completion state and dedicated study material."
+    },
+    "/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/Assessment" },
+      "description": "Generated topic assessments."
+    },
+    "/assessmentAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/AssessmentAttempt" },
+      "description": "Immutable assessment attempt history."
+    },
+    "/learningProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/LearningProgress" },
+      "description": "User learning progress summary documents."
+    },
+    "/learningResources/{resourceId}": {
+      "schema": { "$ref": "#/entities/LearningResource" },
+      "description": "Topic learning resources and admin-curated resource catalog."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Topic-aware AI assistant conversations."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Reported learning resource issues for admin review."
+    },
+    "/catalogTopics/{catalogId}": {
+      "schema": { "$ref": "#/entities/CatalogTopic" },
+      "description": "Admin-curated topic and prerequisite catalog."
+    },
+    "/roadmapTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/RoadmapTemplate" },
+      "description": "Pre-stored reusable Skill-Based and Academic Syllabus-Based roadmap templates."
+    }
+  }
+}

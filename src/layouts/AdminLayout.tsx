@@ -1,0 +1,190 @@
+import { useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  AlertCircle,
+  BookOpen,
+  Layers,
+  Library,
+  LogOut,
+  Menu,
+  ShieldCheck,
+  Users,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { ThemeToggle } from '../components/ThemeToggle';
+
+interface AdminLayoutProps {
+  children: ReactNode;
+  breadcrumb?: string;
+}
+
+const adminNav = [
+  { label: 'Overview', to: '/admin', icon: ShieldCheck },
+  { label: 'Users', to: '/admin/users', icon: Users },
+  { label: 'Resources', to: '/admin/resources', icon: Library },
+  { label: 'Topic Catalog', to: '/admin/topics', icon: Layers },
+  { label: 'Reports', to: '/admin/reports', icon: AlertCircle },
+];
+
+export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
+  const { user, profile, logout } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const displayName = profile?.displayName || user?.displayName || 'Administrator';
+  const initials = displayName
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('') || 'A';
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login');
+  };
+
+  const SidebarContent = () => (
+    <div className="flex h-full flex-col">
+      <div className="flex h-20 items-center border-b border-zinc-200/80 px-5 dark:border-zinc-800/80">
+        <Link
+          to="/admin"
+          onClick={() => setMobileOpen(false)}
+          className="flex items-center gap-3 whitespace-nowrap text-base font-bold tracking-tight text-blue-950 dark:text-white"
+        >
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0071e3] text-white">
+            <ShieldCheck className="h-5 w-5" />
+          </span>
+          <span>
+            <span className="block">PathCraft Admin</span>
+            <span className="block text-[10px] font-medium tracking-[0.16em] text-zinc-500 dark:text-zinc-400">
+              PLATFORM MANAGEMENT
+            </span>
+          </span>
+        </Link>
+      </div>
+
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Admin navigation">
+        <p className="px-3 pb-2 text-xs font-medium text-zinc-400 dark:text-zinc-500">ADMINISTRATION</p>
+        {adminNav.map((item) => {
+          const Icon = item.icon;
+          const active =
+            item.to === '/admin'
+              ? location.pathname === item.to
+              : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
+
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              onClick={() => setMobileOpen(false)}
+              aria-current={active ? 'page' : undefined}
+              className={`flex items-center gap-3 rounded-r-lg border-l-2 px-3 py-2.5 text-sm transition-colors ${
+                active
+                  ? 'border-blue-600 bg-blue-50 font-semibold text-blue-950 dark:border-blue-400 dark:bg-blue-950/35 dark:text-blue-100'
+                  : 'border-transparent font-medium text-zinc-600 hover:bg-blue-50 hover:text-blue-950 dark:text-zinc-400 dark:hover:bg-zinc-900/60 dark:hover:text-zinc-100'
+              }`}
+            >
+              <Icon
+                className={`h-4 w-4 shrink-0 ${
+                  active ? 'text-blue-600 dark:text-blue-400' : 'text-zinc-400 dark:text-zinc-500'
+                }`}
+              />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+
+        <div className="mt-4 border-t border-zinc-200/80 pt-4 dark:border-zinc-800/80">
+          <Link
+            to="/dashboard"
+            onClick={() => setMobileOpen(false)}
+            className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-100/70 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-900/60 dark:hover:text-zinc-100"
+          >
+            <BookOpen className="h-4 w-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
+            <span>Student Workspace</span>
+          </Link>
+        </div>
+      </nav>
+
+      <div className="space-y-3 border-t border-zinc-200/80 p-3.5 dark:border-zinc-800/80">
+        <div className="flex items-center justify-between gap-2 px-1.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">
+              {initials}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{displayName}</p>
+              <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{user?.email}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            title="Sign out"
+            aria-label="Sign out"
+            className="shrink-0 rounded-lg p-2 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-red-600 dark:text-zinc-500 dark:hover:bg-zinc-900 dark:hover:text-red-400"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
+        <ThemeToggle className="w-full justify-center" />
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="workspace-background flex min-h-screen bg-[#F5F5F7] text-zinc-900 dark:bg-black dark:text-zinc-100">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-zinc-200/80 bg-white dark:border-zinc-800/80 dark:bg-zinc-950 lg:block">
+        <SidebarContent />
+      </aside>
+
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <button
+            type="button"
+            className="fixed inset-0 cursor-default bg-zinc-950/60 backdrop-blur-xs"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close admin navigation"
+          />
+          <aside className="relative z-10 h-full w-72 max-w-[85vw] border-r border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              className="absolute right-4 top-4 p-2 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+              aria-label="Close admin navigation"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <SidebarContent />
+          </aside>
+        </div>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-zinc-200/80 bg-white/90 px-4 backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/90 sm:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="-ml-2 rounded-lg p-2 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 lg:hidden"
+              aria-label="Open admin navigation"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <span className="truncate text-xs font-semibold text-zinc-600 dark:text-zinc-300 sm:text-sm">
+              {breadcrumb || 'Admin Console'}
+            </span>
+          </div>
+          <span className="hidden shrink-0 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200 sm:inline-flex">
+            Administrator
+          </span>
+        </header>
+
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-5 lg:p-6">{children}</main>
+      </div>
+    </div>
+  );
+}
