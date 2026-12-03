@@ -16,11 +16,12 @@ export function LoginPage() {
   } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from || '/dashboard';
+  const locationState = location.state as { from?: string; email?: string; message?: string } | null;
+  const from = locationState?.from || '/dashboard';
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(locationState?.email || '');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(locationState?.message || null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {

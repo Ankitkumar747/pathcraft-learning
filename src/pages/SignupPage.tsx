@@ -59,6 +59,20 @@ export function SignupPage() {
       await signUpWithEmail(name, email.trim(), password);
       navigate('/dashboard', { replace: true });
     } catch (err) {
+      const errorCode =
+        typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string'
+          ? err.code
+          : '';
+      if (errorCode === 'auth/email-already-in-use') {
+        navigate('/login', {
+          replace: true,
+          state: {
+            email: email.trim(),
+            message: 'An account with this email already exists. Sign in using your existing method.',
+          },
+        });
+        return;
+      }
       setError(formatFriendlyError(err, 'Registration failed.'));
     } finally {
       setLoading(false);
