@@ -519,7 +519,6 @@ export async function standardizeExistingUserRoadmaps(userId: string): Promise<{
     );
     const roadmapTopics = topics.filter((topic) => topic.roadmapId === roadmap.id);
     const changedStatuses = new Map<string, Topic['status']>();
-    const roadmapWrites: CurriculumMigrationWrite[] = [];
 
     for (const topic of roadmapTopics) {
       const sourceTopic = templateTopics.get(topic.title.toLowerCase()) || topic;
@@ -630,7 +629,7 @@ export async function standardizeExistingUserRoadmaps(userId: string): Promise<{
       }
 
       if (nextStatus !== topic.status) changedStatuses.set(topic.id, nextStatus);
-      if (topicWrites.length > 0) roadmapWrites.push(...topicWrites);
+      if (topicWrites.length > 0) writes.push(topicWrites);
     }
 
     const completedTopics = roadmapTopics.filter(
@@ -651,7 +650,7 @@ export async function standardizeExistingUserRoadmaps(userId: string): Promise<{
       roadmap.progressPercent !== progressPercent ||
       JSON.stringify(roadmap.stagesOrUnits || []) !== JSON.stringify(stagesOrUnits);
     if (roadmapNeedsUpdate) {
-      roadmapWrites.push({
+      writes.push([{
         type: 'update',
         ref: doc(db, 'roadmaps', roadmap.id),
         data: {
@@ -661,26 +660,28 @@ export async function standardizeExistingUserRoadmaps(userId: string): Promise<{
           stagesOrUnits,
           updatedAt: serverTimestamp(),
         },
-      });
+      }]);
       roadmapsUpdated++;
     }
-
-    if (roadmapWrites.length > 0) writes.push(roadmapWrites);
   }
 
   let batch = writeBatch(db);
   let batchSize = 0;
+  let groupsInBatch = 0;
+  const maxGroupsPerBatch = 4;
   for (const group of writes) {
-    if (batchSize + group.length > 450) {
+    if (batchSize + group.length > 450 || groupsInBatch >= maxGroupsPerBatch) {
       await batch.commit();
       batch = writeBatch(db);
       batchSize = 0;
+      groupsInBatch = 0;
     }
     for (const write of group) {
       if (write.type === 'set') batch.set(write.ref, write.data);
       else batch.update(write.ref, write.data);
     }
     batchSize += group.length;
+    groupsInBatch++;
   }
   if (batchSize > 0) await batch.commit();
 
