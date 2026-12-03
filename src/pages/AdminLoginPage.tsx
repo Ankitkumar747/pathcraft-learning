@@ -7,7 +7,16 @@ import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { formatFriendlyError } from '../utils/errorFormat';
 
 export function AdminLoginPage() {
-  const { user, isAdmin, loading: authLoading, signInWithGoogle, signInWithEmail, logout } = useAuth();
+  const {
+    user,
+    isAdmin,
+    loading: authLoading,
+    googleSignInError,
+    clearGoogleSignInError,
+    signInWithGoogle,
+    signInWithEmail,
+    logout,
+  } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -21,12 +30,18 @@ export function AdminLoginPage() {
     }
   }, [authLoading, isAdmin, navigate, user]);
 
+  useEffect(() => {
+    if (googleSignInError) {
+      setError(googleSignInError);
+    }
+  }, [googleSignInError]);
+
   const handleGoogleLogin = async () => {
     setError(null);
+    clearGoogleSignInError();
     setSubmitting(true);
     try {
       await signInWithGoogle();
-      navigate('/admin', { replace: true });
     } catch (err) {
       setError(formatFriendlyError(err, 'Google sign-in failed.'));
     } finally {

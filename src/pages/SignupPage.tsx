@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Compass, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -6,7 +6,14 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import { formatFriendlyError } from '../utils/errorFormat';
 
 export function SignupPage() {
-  const { signInWithGoogle, signUpWithEmail } = useAuth();
+  const {
+    user,
+    loading: authLoading,
+    googleSignInError,
+    clearGoogleSignInError,
+    signInWithGoogle,
+    signUpWithEmail,
+  } = useAuth();
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
@@ -15,12 +22,24 @@ export function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    if (!authLoading && user) {
+      navigate('/dashboard', { replace: true });
+    }
+  }, [authLoading, navigate, user]);
+
+  useEffect(() => {
+    if (googleSignInError) {
+      setError(googleSignInError);
+    }
+  }, [googleSignInError]);
+
   const handleGoogleSignup = async () => {
     setError(null);
+    clearGoogleSignInError();
     setLoading(true);
     try {
       await signInWithGoogle();
-      navigate('/dashboard', { replace: true });
     } catch (err) {
       setError(formatFriendlyError(err, 'Google sign-in failed.'));
     } finally {

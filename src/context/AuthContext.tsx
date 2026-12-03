@@ -1,11 +1,12 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
-  signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   User,
@@ -13,12 +14,15 @@ import {
 import { auth, googleProvider } from '../firebase/config';
 import { checkIsAdmin, syncPrebuiltTemplatesToFirestore, upsertUserProfile } from '../services/firestoreService';
 import type { UserProfile } from '../types/models';
+import { formatFriendlyError } from '../utils/errorFormat';
 
 interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
   isAdmin: boolean;
   loading: boolean;
+  googleSignInError: string | null;
+  clearGoogleSignInError: () => void;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
@@ -35,6 +39,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [googleSignInError, setGoogleSignInError] = useState<string | null>(null);
 
   const syncUserState = async (firebaseUser: User | null) => {
     if (!firebaseUser) {
@@ -71,14 +76,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
+    let active = true;
+    void getRedirectResult(auth).catch((error: unknown) => {
+      console.error('Google sign-in redirect failed:', error);
+      if (active) {
+        setGoogleSignInError(formatFriendlyError(error, 'Google sign-in failed.'));
+      }
+    });
+
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       void syncUserState(fbUser);
     });
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   const signInWithGoogle = async () => {
-    await signInWithPopup(auth, googleProvider);
+    setGoogleSignInError(null);
+    await signInWithRedirect(auth, googleProvider);
   };
 
   const signInWithEmail = async (email: string, password: string) => {
@@ -121,6 +138,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profile,
         isAdmin,
         loading,
+        googleSignInError,
+        clearGoogleSignInError: () => setGoogleSignInError(null),
         signInWithGoogle,
         signInWithEmail,
         signUpWithEmail,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Compass, LogIn } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -6,7 +6,14 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import { formatFriendlyError } from '../utils/errorFormat';
 
 export function LoginPage() {
-  const { signInWithGoogle, signInWithEmail } = useAuth();
+  const {
+    user,
+    loading: authLoading,
+    googleSignInError,
+    clearGoogleSignInError,
+    signInWithGoogle,
+    signInWithEmail,
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from || '/dashboard';
@@ -16,12 +23,24 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    if (!authLoading && user) {
+      navigate(from, { replace: true });
+    }
+  }, [authLoading, from, navigate, user]);
+
+  useEffect(() => {
+    if (googleSignInError) {
+      setError(googleSignInError);
+    }
+  }, [googleSignInError]);
+
   const handleGoogleLogin = async () => {
     setError(null);
+    clearGoogleSignInError();
     setLoading(true);
     try {
       await signInWithGoogle();
-      navigate(from, { replace: true });
     } catch (err) {
       setError(formatFriendlyError(err, 'Google sign-in failed.'));
     } finally {
