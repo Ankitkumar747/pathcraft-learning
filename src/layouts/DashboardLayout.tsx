@@ -63,7 +63,7 @@ export function DashboardLayout({ children, breadcrumb, primaryAction }: Dashboa
           className="flex items-center gap-3 text-base font-bold tracking-tight text-zinc-950 dark:text-white whitespace-nowrap"
           onClick={() => setMobileOpen(false)}
         >
-          <span className="w-10 h-10 rounded-full bg-[#0071e3] text-white inline-flex items-center justify-center shrink-0">
+          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white inline-flex items-center justify-center shrink-0 shadow-sm shadow-blue-900/15">
             <Compass className="w-5 h-5" />
           </span>
           <span>
@@ -87,10 +87,10 @@ export function DashboardLayout({ children, breadcrumb, primaryAction }: Dashboa
               to={item.to}
               onClick={() => setMobileOpen(false)}
               aria-current={active ? 'page' : undefined}
-              className={`flex items-center gap-3 border-l-2 px-3 py-2.5 text-sm rounded-r-lg transition-colors whitespace-nowrap ${
+              className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors whitespace-nowrap ${
                 active
-                  ? 'border-blue-600 bg-zinc-100 text-zinc-950 dark:border-blue-400 dark:bg-zinc-800 dark:text-white font-semibold'
-                  : 'border-transparent text-zinc-600 dark:text-zinc-400 font-medium hover:bg-blue-50/70 dark:hover:bg-zinc-900/60 hover:text-zinc-950 dark:hover:text-zinc-100'
+                  ? 'border-blue-100 bg-blue-50 text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200 font-semibold'
+                  : 'border-transparent text-zinc-600 dark:text-zinc-400 font-medium hover:bg-zinc-100/80 dark:hover:bg-zinc-900/60 hover:text-zinc-950 dark:hover:text-zinc-100'
               }`}
             >
               <Icon
@@ -136,15 +136,22 @@ export function DashboardLayout({ children, breadcrumb, primaryAction }: Dashboa
   );
 
   return (
-    <div className="workspace-background min-h-screen flex bg-[#F5F5F7] dark:bg-black text-zinc-900 dark:text-zinc-100">
+    <div className="workspace-background min-h-screen flex bg-[#F8FAFC] text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       {/* Desktop Sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-zinc-200/80 bg-white dark:border-zinc-800/80 dark:bg-zinc-950 xl:block">
+      <a
+        href="#main-content"
+        className="sr-only fixed left-4 top-4 z-[100] rounded-lg bg-white px-4 py-2 text-sm font-semibold text-blue-700 shadow-lg focus:not-sr-only dark:bg-zinc-900 dark:text-blue-300"
+      >
+        Skip to main content
+      </a>
+
+      <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 border-r border-zinc-200/80 bg-white/95 dark:border-zinc-800/80 dark:bg-zinc-950 lg:block">
         <NavContent />
       </aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex xl:hidden">
+        <div className="fixed inset-0 z-[80] flex lg:hidden">
           <button
             type="button"
             className="fixed inset-0 bg-zinc-950/60 backdrop-blur-xs cursor-default"
@@ -166,13 +173,13 @@ export function DashboardLayout({ children, breadcrumb, primaryAction }: Dashboa
       )}
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-16 bg-white/90 dark:bg-zinc-950/90 backdrop-blur-xl border-b border-zinc-200/80 dark:border-zinc-800/80 px-4 sm:px-8 flex items-center justify-between gap-4">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-zinc-200/80 bg-white/90 px-4 backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/90 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="-ml-2 rounded-lg p-2 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 xl:hidden"
+              className="-ml-2 rounded-lg p-2 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 lg:hidden"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
@@ -214,7 +221,7 @@ export function DashboardLayout({ children, breadcrumb, primaryAction }: Dashboa
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-7xl flex-1 p-3 md:p-2">
+        <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
           {children}
         </main>
       </div>

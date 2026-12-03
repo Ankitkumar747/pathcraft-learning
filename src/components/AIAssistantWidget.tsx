@@ -19,6 +19,25 @@ const QUICK_PROMPTS = [
   'Give me a quick practice question to test my intuition.',
 ];
 
+function renderAssistantText(text: string) {
+  return text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g).map((part, index) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith('*') && part.endsWith('*')) {
+      return <em key={index}>{part.slice(1, -1)}</em>;
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return (
+        <code key={index} className="rounded bg-black/5 px-1 py-0.5 font-mono text-[0.92em] dark:bg-white/10">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={index}>{part}</span>;
+  });
+}
+
 export function AIAssistantWidget() {
   const { user } = useAuth();
   const location = useLocation();
@@ -199,9 +218,9 @@ export function AIAssistantWidget() {
       {open && (
         <section
           aria-label="PathCraft AI Tutor chat"
-          className="fixed right-3 bottom-20 sm:right-6 sm:bottom-24 z-[70] flex h-[min(660px,calc(100dvh-7rem))] min-h-[420px] w-[calc(100vw-1.5rem)] sm:w-[400px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-950/20 dark:border-slate-700 dark:bg-slate-900"
+          className="fixed right-3 bottom-20 z-[70] flex h-[min(660px,calc(100dvh-7rem))] min-h-[420px] w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xl shadow-slate-950/20 dark:border-slate-700 dark:bg-slate-900 sm:right-6 sm:bottom-24 sm:w-[400px]"
         >
-          <div className="flex items-center justify-between gap-3 bg-slate-50 px-4 py-3.5 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-950/60">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
                 <Bot className="h-5 w-5" />
@@ -346,18 +365,18 @@ export function AIAssistantWidget() {
                                 <Bot className="h-3.5 w-3.5" />
                               </span>
                             )}
-                            <div className={`max-w-[84%] space-y-1 ${isUser ? 'text-right' : ''}`}>
-                              <p className="px-1 text-[9px] font-semibold text-slate-500 dark:text-slate-400">
+                            <div className={`max-w-[88%] space-y-1 ${isUser ? 'text-right' : ''}`}>
+                              <p className="px-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                                 {isUser ? 'You' : 'PathCraft AI'}
                               </p>
                               <div
-                                className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                                className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-[13px] leading-6 ${
                                   isUser
                                     ? 'rounded-br-sm bg-blue-700 text-white'
                                     : 'rounded-bl-sm bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100'
                                 }`}
                               >
-                                {message.text}
+                                {isUser ? message.text : renderAssistantText(message.text)}
                               </div>
                             </div>
                             {isUser && (
@@ -374,7 +393,7 @@ export function AIAssistantWidget() {
                         <span className="mb-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
                           <Bot className="h-3.5 w-3.5" />
                         </span>
-                        <div className="flex items-center gap-1 rounded-2xl rounded-bl-sm bg-slate-100 px-3.5 py-3 dark:bg-slate-800" aria-label="AI Tutor is thinking">
+                        <div role="status" className="flex items-center gap-1 rounded-2xl rounded-bl-sm bg-slate-100 px-3.5 py-3 dark:bg-slate-800" aria-label="AI Tutor is thinking">
                           <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-500" />
                           <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-500 [animation-delay:120ms]" />
                           <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-500 [animation-delay:240ms]" />

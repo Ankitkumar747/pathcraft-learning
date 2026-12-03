@@ -209,7 +209,7 @@ export function LandingPage() {
             to="/"
             className="inline-flex items-center gap-2.5 font-display text-sm sm:text-base font-bold tracking-tight text-zinc-950 dark:text-white whitespace-nowrap shrink-0"
           >
-            <span className="w-9 h-9 rounded-full bg-[#0071e3] text-white inline-flex items-center justify-center">
+            <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white inline-flex items-center justify-center shadow-sm shadow-blue-900/15">
               <Compass className="w-4 h-4" />
             </span>
             <span>PathCraft Learning</span>

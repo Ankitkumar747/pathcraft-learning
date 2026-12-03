@@ -197,14 +197,14 @@ export function StudentDashboardPage() {
         </Link>
       }
     >
-      <div className="mx-auto w-full max-w-7xl space-y-2">
+      <div className="mx-auto w-full max-w-7xl space-y-6">
         {/* Welcome Header */}
         <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <p className="mb-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-blue-700 dark:text-blue-400">
               Your learning space
             </p>
-            <h1 className="text-2xl font-bold leading-tight tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
+            <h1 className="text-2xl font-bold leading-tight tracking-tight text-zinc-950 dark:text-white sm:text-4xl">
               Welcome back, {profile?.displayName || user?.displayName || 'Learner'}
             </h1>
             <p className="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">
@@ -243,29 +243,29 @@ export function StudentDashboardPage() {
         ) : (
           <>
             {/* KPI Metrics Strip */}
-            <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-              <div className="rounded-2xl border border-zinc-200 bg-white p-2.5 shadow-sm shadow-zinc-950/[0.02] dark:border-slate-800 dark:bg-slate-900/80">
-                <p className="mb-2 text-xs font-medium text-zinc-500 dark:text-slate-400">Total Roadmaps</p>
-                <p className="text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">
+            <section className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-sm shadow-zinc-950/[0.03] dark:border-slate-800 dark:bg-slate-900/80">
+                <p className="mb-3 text-xs font-medium text-zinc-500 dark:text-slate-400">Total Roadmaps</p>
+                <p className="text-3xl font-semibold tabular-nums text-zinc-950 dark:text-white">
                   {roadmaps.length}
                 </p>
               </div>
-              <div className="rounded-2xl border border-zinc-200 bg-white p-2.5 shadow-sm shadow-zinc-950/[0.02] dark:border-slate-800 dark:bg-slate-900/80">
-                <p className="mb-2 text-xs font-medium text-zinc-500 dark:text-slate-400">Topics Completed</p>
-                <p className="text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-sm shadow-zinc-950/[0.03] dark:border-slate-800 dark:bg-slate-900/80">
+                <p className="mb-3 text-xs font-medium text-zinc-500 dark:text-slate-400">Topics Completed</p>
+                <p className="text-3xl font-semibold tabular-nums text-zinc-950 dark:text-white">
                   {stats.completedTopics}{' '}
                   <span className="text-sm font-normal text-zinc-400 dark:text-slate-500">/ {stats.totalTopics}</span>
                 </p>
               </div>
-              <div className="rounded-2xl border border-zinc-200 bg-white p-2.5 shadow-sm shadow-zinc-950/[0.02] dark:border-slate-800 dark:bg-slate-900/80">
-                <p className="mb-2 text-xs font-medium text-zinc-500 dark:text-slate-400">Overall Progress</p>
-                <p className="text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-sm shadow-zinc-950/[0.03] dark:border-slate-800 dark:bg-slate-900/80">
+                <p className="mb-3 text-xs font-medium text-zinc-500 dark:text-slate-400">Overall Progress</p>
+                <p className="text-3xl font-semibold tabular-nums text-zinc-950 dark:text-white">
                   {stats.progressPct}%
                 </p>
               </div>
-              <div className="rounded-2xl border border-zinc-200 bg-white p-2.5 shadow-sm shadow-zinc-950/[0.02] dark:border-slate-800 dark:bg-slate-900/80">
-                <p className="mb-2 text-xs font-medium text-zinc-500 dark:text-slate-400">Quiz Average</p>
-                <p className="text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-sm shadow-zinc-950/[0.03] dark:border-slate-800 dark:bg-slate-900/80">
+                <p className="mb-3 text-xs font-medium text-zinc-500 dark:text-slate-400">Quiz Average</p>
+                <p className="text-3xl font-semibold tabular-nums text-zinc-950 dark:text-white">
                   {stats.avgScore !== null ? `${stats.avgScore}%` : '—'}
                 </p>
                 <p className="mt-1 text-[11px] text-zinc-500 dark:text-slate-400 tabular-nums">

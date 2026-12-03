@@ -67,7 +67,7 @@ export function LoginPage() {
     <div className="auth-page min-h-screen flex flex-col justify-between p-5 sm:p-6">
       <div className="max-w-5xl w-full mx-auto flex items-center justify-between">
         <Link to="/" className="inline-flex items-center gap-2.5 text-base font-bold text-zinc-950 dark:text-white">
-          <span className="w-9 h-9 rounded-full bg-[#0071e3] text-white inline-flex items-center justify-center">
+          <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white inline-flex items-center justify-center shadow-sm shadow-blue-900/15">
             <Compass className="w-4 h-4" />
           </span>
           <span>PathCraft Learning</span>
