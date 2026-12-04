@@ -25,7 +25,7 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!authLoading && user) {
+    if (!authLoading && user?.emailVerified) {
       navigate(from, { replace: true });
     }
   }, [authLoading, from, navigate, user]);

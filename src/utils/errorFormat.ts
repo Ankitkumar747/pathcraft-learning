@@ -54,6 +54,9 @@ export function formatFriendlyError(err: unknown, fallback = 'An unexpected erro
   if (raw.includes('auth/email-already-in-use')) {
     return 'An account with this email already exists. Please sign in instead.';
   }
+  if (raw.includes('auth/email-not-verified')) {
+    return 'Please verify your email using the link in your inbox before signing in. Check your spam folder if needed.';
+  }
 
   return raw || fallback;
 }

@@ -20,6 +20,7 @@ export function SignupPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [verificationSentTo, setVerificationSentTo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -50,6 +51,7 @@ export function SignupPage() {
   const handleEmailSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setVerificationSentTo(null);
     if (password.length < 6) {
       setError('Password must be at least 6 characters.');
       return;
@@ -57,7 +59,7 @@ export function SignupPage() {
     setLoading(true);
     try {
       await signUpWithEmail(name, email.trim(), password);
-      navigate('/dashboard', { replace: true });
+      setVerificationSentTo(email.trim());
     } catch (err) {
       const errorCode =
         typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string'
@@ -100,6 +102,11 @@ export function SignupPage() {
         {error && (
           <div className="mb-5 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
             {error}
+          </div>
+        )}
+        {verificationSentTo && (
+          <div className="mb-5 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-sm text-emerald-800 dark:text-emerald-200">
+            Verification link sent to {verificationSentTo}. Verify your email before signing in.
           </div>
         )}
 

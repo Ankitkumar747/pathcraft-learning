@@ -21,7 +21,7 @@ export function ProtectedRoute({
     );
   }
 
-  if (!user) {
+  if (!user || !user.emailVerified) {
     return <Navigate to={requireAdmin ? '/admin/login' : '/login'} state={{ from: location.pathname }} replace />;
   }
 

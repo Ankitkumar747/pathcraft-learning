@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   getRedirectResult,
@@ -41,6 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [googleSignInError, setGoogleSignInError] = useState<string | null>(null);
+  const isSigningUp = useRef(false);
 
   const syncUserState = async (firebaseUser: User | null) => {
     if (!firebaseUser) {
@@ -52,6 +53,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     setLoading(true);
+    if (!firebaseUser.emailVerified) {
+      setUser(null);
+      setProfile(null);
+      setIsAdmin(false);
+      setLoading(false);
+      if (!isSigningUp.current) {
+        try {
+          await signOut(auth);
+        } catch (err) {
+          console.error('Unable to sign out unverified user:', err);
+        }
+      }
+      return;
+    }
+
     setUser(firebaseUser);
     setIsAdmin(false);
     try {
@@ -78,12 +94,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    void getRedirectResult(auth).catch((error: unknown) => {
-      console.error('Google sign-in redirect failed:', error);
-      if (active) {
-        setGoogleSignInError(formatFriendlyError(error, 'Google sign-in failed.'));
-      }
-    });
+    void getRedirectResult(auth)
+      .then(async (result) => {
+        if (result && !result.user.emailVerified) {
+          if (active) {
+            setGoogleSignInError(formatFriendlyError(new Error('auth/email-not-verified')));
+          }
+          await signOut(auth);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('Google sign-in redirect failed:', error);
+        if (active) {
+          setGoogleSignInError(formatFriendlyError(error, 'Google sign-in failed.'));
+        }
+      });
 
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       void syncUserState(fbUser);
@@ -99,20 +124,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (window.location.hostname === 'pathcraft-learning.vercel.app') {
       await signInWithRedirect(auth, googleProvider);
     } else {
-      await signInWithPopup(auth, googleProvider);
+      const credential = await signInWithPopup(auth, googleProvider);
+      if (!credential.user.emailVerified) {
+        await signOut(auth);
+        throw new Error('auth/email-not-verified');
+      }
     }
   };
 
   const signInWithEmail = async (email: string, password: string) => {
-    await signInWithEmailAndPassword(auth, email, password);
+    const credential = await signInWithEmailAndPassword(auth, email, password);
+    if (!credential.user.emailVerified) {
+      await signOut(auth);
+      throw new Error('auth/email-not-verified');
+    }
   };
 
   const signUpWithEmail = async (name: string, email: string, password: string) => {
-    const cred = await createUserWithEmailAndPassword(auth, email, password);
-    if (name.trim()) {
-      await updateProfile(cred.user, { displayName: name.trim() });
+    isSigningUp.current = true;
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      if (name.trim()) {
+        await updateProfile(cred.user, { displayName: name.trim() });
+      }
+      await sendEmailVerification(cred.user);
+    } finally {
+      isSigningUp.current = false;
+      if (auth.currentUser && !auth.currentUser.emailVerified) {
+        await signOut(auth);
+      }
     }
-    await sendEmailVerification(cred.user);
   };
 
   const sendResetPassword = async (email: string) => {
