@@ -197,7 +197,7 @@ export function DashboardLayout({ children, breadcrumb, primaryAction }: Dashboa
               <div className="flex items-center gap-2.5 text-sm text-amber-900 dark:text-amber-200">
                 <MailCheck className="w-4 h-4 shrink-0" />
                 <span>
-                  Please verify your email address ({user.email}) before saving roadmaps or assessments.
+                  Your email address ({user.email}) is not verified yet. You can use your roadmaps now, but verifying your email helps secure your account.
                   {verifMessage ? ` ${verifMessage}` : ''}
                 </span>
               </div>

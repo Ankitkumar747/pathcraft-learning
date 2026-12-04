@@ -7,6 +7,7 @@
 4. **Prerequisite Unlock Gate**: A `topics/{topicId}` document cannot transition from `"locked"` to `"unlocked"` unless all prerequisites are `"completed"` (verified via `getAfter` / `get`).
 5. **PII Isolation**: User emails and profile records in `users/{userId}` and `reports/{reportId}` are readable only by the owning user or verified admins.
 6. **Strict Schema & Bounds**: Every document enforces required keys (`hasAll`), disallowed shadow fields (`hasOnly`), bounded string lengths, bounded arrays, valid IDs (`^[a-zA-Z0-9_\-]+$`), and server timestamps (`request.time`).
+7. **Roadmap Access**: Email verification is not required for signed-in users to create or use their own roadmaps and learning data. Ownership checks continue to prevent access to another user's documents.
 
 ## 2. The "Dirty Dozen" Attack Payloads (All Must Fail with PERMISSION_DENIED)
 1. **Shadow Field Injection on User Profile**: Creating `users/{uid}` with `{ uid, displayName, email, createdAt, updatedAt, isAdmin: true }`.

@@ -4,6 +4,7 @@ export function formatFriendlyError(err: unknown, fallback = 'An unexpected erro
   let raw = err instanceof Error ? err.message : String(err);
   let emailVerified: boolean | null | undefined;
   let operationType: string | undefined;
+  let path: string | null | undefined;
 
   try {
     const parsed = JSON.parse(raw) as {
@@ -16,6 +17,7 @@ export function formatFriendlyError(err: unknown, fallback = 'An unexpected erro
       raw = parsed.error;
       emailVerified = parsed.authInfo?.emailVerified;
       operationType = parsed.operationType;
+      path = parsed.path;
     }
   } catch {
     // Not JSON-encoded FirestoreErrorInfo
@@ -28,10 +30,10 @@ export function formatFriendlyError(err: unknown, fallback = 'An unexpected erro
     return 'Database query is being updated. Please refresh the page and try again.';
   }
   if (raw.includes('Missing or insufficient permissions') || raw.includes('permission-denied')) {
-    if (emailVerified === false && operationType && operationType !== 'get' && operationType !== 'list') {
-      return 'Please verify your email address (check your inbox or use Google Sign-In) before saving roadmaps or assessments.';
+    if (emailVerified === false && path?.startsWith('reports/') && operationType === 'create') {
+      return 'Please verify your email address before submitting a report.';
     }
-    return 'You do not have permission to perform this action. Please sign in with a verified account.';
+    return 'You do not have permission to perform this action. Check that you are signed in with the account that owns this data.';
   }
   if (raw.includes('the client is offline') || raw.includes('Failed to get document because the client is offline')) {
     return 'Unable to reach Firebase. Please check your internet connection and reload.';
@@ -54,9 +56,5 @@ export function formatFriendlyError(err: unknown, fallback = 'An unexpected erro
   if (raw.includes('auth/email-already-in-use')) {
     return 'An account with this email already exists. Please sign in instead.';
   }
-  if (raw.includes('auth/email-not-verified')) {
-    return 'Please verify your email using the link in your inbox before signing in. Check your spam folder if needed.';
-  }
-
   return raw || fallback;
 }

@@ -293,7 +293,7 @@ service cloud.firestore {
       allow get: if isValidId(roadmapId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isValidId(roadmapId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidRoadmap(incoming())
         && incoming().id == roadmapId
         && incoming().userId == request.auth.uid
@@ -302,7 +302,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(roadmapId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidRoadmap(incoming())
         && incoming().id == existing().id
         && incoming().userId == existing().userId
@@ -319,14 +319,14 @@ service cloud.firestore {
             )
           )
         );
-      allow delete: if isValidId(roadmapId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(roadmapId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
 
     match /topics/{topicId} {
       allow get: if isValidId(topicId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isValidId(topicId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidTopic(incoming())
         && incoming().id == topicId
         && incoming().userId == request.auth.uid
@@ -337,7 +337,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/roadmaps/$(incoming().roadmapId))
         && get(/databases/$(database)/documents/roadmaps/$(incoming().roadmapId)).data.userId == request.auth.uid;
       allow update: if isValidId(topicId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidTopic(incoming())
         && incoming().id == existing().id
         && incoming().userId == existing().userId
@@ -387,14 +387,14 @@ service cloud.firestore {
             )
           )
         );
-      allow delete: if isValidId(topicId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(topicId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
 
     match /subtopics/{subtopicId} {
       allow get: if isValidId(subtopicId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isValidId(subtopicId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidSubtopic(incoming())
         && incoming().id == subtopicId
         && incoming().userId == request.auth.uid
@@ -404,7 +404,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/topics/$(incoming().topicId)).data.userId == request.auth.uid
         && get(/databases/$(database)/documents/topics/$(incoming().topicId)).data.roadmapId == incoming().roadmapId;
       allow update: if isValidId(subtopicId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidSubtopic(incoming())
         && incoming().id == existing().id
         && incoming().userId == existing().userId
@@ -420,14 +420,14 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'content', 'contentCached', 'updatedAt'])
           )
         );
-      allow delete: if isValidId(subtopicId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(subtopicId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
 
     match /assessments/{assessmentId} {
       allow get: if isValidId(assessmentId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isValidId(assessmentId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidAssessment(incoming())
         && incoming().id == assessmentId
         && incoming().userId == request.auth.uid
@@ -435,14 +435,14 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/topics/$(incoming().topicId))
         && get(/databases/$(database)/documents/topics/$(incoming().topicId)).data.userId == request.auth.uid;
       allow update: if isValidId(assessmentId) && isAdmin();
-      allow delete: if isValidId(assessmentId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(assessmentId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
 
     match /assessmentAttempts/{attemptId} {
       allow get: if isValidId(attemptId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isValidId(attemptId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidAttempt(incoming())
         && incoming().id == attemptId
         && incoming().userId == request.auth.uid
@@ -450,19 +450,19 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/topics/$(incoming().topicId))
         && get(/databases/$(database)/documents/topics/$(incoming().topicId)).data.userId == request.auth.uid;
       allow update: if false;
-      allow delete: if isValidId(attemptId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(attemptId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
 
     match /learningProgress/{progressId} {
       allow get: if isValidId(progressId) && isSignedIn() && (isOwner(progressId) || isAdmin());
       allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
       allow create: if isValidId(progressId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isOwner(progressId)
         && isValidLearningProgress(incoming(), progressId)
         && incoming().updatedAt == request.time;
       allow update: if isValidId(progressId)
-        && isVerifiedUser()
+        && isSignedIn()
         && (isOwner(progressId) || isAdmin())
         && isValidLearningProgress(incoming(), progressId)
         && incoming().id == existing().id
@@ -476,7 +476,7 @@ service cloud.firestore {
       allow get: if isValidId(resourceId) && isSignedIn() && (existing().isCatalogItem == true || existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (existing().isCatalogItem == true || existing().userId == request.auth.uid || isAdmin());
       allow create: if isValidId(resourceId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidLearningResource(incoming())
         && incoming().id == resourceId
         && incoming().createdAt == request.time
@@ -486,7 +486,7 @@ service cloud.firestore {
           (incoming().userId == request.auth.uid && incoming().isCatalogItem == false)
         );
       allow update: if isValidId(resourceId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidLearningResource(incoming())
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt
@@ -495,21 +495,21 @@ service cloud.firestore {
           isAdmin() ||
           (existing().userId == request.auth.uid && existing().isCatalogItem == false && incoming().isCatalogItem == false && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'url', 'description', 'verificationStatus', 'updatedAt']))
         );
-      allow delete: if isValidId(resourceId) && isVerifiedUser() && (isAdmin() || (existing().userId == request.auth.uid && existing().isCatalogItem == false));
+      allow delete: if isValidId(resourceId) && isSignedIn() && (isAdmin() || (existing().userId == request.auth.uid && existing().isCatalogItem == false));
     }
 
     match /conversations/{conversationId} {
       allow get: if isValidId(conversationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isValidId(conversationId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidConversation(incoming())
         && incoming().id == conversationId
         && incoming().userId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(conversationId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidConversation(incoming())
         && incoming().id == existing().id
         && incoming().userId == existing().userId
@@ -518,7 +518,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (isAdmin() || (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['messages', 'updatedAt'])));
-      allow delete: if isValidId(conversationId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(conversationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
 
     match /reports/{reportId} {
