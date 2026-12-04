@@ -343,7 +343,7 @@ export async function createRoadmapWithTopics(params: {
 
     // 2. Write parent topics first so /subtopics Master Gate (exists on /topics/{topicId}) passes
     const topicWrites: Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [];
-    const childWrites: Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [];
+    const childWritesByTopic: Array<Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }>> = [];
 
     flatTopics.forEach((t, idx) => {
       const resolvedPrereqs: string[] = [];
@@ -384,11 +384,13 @@ export async function createRoadmapWithTopics(params: {
       };
       topicWrites.push({ ref: doc(db, 'topics', t.id), data: topicDoc });
 
+      const topicChildWrites: Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [];
+
       // Create normalized Subtopic documents linked by topicId & roadmapId with stable IDs
       t.subtopics.forEach((subTitle, subIdx) => {
         const subId = `${t.id}_sub_${subIdx}`.slice(0, SCHEMA_LIMITS.MAX_ID_LENGTH);
         const subContent = t.subtopicInitialContents?.[subIdx];
-        childWrites.push({
+        topicChildWrites.push({
           ref: doc(db, 'subtopics', subId),
           data: {
             id: subId,
@@ -409,7 +411,7 @@ export async function createRoadmapWithTopics(params: {
       if (t.initialResources && t.initialResources.length > 0) {
         for (const r of t.initialResources.slice(0, 4)) {
           const resId = generateSafeId('res');
-          childWrites.push({
+          topicChildWrites.push({
             ref: doc(db, 'learningResources', resId),
             data: {
               id: resId,
@@ -430,6 +432,8 @@ export async function createRoadmapWithTopics(params: {
           });
         }
       }
+
+      childWritesByTopic.push(topicChildWrites);
     });
 
     for (let i = 0; i < topicWrites.length; i += 350) {
@@ -440,10 +444,13 @@ export async function createRoadmapWithTopics(params: {
       await batch.commit();
     }
 
-    for (let i = 0; i < childWrites.length; i += 350) {
+    // Subtopic rules read parent topics; cap each batch at eight topics to stay within Firestore's 20-call rule limit.
+    for (let i = 0; i < childWritesByTopic.length; i += 8) {
       const batch = writeBatch(db);
-      for (const item of childWrites.slice(i, i + 350)) {
-        batch.set(item.ref, item.data);
+      for (const topicWritesForChildren of childWritesByTopic.slice(i, i + 8)) {
+        for (const item of topicWritesForChildren) {
+          batch.set(item.ref, item.data);
+        }
       }
       await batch.commit();
     }
