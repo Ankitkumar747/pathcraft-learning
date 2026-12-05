@@ -20,6 +20,7 @@ import {
 import { DashboardLayout } from '../layouts/DashboardLayout';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../services/apiClient';
+import { TOPIC_CONTENT_VERSION } from '../constants/studyContent';
 import { getPrebuiltSubtopicResources } from '../data/prebuiltRoadmaps';
 import {
   ensureTopicSubtopics,
@@ -201,7 +202,11 @@ export function TopicLearningPage() {
     let cancelled = false;
 
     const loadSubtopicDetails = async () => {
-      if (!activeSubtopic.contentCached || !activeSubtopic.content) {
+      if (
+        !activeSubtopic.contentCached ||
+        !activeSubtopic.content ||
+        activeSubtopic.content.contentVersion !== TOPIC_CONTENT_VERSION
+      ) {
         setGeneratingContent(true);
         setError(null);
         try {
@@ -223,7 +228,13 @@ export function TopicLearningPage() {
             await saveSubtopicContent(activeSubtopic.id, generated);
             setSubtopics((prev) =>
               prev.map((s) =>
-                s.id === activeSubtopic.id ? { ...s, contentCached: true, content: generated } : s
+                s.id === activeSubtopic.id
+                  ? {
+                      ...s,
+                      contentCached: true,
+                      content: { ...generated, contentVersion: TOPIC_CONTENT_VERSION },
+                    }
+                  : s
               )
             );
           }
@@ -271,7 +282,14 @@ export function TopicLearningPage() {
     return () => {
       cancelled = true;
     };
-  }, [activeSubtopic?.id, activeSubtopic?.contentCached, topic?.id, roadmap?.id, user?.uid]);
+  }, [
+    activeSubtopic?.id,
+    activeSubtopic?.contentCached,
+    activeSubtopic?.content?.contentVersion,
+    topic?.id,
+    roadmap?.id,
+    user?.uid,
+  ]);
 
   const activeSubtopicResources = useMemo(() => {
     if (!activeSubtopic) return resources;
@@ -357,7 +375,13 @@ export function TopicLearningPage() {
       await saveSubtopicContent(activeSubtopic.id, generated);
       setSubtopics((prev) =>
         prev.map((s) =>
-          s.id === activeSubtopic.id ? { ...s, contentCached: true, content: generated } : s
+          s.id === activeSubtopic.id
+            ? {
+                ...s,
+                contentCached: true,
+                content: { ...generated, contentVersion: TOPIC_CONTENT_VERSION },
+              }
+            : s
         )
       );
     } catch (err) {
@@ -582,7 +606,7 @@ export function TopicLearningPage() {
                     className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white disabled:opacity-60"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${generatingContent ? 'animate-spin' : ''}`} />
-                    <span>Rewrite Simpler</span>
+                    <span>Rewrite in Basic English</span>
                   </button>
                 )}
                 <Link

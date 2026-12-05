@@ -51,5 +51,6 @@ lessons are cached in Firestore for reuse by signed-in learners. Roadmaps with
 a custom goal and syllabus extraction results are cached privately to the
 account that generated them. Cache records are immutable to learners and use
 versioned keys so a prompt update can trigger fresh generation.
+Study lessons use basic English; saved lessons refresh when their content version is old.
 Publish the updated [firestore.rules](./firestore.rules) in Firebase Console to
 enable cache reads and writes in production.

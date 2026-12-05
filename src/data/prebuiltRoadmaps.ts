@@ -3254,29 +3254,29 @@ export function buildStarterSubtopicContent(params: {
   return {
     overview: {
       curiosityHook: `What would be harder in ${subjectOrSkill} if ${subtopicTitle} did not exist?`,
-      introduction: `${subtopicTitle} is an essential part of ${parentTopicTitle}. Learning it helps you understand how ${subjectOrSkill} works step by step.`,
-      detailedExplanation: `In ${parentTopicTitle}, ${subtopicTitle} gives you a clear way to structure or solve a specific problem. Focus on the basic rules, keep things clean, and test small examples as you go.`,
+      introduction: `${subtopicTitle} is one part of ${parentTopicTitle}. It helps you learn ${subjectOrSkill}.`,
+      detailedExplanation: `${subtopicTitle} helps solve a problem in ${parentTopicTitle}. Learn one rule at a time. Try a small example. Check what happens.`,
       importantConcepts: [
-        `Basic idea of ${subtopicTitle}`,
-        'Common mistakes to avoid',
-        `How it fits into ${parentTopicTitle}`,
+        `The main idea of ${subtopicTitle}`,
+        'One mistake to watch for',
+        `How it helps with ${parentTopicTitle}`,
       ],
     },
     whyLearn: {
       importance: practicalUse
         ? `Learning ${subtopicTitle} helps you ${practicalUse.charAt(0).toLowerCase()}${practicalUse.slice(1)}.`
         : `Learning ${subtopicTitle} helps you apply ${parentTopicTitle} to practical ${subjectOrSkill} tasks.`,
-      knowledgeProvided: `You will be able to use and check ${subtopicTitle} on your own.`,
-      goalContribution: learningGoal || `Helps you build real ${subjectOrSkill} projects.`,
+      knowledgeProvided: `You can use ${subtopicTitle} and check if it works.`,
+      goalContribution: learningGoal ? 'It helps you reach your learning goal.' : `It helps you build ${subjectOrSkill} projects.`,
       dependentFutureTopics: nextSubtopicTitle ? [nextSubtopicTitle] : [`${parentTopicTitle} Quiz`],
-      problemItSolves: `${subtopicTitle} provides a way to handle a specific need within ${parentTopicTitle}.`,
-      whyItWasNeeded: `It gives learners a shared way to reason about and apply ${subtopicTitle} in ${subjectOrSkill}.`,
-      whatIfMissing: `Without it, explaining, applying, or troubleshooting ${subtopicTitle} in ${subjectOrSkill} would be harder.`,
+      problemItSolves: `It helps solve a problem in ${parentTopicTitle}.`,
+      whyItWasNeeded: `People use it to do tasks in ${subjectOrSkill}.`,
+      whatIfMissing: 'Without it, this task may be harder.',
     },
     realLifeApplications: {
       useCases: [
-        `Using ${subtopicTitle} in everyday ${subjectOrSkill} projects`,
-        `Fixing bugs related to ${subtopicTitle}`,
+        `Use ${subtopicTitle} in a ${subjectOrSkill} project.`,
+        `Use it to find and fix a mistake.`,
       ],
       industryApplications: `Used daily when building real websites, apps, and tools.`,
       projectExamples: suggestedProject || `${parentTopicTitle} Mini Project`,
@@ -3287,23 +3287,23 @@ export function buildStarterSubtopicContent(params: {
         examplePayload.isProgramming
           ? {
               title: `Simple Example: ${subtopicTitle}`,
-              explanation: `Look at how ${subtopicTitle} works in this short example:`,
+              explanation: `This short example shows how ${subtopicTitle} works:`,
               codeSnippet: examplePayload.codeSnippet,
               expectedOutput: examplePayload.expectedOutput,
             }
           : {
               title: `Simple Example: ${subtopicTitle}`,
-              explanation: `Walk through how ${subtopicTitle} works in a real situation:`,
+              explanation: `This real-life example shows how ${subtopicTitle} works:`,
               scenarioContext: examplePayload.scenarioContext,
             },
       ],
     },
     studyMaterials: {
-      topicNotes: `Review what ${subtopicTitle} does, try the example yourself, and finish the quick practice below before moving to ${nextSubtopicTitle || 'the topic quiz'}.`,
+      topicNotes: `Read what ${subtopicTitle} does. Try the example. Then answer the practice question.`,
       revisionPoints: [
-        `Explain ${subtopicTitle} in your own words`,
-        `Try the example and check the result`,
-        `Finish the quick practice question`,
+        `Say what ${subtopicTitle} means in your own words`,
+        'Try the example and check the result',
+        'Answer the practice question',
       ],
     },
     practiceExercises: [
@@ -3312,8 +3312,8 @@ export function buildStarterSubtopicContent(params: {
         prompt: practicalTask
           ? `Use ${subtopicTitle} to do this: ${practicalTask}`
           : `Write or trace a small example of ${subtopicTitle} and test what happens with empty or wrong input.`,
-        hint: `Keep it short and focus only on ${subtopicTitle}.`,
-        sampleSolution: `A short working example of ${subtopicTitle} that handles both normal and empty input.`,
+        hint: `Try one small example. Check each step.`,
+        sampleSolution: `A small example that shows how ${subtopicTitle} works.`,
       },
     ],
   };

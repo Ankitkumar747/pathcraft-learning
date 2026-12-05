@@ -518,42 +518,54 @@ STRICT EXTRACTION RULES:
 
       const ai = getAiClient();
       const prompt = cleanSubtopic
-        ? `Teach the subtopic "${cleanSubtopic}" (part of "${topicTitle}") in simple, everyday English for a student.
+        ? `Teach the subtopic "${cleanSubtopic}" (part of "${topicTitle}") in very basic English for a beginner.
 Course: ${String(subjectOrSkill || '').slice(0, 160)} (${roadmapMode === 'academic' ? 'Academic' : 'Skill'} track).
 Other subtopics in this topic: ${Array.isArray(subtopics) ? subtopics.slice(0, 12).join(', ') : ''}.
 
-Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND (no heavy jargon or long essays):
+English rules — follow these for every explanation, note, example, hint, and answer:
+- Use common words a young student already knows. Write short sentences with one idea each (about 8–12 words).
+- Use active voice. Avoid formal words, idioms, long sentences, and unexplained acronyms.
+- Keep the correct technical term, then explain it in easy words the first time.
+- Be clear and accurate; do not remove an important idea just to make it shorter.
+
+Content rules — keep it short and easy to follow:
 - overview.curiosityHook: one engaging, topic-specific question that connects "${cleanSubtopic}" to a real problem or familiar experience; no clickbait.
 - overview.introduction: 1–2 simple sentences that answer the curiosity hook and explain what "${cleanSubtopic}" is.
-- overview.detailedExplanation: 3–5 short, easy sentences explaining how it works and what to watch out for.
-- overview.importantConcepts: 3–4 short bullet points (simple words).
+- overview.detailedExplanation: 3–5 short sentences; explain each step in basic words.
+- overview.importantConcepts: 3–4 short points, one simple idea each.
 - whyLearn.importance: one positive, practical reason to learn "${cleanSubtopic}"—what useful task it enables or how it helps in real work. Do not say that skipping it makes later topics harder.
 - whyLearn.knowledgeProvided: 1 simple sentence describing a capability the learner gains; goalContribution: 1 sentence; dependentFutureTopics: 1–2 items.
 - whyLearn.problemItSolves: state the specific need or problem this concept addresses, using a concrete example when possible.
 - whyLearn.whyItWasNeeded: explain the practical need or motivation behind the concept. Include historical origin only when it is well-established; otherwise describe its purpose. Never invent dates, people, or origin stories.
 - whyLearn.whatIfMissing: describe a realistic consequence of not having this concept; avoid exaggeration.
-- realLifeApplications: 2 simple everyday examples in useCases; 1 short sentence each for industryApplications and projectExamples.
-- practicalExamples: 1–2 clear examples showing "${cleanSubtopic}" in action. If coding/HTML/CSS/SQL/tech, set isProgramming=true and give a short, easy-to-read codeSnippet (under 15 lines) with expectedOutput. Otherwise set isProgramming=false with a simple real-life scenarioContext.
-- studyMaterials: 1–2 sentence quick recap in topicNotes + 3 short revisionPoints.
-- practiceExercises: 1–2 short practice questions for "${cleanSubtopic}" with a simple hint and short sampleSolution.`
-        : `Teach "${targetSubject}" in simple, everyday English for a student.
+- realLifeApplications: 2 simple everyday examples in useCases; use short, clear sentences elsewhere.
+- practicalExamples: 1–2 easy examples showing "${cleanSubtopic}" in action. For code topics, use a short codeSnippet (under 15 lines) and explain every new term simply. For other topics, use a familiar real-life example.
+- studyMaterials: 1–2 short recap sentences in topicNotes + 3 easy revisionPoints.
+- practiceExercises: 1–2 short questions for "${cleanSubtopic}" with an easy hint and a short sampleSolution.`
+        : `Teach "${targetSubject}" in very basic English for a beginner.
 Course: ${String(subjectOrSkill || '').slice(0, 160)}.
 Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 12).join(', ') : ''}.
 
-Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND:
+English rules — follow these for every explanation, note, example, hint, and answer:
+- Use common words a young student already knows. Write short sentences with one idea each (about 8–12 words).
+- Use active voice. Avoid formal words, idioms, long sentences, and unexplained acronyms.
+- Keep the correct technical term, then explain it in easy words the first time.
+- Be clear and accurate; do not remove an important idea just to make it shorter.
+
+Content rules — keep it short and easy to follow:
 - overview.curiosityHook: one engaging, topic-specific question that connects the concept to a real problem or familiar experience; no clickbait.
 - overview.introduction: 1–2 simple sentences that answer the curiosity hook and explain the concept.
-- overview.detailedExplanation: 3–4 short, clear sentences.
-- overview.importantConcepts: 3–4 short key points.
+- overview.detailedExplanation: 3–4 short sentences; explain each step in basic words.
+- overview.importantConcepts: 3–4 short points, one simple idea each.
 - whyLearn.importance: one positive, practical reason to learn the concept—what useful task it enables or how it helps in real work. Do not frame it as a warning about skipping the topic.
 - whyLearn.knowledgeProvided: 1 simple sentence describing a capability the learner gains; goalContribution: 1 sentence; dependentFutureTopics: 1–2 items.
 - whyLearn.problemItSolves: name the concrete need or problem this concept addresses.
 - whyLearn.whyItWasNeeded: explain its practical need or motivation; include historical origin only when well-established and never invent dates or people.
 - whyLearn.whatIfMissing: explain one realistic consequence if it were unavailable.
-- realLifeApplications: 2 simple real-life examples; 1 short sentence each for industryApplications and projectExamples.
-- practicalExamples: 1–2 simple examples (codeSnippet if technical, scenarioContext if non-coding).
-- studyMaterials: 2-sentence recap + 3 short revisionPoints.
-- practiceExercises: 1–2 short practice questions with a simple hint and sampleSolution.`;
+- realLifeApplications: 2 simple real-life examples; use short, clear sentences elsewhere.
+- practicalExamples: 1–2 easy examples. For code topics, use a short codeSnippet and explain every new term simply; otherwise use a familiar real-life example.
+- studyMaterials: 2 short recap sentences + 3 easy revisionPoints.
+- practiceExercises: 1–2 short questions with an easy hint and a short sampleSolution.`;
 
       const content = await callGeminiWithRetry(async () => {
         const response = await ai.models.generateContent({
@@ -561,7 +573,7 @@ Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND:
           contents: prompt,
           config: {
             systemInstruction:
-              'You are an engaging, fact-conscious teacher. Begin with a relevant curiosity question, explain the real need behind the idea, and connect it to practical use. Under whyLearn.importance, give a positive reason to learn the concept and what it enables; never replace that with a warning about skipping it or struggling with later topics. Use simple everyday words and short examples; never invent historical origins or sound textbook-heavy.',
+              'You are a clear, fact-conscious teacher for a beginner. Use very basic English, common words, and short sentences with one idea each. Explain technical terms in easy words the first time. Begin with a useful curiosity question and connect the idea to real use. Give a positive, practical reason to learn it; never warn about skipping it. Never invent historical origins.',
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,

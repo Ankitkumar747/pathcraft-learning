@@ -15,6 +15,7 @@ import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { BOOTSTRAPPED_ADMIN_EMAIL, db, storage } from '../firebase/config';
 import { handleFirestoreError, OperationType } from '../firebase/errorHandling';
 import { generateSafeId, sanitizeString, SCHEMA_LIMITS } from '../firebase/schemaConstants';
+import { TOPIC_CONTENT_VERSION } from '../constants/studyContent';
 import {
   buildStarterSubtopicContent,
   buildStarterTopicContent,
@@ -378,7 +379,9 @@ export async function createRoadmapWithTopics(params: {
         bestScore: 0,
         attemptsCount: 0,
         contentCached: Boolean(t.initialContent),
-        ...(t.initialContent ? { content: t.initialContent } : {}),
+        ...(t.initialContent
+          ? { content: { ...t.initialContent, contentVersion: TOPIC_CONTENT_VERSION } }
+          : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -401,7 +404,9 @@ export async function createRoadmapWithTopics(params: {
             title: sanitizeString(subTitle, SCHEMA_LIMITS.MAX_TOPIC_TITLE),
             status: subIdx === 0 ? 'current' : 'pending',
             contentCached: Boolean(subContent),
-            ...(subContent ? { content: subContent } : {}),
+            ...(subContent
+              ? { content: { ...subContent, contentVersion: TOPIC_CONTENT_VERSION } }
+              : {}),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           },
@@ -727,7 +732,7 @@ export async function getTopicById(topicId: string): Promise<Topic | null> {
 export async function saveTopicContent(topicId: string, content: TopicContent): Promise<void> {
   try {
     await updateDoc(doc(db, 'topics', topicId), {
-      content,
+      content: { ...content, contentVersion: TOPIC_CONTENT_VERSION },
       contentCached: true,
       updatedAt: serverTimestamp(),
     });
@@ -823,7 +828,7 @@ export async function ensureTopicSubtopics(params: {
 export async function saveSubtopicContent(subtopicId: string, content: TopicContent): Promise<void> {
   try {
     await updateDoc(doc(db, 'subtopics', subtopicId), {
-      content,
+      content: { ...content, contentVersion: TOPIC_CONTENT_VERSION },
       contentCached: true,
       updatedAt: serverTimestamp(),
     });

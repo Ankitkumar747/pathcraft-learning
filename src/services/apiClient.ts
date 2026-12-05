@@ -1,4 +1,5 @@
 import { auth } from '../firebase/config';
+import { TOPIC_CONTENT_CACHE_VERSION } from '../constants/studyContent';
 import type { TopicContent } from '../types/models';
 import {
   generateWithContentCache,
@@ -231,7 +232,7 @@ export const apiClient = {
       userId,
       kind: 'topic-content',
       scope: 'shared',
-      version: 'topic-content-v4',
+      version: TOPIC_CONTENT_CACHE_VERSION,
       key: {
         roadmapMode: payload.roadmapMode.trim().toLocaleLowerCase(),
         subjectOrSkill: payload.subjectOrSkill.trim().toLocaleLowerCase(),

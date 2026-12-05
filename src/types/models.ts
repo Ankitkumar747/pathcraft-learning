@@ -60,6 +60,7 @@ export interface PracticeExercise {
 }
 
 export interface TopicContent {
+  contentVersion?: number;
   overview: {
     curiosityHook?: string;
     introduction: string;
