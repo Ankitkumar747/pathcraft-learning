@@ -263,6 +263,89 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidStringList(value, maxItems, maxLength) {
+      return value is list
+        && value.size() <= maxItems
+        && (value.size() == 0 || (value[0] is string && value[0].size() <= maxLength));
+    }
+
+    function isValidTopicContent(value) {
+      return value is map
+        && value.keys().hasAll(['overview', 'whyLearn', 'realLifeApplications', 'practicalExamples', 'studyMaterials', 'practiceExercises'])
+        && value.keys().hasOnly(['overview', 'whyLearn', 'realLifeApplications', 'practicalExamples', 'studyMaterials', 'practiceExercises'])
+        && value.overview is map
+        && value.overview.keys().hasAll(['introduction', 'detailedExplanation', 'importantConcepts'])
+        && value.overview.introduction is string && value.overview.introduction.size() <= 1000
+        && value.overview.detailedExplanation is string && value.overview.detailedExplanation.size() <= 3000
+        && isValidStringList(value.overview.importantConcepts, 10, 500)
+        && value.whyLearn is map
+        && value.whyLearn.keys().hasAll(['importance', 'knowledgeProvided', 'goalContribution', 'dependentFutureTopics'])
+        && value.whyLearn.importance is string && value.whyLearn.importance.size() <= 1000
+        && value.whyLearn.knowledgeProvided is string && value.whyLearn.knowledgeProvided.size() <= 1000
+        && value.whyLearn.goalContribution is string && value.whyLearn.goalContribution.size() <= 1000
+        && isValidStringList(value.whyLearn.dependentFutureTopics, 10, 500)
+        && value.realLifeApplications is map
+        && value.realLifeApplications.keys().hasAll(['useCases', 'industryApplications', 'projectExamples'])
+        && isValidStringList(value.realLifeApplications.useCases, 10, 1000)
+        && value.realLifeApplications.industryApplications is string && value.realLifeApplications.industryApplications.size() <= 1000
+        && value.realLifeApplications.projectExamples is string && value.realLifeApplications.projectExamples.size() <= 1000
+        && value.practicalExamples is map
+        && value.practicalExamples.keys().hasAll(['isProgramming', 'examples'])
+        && value.practicalExamples.isProgramming is bool
+        && value.practicalExamples.examples is list && value.practicalExamples.examples.size() <= 10
+        && value.studyMaterials is map
+        && value.studyMaterials.keys().hasAll(['topicNotes', 'revisionPoints'])
+        && value.studyMaterials.topicNotes is string && value.studyMaterials.topicNotes.size() <= 3000
+        && isValidStringList(value.studyMaterials.revisionPoints, 15, 500)
+        && value.practiceExercises is list && value.practiceExercises.size() <= 10;
+    }
+
+    function isValidSkillRoadmapCachePayload(value) {
+      return value is map
+        && value.keys().hasAll(['title', 'stages'])
+        && value.keys().hasOnly(['title', 'stages'])
+        && value.title is string && value.title.size() >= 2 && value.title.size() <= 160
+        && value.stages is list && value.stages.size() >= 1 && value.stages.size() <= 25
+        && value.stages[0] is map
+        && value.stages[0].keys().hasAll(['title', 'description', 'topics'])
+        && value.stages[0].title is string && value.stages[0].title.size() <= 160
+        && value.stages[0].description is string && value.stages[0].description.size() <= 1000
+        && value.stages[0].topics is list && value.stages[0].topics.size() >= 1 && value.stages[0].topics.size() <= 20
+        && value.stages[0].topics[0] is map
+        && value.stages[0].topics[0].title is string
+        && value.stages[0].topics[0].subtopics is list
+        && value.stages[0].topics[0].learningObjectives is list;
+    }
+
+    function isValidSyllabusCachePayload(value) {
+      return value is map
+        && value.keys().hasAll(['subjectName', 'units', 'prerequisiteConcepts'])
+        && value.keys().hasOnly(['subjectName', 'units', 'prerequisiteConcepts'])
+        && value.subjectName is string && value.subjectName.size() >= 2 && value.subjectName.size() <= 160
+        && value.units is list && value.units.size() >= 1 && value.units.size() <= 100
+        && value.prerequisiteConcepts is list && value.prerequisiteConcepts.size() <= 10;
+    }
+
+    function isValidGeneratedContentCache(data, cacheId) {
+      return data.keys().hasAll(['id', 'kind', 'scope', 'version', 'payload', 'createdAt'])
+        && data.keys().hasOnly(['id', 'kind', 'scope', 'version', 'createdBy', 'payload', 'createdAt'])
+        && data.id == cacheId
+        && isValidId(data.id)
+        && data.kind in ['skill-roadmap', 'topic-content', 'syllabus-extraction']
+        && data.scope in ['shared', 'private']
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 60
+        && (
+          (data.scope == 'shared' && !('createdBy' in data)) ||
+          (data.scope == 'private' && isValidId(data.createdBy))
+        )
+        && data.createdAt is timestamp
+        && (
+          (data.kind == 'skill-roadmap' && isValidSkillRoadmapCachePayload(data.payload)) ||
+          (data.kind == 'topic-content' && data.scope == 'shared' && isValidTopicContent(data.payload)) ||
+          (data.kind == 'syllabus-extraction' && data.scope == 'private' && isValidSyllabusCachePayload(data.payload))
+        );
+    }
+
     // --- Collection Rules ---
 
     match /admins/{uid} {
@@ -579,6 +662,29 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mode', 'subjectOrSkill', 'skillLevel', 'category', 'description', 'learningGoal', 'preferredLanguage', 'estimatedHours', 'topicsCount', 'stagesOrUnits', 'updatedAt']);
       allow delete: if isValidId(templateId) && isAdmin();
+    }
+
+    match /generatedContentCache/{cacheId} {
+      allow get: if isValidId(cacheId)
+        && isSignedIn()
+        && (
+          !exists(/databases/$(database)/documents/generatedContentCache/$(cacheId)) ||
+          existing().scope == 'shared' ||
+          existing().createdBy == request.auth.uid ||
+          isAdmin()
+        );
+      allow list: if false;
+      allow create: if isValidId(cacheId)
+        && isSignedIn()
+        && isValidGeneratedContentCache(incoming(), cacheId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          (incoming().scope == 'shared' && incoming().kind in ['skill-roadmap', 'topic-content']) ||
+          (incoming().scope == 'private' && incoming().kind in ['skill-roadmap', 'syllabus-extraction'] && incoming().createdBy == request.auth.uid)
+        );
+      allow update: if isValidId(cacheId) && isAdmin();
+      allow delete: if isValidId(cacheId) && isAdmin();
     }
   }
 }

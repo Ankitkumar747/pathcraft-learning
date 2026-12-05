@@ -1,0 +1,133 @@
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { db } from '../firebase/config';
+
+export type GeneratedContentCacheKind = 'skill-roadmap' | 'topic-content' | 'syllabus-extraction';
+export type GeneratedContentCacheScope = 'shared' | 'private';
+
+interface GeneratedContentCacheOptions<T> {
+  userId: string;
+  kind: GeneratedContentCacheKind;
+  scope: GeneratedContentCacheScope;
+  version: string;
+  key: unknown;
+  isValidPayload: (value: unknown) => value is T;
+  generate: () => Promise<T>;
+}
+
+export interface GeneratedContentCacheResult<T> {
+  value: T;
+  cacheHit: boolean;
+  cacheWarning?: string;
+}
+
+interface CacheEntry<T> {
+  id: string;
+  kind: GeneratedContentCacheKind;
+  scope: GeneratedContentCacheScope;
+  version: string;
+  createdBy?: string;
+  payload: T;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeCacheKey(value: unknown): unknown {
+  if (typeof value === 'string') return value.trim().replace(/\s+/g, ' ');
+  if (Array.isArray(value)) return value.map(normalizeCacheKey);
+  if (isRecord(value)) {
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([key, item]) => [key, normalizeCacheKey(item)])
+    );
+  }
+  return value;
+}
+
+async function createCacheId(options: GeneratedContentCacheOptions<unknown>): Promise<string> {
+  const cacheIdentity = JSON.stringify({
+    kind: options.kind,
+    scope: options.scope,
+    version: options.version,
+    userId: options.scope === 'private' ? options.userId : undefined,
+    key: normalizeCacheKey(options.key),
+  });
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(cacheIdentity));
+  const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `gcache_${hash}`;
+}
+
+function readCacheEntry<T>(
+  value: unknown,
+  options: GeneratedContentCacheOptions<T>,
+  id: string
+): T | null {
+  if (
+    !isRecord(value) ||
+    value.id !== id ||
+    value.kind !== options.kind ||
+    value.scope !== options.scope ||
+    value.version !== options.version ||
+    (options.scope === 'private' && value.createdBy !== options.userId) ||
+    (options.scope === 'shared' && 'createdBy' in value) ||
+    !options.isValidPayload(value.payload)
+  ) {
+    return null;
+  }
+  return value.payload;
+}
+
+export async function generateWithContentCache<T>(
+  options: GeneratedContentCacheOptions<T>
+): Promise<GeneratedContentCacheResult<T>> {
+  const id = await createCacheId(options);
+  const cacheRef = doc(db, 'generatedContentCache', id);
+  let cacheReadError: unknown;
+
+  try {
+    const snapshot = await getDoc(cacheRef);
+    if (snapshot.exists()) {
+      const cached = readCacheEntry(snapshot.data(), options, id);
+      if (cached !== null) return { value: cached, cacheHit: true };
+    }
+  } catch (error) {
+    cacheReadError = error;
+  }
+
+  const generated = await options.generate();
+  const entry: CacheEntry<T> = {
+    id,
+    kind: options.kind,
+    scope: options.scope,
+    version: options.version,
+    ...(options.scope === 'private' ? { createdBy: options.userId } : {}),
+    payload: generated,
+  };
+
+  try {
+    await setDoc(cacheRef, { ...entry, createdAt: serverTimestamp() });
+    return { value: generated, cacheHit: false };
+  } catch (writeError) {
+    try {
+      const snapshot = await getDoc(cacheRef);
+      if (snapshot.exists()) {
+        const cached = readCacheEntry(snapshot.data(), options, id);
+        if (cached !== null) return { value: cached, cacheHit: true };
+      }
+    } catch (readError) {
+      cacheReadError = readError;
+    }
+
+    console.warn('Generated content could not be saved to the cache.', {
+      readError: cacheReadError,
+      writeError,
+    });
+    return {
+      value: generated,
+      cacheHit: false,
+      cacheWarning: 'This result was generated but could not be saved for future reuse.',
+    };
+  }
+}

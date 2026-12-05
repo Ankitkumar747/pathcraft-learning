@@ -108,4 +108,28 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     payload: { id: 'rm1', userId: 'student1', createdAt: '2020-01-01T00:00:00Z' },
     expectedOutcome: 'PERMISSION_DENIED',
   },
+  {
+    id: 13,
+    name: 'Malformed Shared Generated Cache Entry',
+    collection: 'generatedContentCache/gcache_1',
+    operation: 'create',
+    payload: { id: 'gcache_1', kind: 'topic-content', scope: 'shared', payload: 'unvalidated content' },
+    expectedOutcome: 'PERMISSION_DENIED',
+  },
+  {
+    id: 14,
+    name: 'Private Cache Entry Without Owner',
+    collection: 'generatedContentCache/gcache_2',
+    operation: 'create',
+    payload: { id: 'gcache_2', kind: 'syllabus-extraction', scope: 'private', payload: {} },
+    expectedOutcome: 'PERMISSION_DENIED',
+  },
+  {
+    id: 15,
+    name: 'Generated Cache Enumeration',
+    collection: 'generatedContentCache',
+    operation: 'list',
+    payload: {},
+    expectedOutcome: 'PERMISSION_DENIED',
+  },
 ];

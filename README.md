@@ -43,3 +43,13 @@ run on a Node.js host such as Render.
 
 For local development, leave `VITE_API_BASE_URL` unset so the app uses the
 same-origin API routes provided by `npm run dev`.
+
+## Generated-content cache
+
+Generated skill roadmaps without a custom learning goal and topic/subtopic
+lessons are cached in Firestore for reuse by signed-in learners. Roadmaps with
+a custom goal and syllabus extraction results are cached privately to the
+account that generated them. Cache records are immutable to learners and use
+versioned keys so a prompt update can trigger fresh generation.
+Publish the updated [firestore.rules](./firestore.rules) in Firebase Console to
+enable cache reads and writes in production.

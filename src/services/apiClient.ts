@@ -1,4 +1,9 @@
 import { auth } from '../firebase/config';
+import type { TopicContent } from '../types/models';
+import {
+  generateWithContentCache,
+  type GeneratedContentCacheResult,
+} from './generatedContentCache';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
@@ -64,14 +69,126 @@ export interface ExtractedSyllabusResponse {
   }>;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function isGeneratedSkillRoadmap(value: unknown): value is GeneratedSkillRoadmapResponse {
+  return (
+    isRecord(value) &&
+    typeof value.title === 'string' &&
+    Array.isArray(value.stages) &&
+    value.stages.every(
+      (stage) =>
+        isRecord(stage) &&
+        typeof stage.title === 'string' &&
+        typeof stage.description === 'string' &&
+        Array.isArray(stage.topics) &&
+        stage.topics.every(
+          (topic) =>
+            isRecord(topic) &&
+            typeof topic.title === 'string' &&
+            typeof topic.description === 'string' &&
+            isStringArray(topic.subtopics) &&
+            isStringArray(topic.learningObjectives) &&
+            isStringArray(topic.practicalTasks) &&
+            isStringArray(topic.suggestedProjects) &&
+            isStringArray(topic.prerequisiteTopicTitles)
+        )
+    )
+  );
+}
+
+function isTopicContent(value: unknown): value is TopicContent {
+  if (!isRecord(value)) return false;
+  const { overview, whyLearn, realLifeApplications, practicalExamples, studyMaterials } = value;
+  return (
+    isRecord(overview) &&
+    typeof overview.introduction === 'string' &&
+    typeof overview.detailedExplanation === 'string' &&
+    isStringArray(overview.importantConcepts) &&
+    isRecord(whyLearn) &&
+    typeof whyLearn.importance === 'string' &&
+    typeof whyLearn.knowledgeProvided === 'string' &&
+    typeof whyLearn.goalContribution === 'string' &&
+    isStringArray(whyLearn.dependentFutureTopics) &&
+    isRecord(realLifeApplications) &&
+    isStringArray(realLifeApplications.useCases) &&
+    typeof realLifeApplications.industryApplications === 'string' &&
+    typeof realLifeApplications.projectExamples === 'string' &&
+    isRecord(practicalExamples) &&
+    typeof practicalExamples.isProgramming === 'boolean' &&
+    Array.isArray(practicalExamples.examples) &&
+    practicalExamples.examples.every(
+      (example) =>
+        isRecord(example) &&
+        typeof example.title === 'string' &&
+        typeof example.explanation === 'string'
+    ) &&
+    isRecord(studyMaterials) &&
+    typeof studyMaterials.topicNotes === 'string' &&
+    isStringArray(studyMaterials.revisionPoints) &&
+    Array.isArray(value.practiceExercises) &&
+    value.practiceExercises.every(
+      (exercise) =>
+        isRecord(exercise) &&
+        typeof exercise.title === 'string' &&
+        typeof exercise.prompt === 'string' &&
+        typeof exercise.hint === 'string' &&
+        typeof exercise.sampleSolution === 'string'
+    )
+  );
+}
+
+function isExtractedSyllabus(value: unknown): value is ExtractedSyllabusResponse {
+  if (!isRecord(value) || typeof value.subjectName !== 'string') return false;
+  const isSyllabusTopic = (topic: unknown) =>
+    isRecord(topic) &&
+    typeof topic.title === 'string' &&
+    typeof topic.description === 'string' &&
+    isStringArray(topic.subtopics) &&
+    isStringArray(topic.learningObjectives);
+  return (
+    Array.isArray(value.units) &&
+    value.units.every(
+      (unit) =>
+        isRecord(unit) &&
+        typeof unit.title === 'string' &&
+        Array.isArray(unit.topics) &&
+        unit.topics.every(isSyllabusTopic)
+    ) &&
+    Array.isArray(value.prerequisiteConcepts) &&
+    value.prerequisiteConcepts.every(isSyllabusTopic)
+  );
+}
+
 export const apiClient = {
   generateSkillRoadmap(payload: {
     skill: string;
     skillLevel: string;
     learningGoal: string;
     preferredLanguage: string;
-  }) {
-    return postJson<GeneratedSkillRoadmapResponse>('/api/ai/skill-roadmap', payload);
+  }): Promise<GeneratedContentCacheResult<GeneratedSkillRoadmapResponse>> {
+    const userId = auth.currentUser?.uid;
+    if (!userId) throw new Error('Please sign in to use AI features.');
+    const scope = payload.learningGoal.trim() ? 'private' : 'shared';
+    return generateWithContentCache({
+      userId,
+      kind: 'skill-roadmap',
+      scope,
+      version: 'skill-roadmap-v3',
+      key: {
+        ...payload,
+        skill: payload.skill.trim().toLocaleLowerCase(),
+        preferredLanguage: payload.preferredLanguage.trim().toLocaleLowerCase(),
+      },
+      isValidPayload: isGeneratedSkillRoadmap,
+      generate: () => postJson<GeneratedSkillRoadmapResponse>('/api/ai/skill-roadmap', payload),
+    });
   },
 
   extractSyllabus(payload: {
@@ -79,8 +196,18 @@ export const apiClient = {
     syllabusText?: string;
     pdfBase64?: string;
     pdfMimeType?: string;
-  }) {
-    return postJson<ExtractedSyllabusResponse>('/api/ai/extract-syllabus', payload);
+  }): Promise<GeneratedContentCacheResult<ExtractedSyllabusResponse>> {
+    const userId = auth.currentUser?.uid;
+    if (!userId) throw new Error('Please sign in to use AI features.');
+    return generateWithContentCache({
+      userId,
+      kind: 'syllabus-extraction',
+      scope: 'private',
+      version: 'syllabus-extraction-v1',
+      key: payload,
+      isValidPayload: isExtractedSyllabus,
+      generate: () => postJson<ExtractedSyllabusResponse>('/api/ai/extract-syllabus', payload),
+    });
   },
 
   generateTopicContent(payload: {
@@ -91,8 +218,31 @@ export const apiClient = {
     subtopicTitle?: string;
     subtopics: string[];
     learningObjectives: string[];
-  }) {
-    return postJson('/api/ai/topic-content', payload);
+  }, options: { bypassCache?: boolean } = {}): Promise<GeneratedContentCacheResult<TopicContent>> {
+    const userId = auth.currentUser?.uid;
+    if (!userId) throw new Error('Please sign in to use AI features.');
+    if (options.bypassCache) {
+      return postJson<TopicContent>('/api/ai/topic-content', payload).then((value) => ({
+        value,
+        cacheHit: false,
+      }));
+    }
+    return generateWithContentCache({
+      userId,
+      kind: 'topic-content',
+      scope: 'shared',
+      version: 'topic-content-v4',
+      key: {
+        roadmapMode: payload.roadmapMode.trim().toLocaleLowerCase(),
+        subjectOrSkill: payload.subjectOrSkill.trim().toLocaleLowerCase(),
+        topicTitle: payload.topicTitle.trim().toLocaleLowerCase(),
+        subtopicTitle: (payload.subtopicTitle || '').trim().toLocaleLowerCase(),
+        subtopics: payload.subtopics.map((item) => item.trim().toLocaleLowerCase()),
+        learningObjectives: payload.learningObjectives.map((item) => item.trim().toLocaleLowerCase()),
+      },
+      isValidPayload: isTopicContent,
+      generate: () => postJson<TopicContent>('/api/ai/topic-content', payload),
+    });
   },
 
   recommendTopicResources(payload: {

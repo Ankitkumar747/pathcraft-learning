@@ -39,6 +39,7 @@ export function CreateSyllabusRoadmapPage() {
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cacheNotice, setCacheNotice] = useState<string | null>(null);
 
   const [academicTemplates, setAcademicTemplates] = useState<RoadmapTemplate[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(true);
@@ -141,14 +142,20 @@ export function CreateSyllabusRoadmapPage() {
     }
 
     setError(null);
+    setCacheNotice(null);
     setExtracting(true);
     try {
-      const res = await apiClient.extractSyllabus({
+      const result = await apiClient.extractSyllabus({
         subjectName: subjectName.trim(),
         syllabusText: inputMode === 'text' ? syllabusText.trim() : undefined,
         pdfBase64: inputMode === 'pdf' ? pdfBase64 || undefined : undefined,
         pdfMimeType: 'application/pdf',
       });
+      const res = result.value;
+      setCacheNotice(
+        result.cacheWarning ||
+          (result.cacheHit ? 'Loaded your saved syllabus extraction; no AI regeneration was needed.' : null)
+      );
 
       setReviewed({
         subjectName: res.subjectName || subjectName.trim(),
@@ -408,6 +415,15 @@ export function CreateSyllabusRoadmapPage() {
         {error && (
           <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
             {error}
+          </div>
+        )}
+        {cacheNotice && (
+          <div className={`p-3 rounded-lg border text-sm ${
+            cacheNotice.startsWith('Loaded')
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
+          }`}>
+            {cacheNotice}
           </div>
         )}
 

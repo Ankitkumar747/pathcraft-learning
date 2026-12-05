@@ -501,7 +501,6 @@ STRICT EXTRACTION RULES:
   app.post('/api/ai/topic-content', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const {
-        roadmapTitle,
         roadmapMode,
         subjectOrSkill,
         topicTitle,
@@ -520,7 +519,7 @@ STRICT EXTRACTION RULES:
       const ai = getAiClient();
       const prompt = cleanSubtopic
         ? `Teach the subtopic "${cleanSubtopic}" (part of "${topicTitle}") in simple, everyday English for a student.
-Course: ${String(roadmapTitle || subjectOrSkill || '').slice(0, 160)} (${roadmapMode === 'academic' ? 'Academic' : 'Skill'} track).
+Course: ${String(subjectOrSkill || '').slice(0, 160)} (${roadmapMode === 'academic' ? 'Academic' : 'Skill'} track).
 Other subtopics in this topic: ${Array.isArray(subtopics) ? subtopics.slice(0, 12).join(', ') : ''}.
 
 Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND (no heavy jargon or long essays):
@@ -538,7 +537,7 @@ Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND (no heavy jargon or long
 - studyMaterials: 1–2 sentence quick recap in topicNotes + 3 short revisionPoints.
 - practiceExercises: 1–2 short practice questions for "${cleanSubtopic}" with a simple hint and short sampleSolution.`
         : `Teach "${targetSubject}" in simple, everyday English for a student.
-Course: ${String(roadmapTitle || subjectOrSkill || '').slice(0, 160)}.
+Course: ${String(subjectOrSkill || '').slice(0, 160)}.
 Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 12).join(', ') : ''}.
 
 Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND:

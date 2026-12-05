@@ -256,6 +256,21 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "title", "mode", "subjectOrSkill", "skillLevel", "category", "description", "topicsCount", "stagesOrUnits", "createdAt", "updatedAt"]
+    },
+    "GeneratedContentCache": {
+      "title": "GeneratedContentCache",
+      "description": "Immutable cached AI-generated roadmap or lesson content, shared or account-private.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["skill-roadmap", "topic-content", "syllabus-extraction"] },
+        "scope": { "type": "string", "enum": ["shared", "private"] },
+        "version": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "kind", "scope", "version", "payload", "createdAt"]
     }
   },
   "firestore": {
@@ -310,6 +325,10 @@
     "/roadmapTemplates/{templateId}": {
       "schema": { "$ref": "#/entities/RoadmapTemplate" },
       "description": "Pre-stored reusable Skill-Based and Academic Syllabus-Based roadmap templates."
+    },
+    "/generatedContentCache/{cacheId}": {
+      "schema": { "$ref": "#/entities/GeneratedContentCache" },
+      "description": "Immutable AI output cache; generic roadmaps and lessons are shared, personalized inputs remain owner-only."
     }
   }
 }

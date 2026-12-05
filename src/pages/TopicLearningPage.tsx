@@ -34,7 +34,7 @@ import {
   setActiveSubtopic,
   submitResourceReport,
 } from '../services/firestoreService';
-import type { LearningResource, Roadmap, Subtopic, Topic, TopicContent } from '../types/models';
+import type { LearningResource, Roadmap, Subtopic, Topic } from '../types/models';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { isValidHttpUrl } from '../utils/cn';
 import { formatFriendlyError } from '../utils/errorFormat';
@@ -68,6 +68,7 @@ export function TopicLearningPage() {
   const [loadingResources, setLoadingResources] = useState(false);
   const [markingComplete, setMarkingComplete] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cacheNotice, setCacheNotice] = useState<string | null>(null);
 
   const [openHints, setOpenHints] = useState<Record<number, boolean>>({});
   const [openSolutions, setOpenSolutions] = useState<Record<number, boolean>>({});
@@ -152,6 +153,7 @@ export function TopicLearningPage() {
 
     if (chosen) {
       setActiveSubtopicId(chosen.id);
+      setCacheNotice(null);
       setOpenHints({});
       setOpenSolutions({});
       setFeedbackSuccess(null);
@@ -196,7 +198,7 @@ export function TopicLearningPage() {
         setGeneratingContent(true);
         setError(null);
         try {
-          const generated = (await apiClient.generateTopicContent({
+          const result = await apiClient.generateTopicContent({
             roadmapTitle: roadmap.title,
             roadmapMode: roadmap.mode,
             subjectOrSkill: roadmap.subjectOrSkill,
@@ -204,8 +206,13 @@ export function TopicLearningPage() {
             subtopicTitle: activeSubtopic.title,
             subtopics: topic.subtopics,
             learningObjectives: topic.learningObjectives,
-          })) as TopicContent;
+          });
+          const generated = result.value;
           if (!cancelled) {
+            setCacheNotice(
+              result.cacheWarning ||
+                (result.cacheHit ? 'Loaded saved lesson content; no AI regeneration was needed.' : null)
+            );
             await saveSubtopicContent(activeSubtopic.id, generated);
             setSubtopics((prev) =>
               prev.map((s) =>
@@ -329,7 +336,7 @@ export function TopicLearningPage() {
     setError(null);
     setGeneratingContent(true);
     try {
-      const generated = (await apiClient.generateTopicContent({
+      const result = await apiClient.generateTopicContent({
         roadmapTitle: roadmap.title,
         roadmapMode: roadmap.mode,
         subjectOrSkill: roadmap.subjectOrSkill,
@@ -337,7 +344,9 @@ export function TopicLearningPage() {
         subtopicTitle: activeSubtopic.title,
         subtopics: topic.subtopics,
         learningObjectives: topic.learningObjectives,
-      })) as TopicContent;
+      }, { bypassCache: true });
+      const generated = result.value;
+      setCacheNotice(null);
       await saveSubtopicContent(activeSubtopic.id, generated);
       setSubtopics((prev) =>
         prev.map((s) =>
@@ -590,6 +599,15 @@ export function TopicLearningPage() {
           {error && (
             <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
               {error}
+            </div>
+          )}
+          {cacheNotice && (
+            <div className={`p-3.5 rounded-xl border text-sm ${
+              cacheNotice.startsWith('Loaded')
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
+            }`}>
+              {cacheNotice}
             </div>
           )}
 

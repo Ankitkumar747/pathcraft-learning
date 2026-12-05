@@ -57,6 +57,7 @@ export function CreateSkillRoadmapPage() {
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cacheNotice, setCacheNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState<GeneratedSkillRoadmapResponse | null>(null);
 
   useEffect(() => {
@@ -94,6 +95,7 @@ export function CreateSkillRoadmapPage() {
     e.preventDefault();
     if (!skill.trim()) return;
     setError(null);
+    setCacheNotice(null);
     setTemplateSavedMsg(null);
     setGenerating(true);
     try {
@@ -103,7 +105,11 @@ export function CreateSkillRoadmapPage() {
         learningGoal: learningGoal.trim(),
         preferredLanguage: preferredLanguage.trim() || 'English',
       });
-      setPreview(result);
+      setPreview(result.value);
+      setCacheNotice(
+        result.cacheWarning ||
+          (result.cacheHit ? 'Loaded a saved roadmap; no AI regeneration was needed.' : null)
+      );
     } catch (err) {
       setError(formatFriendlyError(err, 'Unable to generate roadmap.'));
     } finally {
@@ -221,6 +227,15 @@ export function CreateSkillRoadmapPage() {
         {error && (
           <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
             {error}
+          </div>
+        )}
+        {cacheNotice && (
+          <div className={`p-3 rounded-lg border text-sm ${
+            cacheNotice.startsWith('Loaded')
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
+          }`}>
+            {cacheNotice}
           </div>
         )}
 
