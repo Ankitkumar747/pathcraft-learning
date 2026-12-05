@@ -35,6 +35,7 @@ import {
 } from '../services/firestoreService';
 import type { LearningResource, Roadmap, Subtopic, Topic } from '../types/models';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { LessonCodeBlock } from '../components/LessonCodeBlock';
 import { isValidHttpUrl } from '../utils/cn';
 import { formatFriendlyError } from '../utils/errorFormat';
 
@@ -459,7 +460,7 @@ export function TopicLearningPage() {
   };
 
   const renderResourceRow = (res: LearningResource) => (
-    <div key={res.id} className="py-3 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+    <div key={res.id} className="lesson-resource-row">
       <div className="space-y-0.5 min-w-0">
         <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
           {res.resourceType === 'youtube' ? (
@@ -473,14 +474,14 @@ export function TopicLearningPage() {
           {res.verificationStatus === 'verified' && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="text-emerald-700 dark:text-emerald-400">Verified</span>
+              <span className="text-emerald-700 dark:text-emerald-400">Verified source</span>
             </>
           )}
         </div>
-        <h4 className="text-sm font-medium text-slate-900 dark:text-slate-100">
+        <h4 className="lesson-resource-title">
           {res.title}
         </h4>
-        <p className="text-xs text-slate-600 dark:text-slate-300">
+        <p className="max-w-2xl text-xs leading-relaxed text-slate-600 dark:text-slate-300">
           {res.description}
         </p>
       </div>
@@ -500,6 +501,7 @@ export function TopicLearningPage() {
           type="button"
           onClick={() => setReportTarget(res)}
           title="Report broken link"
+          aria-label={`Report broken link: ${res.title}`}
           className="inline-flex items-center gap-1 px-2 py-1.5 text-xs text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 rounded-lg"
         >
           <Flag className="w-3.5 h-3.5" />
@@ -528,6 +530,102 @@ export function TopicLearningPage() {
     .filter(Boolean)
     .join(' ');
   const roadmapProgress = Math.max(0, Math.min(100, roadmap?.progressPercent || 0));
+  const subtopicProgress =
+    subtopics.length > 0 ? Math.round((completedSubtopicsCount / subtopics.length) * 100) : 0;
+  const activeStepProgress =
+    subtopics.length > 0 && activeSubtopicIndex >= 0
+      ? Math.round(((activeSubtopicIndex + 1) / subtopics.length) * 100)
+      : 0;
+  const lessonSections = [
+    {
+      id: 'overview',
+      title: 'Overview',
+      visible: Boolean(subContent?.overview?.introduction || subContent?.overview?.curiosityHook),
+    },
+    {
+      id: 'why-it-matters',
+      title: 'Why it matters',
+      visible: Boolean(
+        subContent?.whyLearn?.problemItSolves ||
+          subContent?.whyLearn?.whyItWasNeeded ||
+          subContent?.whyLearn?.whatIfMissing
+      ),
+    },
+    {
+      id: 'explanation',
+      title: 'Simple explanation',
+      visible: Boolean(
+        subContent?.overview?.detailedExplanation ||
+          subContent?.overview?.importantConcepts?.length
+      ),
+    },
+    {
+      id: 'purpose',
+      title: 'Uses',
+      visible: Boolean(
+        whyLearnExplanation ||
+          subContent?.whyLearn?.goalContribution ||
+          subContent?.realLifeApplications?.useCases?.length
+      ),
+    },
+    {
+      id: 'examples',
+      title: 'Examples',
+      visible: Boolean(subContent?.practicalExamples?.examples?.length),
+    },
+    {
+      id: 'practice',
+      title: 'Practice',
+      visible: Boolean(subContent?.practiceExercises?.length),
+    },
+    { id: 'tutor', title: 'Ask the tutor', visible: Boolean(activeSubtopic && subContent) },
+    { id: 'resources', title: 'Study resources', visible: Boolean(activeSubtopic) },
+  ].filter((section) => section.visible);
+
+  const renderSubtopicNavigation = (label: string) => (
+    <nav aria-label={label} className="lesson-subtopic-list">
+      {subtopics.map((subtopic) => {
+        const isCurrent = subtopic.id === activeSubtopic?.id;
+        const isCompleted = subtopic.status === 'completed';
+        return (
+          <button
+            key={subtopic.id}
+            type="button"
+            disabled={generatingContent || markingComplete}
+            onClick={() => void handleSelectSubtopic(subtopic)}
+            aria-label={`Go to subtopic: ${subtopic.title}`}
+            aria-current={isCurrent ? 'step' : undefined}
+            className="lesson-subtopic-link disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isCompleted ? (
+              <CheckCircle2
+                aria-hidden="true"
+                className="text-emerald-700 dark:text-emerald-400"
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                  isCurrent ? 'bg-blue-600 dark:bg-blue-400' : 'bg-slate-300 dark:bg-slate-600'
+                }`}
+              />
+            )}
+            <span className="line-clamp-2 min-w-0">{subtopic.title}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+
+  const renderLessonSectionNavigation = (label: string) => (
+    <nav aria-label={label} className="lesson-section-list">
+      {lessonSections.map((section) => (
+        <a key={section.id} href={`#${section.id}`} className="lesson-section-link">
+          {section.title}
+        </a>
+      ))}
+    </nav>
+  );
 
   return (
     <DashboardLayout
@@ -586,8 +684,8 @@ export function TopicLearningPage() {
           </Link>
         </div>
       ) : (
-        <div className="max-w-5xl mx-auto space-y-6">
-          <div className="border-b border-slate-200 pb-5 dark:border-slate-800">
+        <div className="mx-auto max-w-[1320px] space-y-7">
+          <div className="border-b border-slate-200 pb-7 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
               <Link
                 to={`/roadmaps/${roadmap.id}`}
@@ -619,7 +717,7 @@ export function TopicLearningPage() {
               </div>
             </div>
 
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">
+            <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
               {roadmap.subjectOrSkill} → {topic.stageOrUnitTitle} → {topic.title}
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -631,25 +729,25 @@ export function TopicLearningPage() {
                 Topic {topic.orderIndex + 1} of {roadmap.totalTopics}
               </span>
             </div>
-            <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100 sm:text-3xl">
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950 dark:text-slate-50 sm:text-4xl">
               {topic.title}
             </h1>
             {topic.description && (
-              <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              <p className="mt-3 max-w-3xl text-base leading-7 text-slate-600 dark:text-slate-300">
                 {topic.description}
               </p>
             )}
-            <div className="mt-4 flex items-center gap-3">
+            <div className="mt-5 flex max-w-3xl items-center gap-3">
               <div
                 role="progressbar"
                 aria-label="Overall roadmap progress"
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={roadmapProgress}
-                className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
+                className="lesson-progress-track flex-1"
               >
                 <div
-                  className="h-full rounded-full bg-blue-600 transition-all duration-300"
+                  className="lesson-progress-fill"
                   style={{ width: `${roadmapProgress}%` }}
                 />
               </div>
@@ -680,309 +778,398 @@ export function TopicLearningPage() {
             </div>
           )}
 
-          {/* Previous / current / next subtopic navigation */}
-          <section className="p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-            <div className="flex items-center justify-between gap-2 text-sm">
-              <span className="font-semibold text-slate-900 dark:text-slate-100">
-                Subtopics ({completedSubtopicsCount}/{subtopics.length} done)
+          <details className="lesson-mobile-navigation">
+            <summary>
+              <span>Lesson contents</span>
+              <span>
+                {activeSubtopic
+                  ? `Subtopic ${activeSubtopicIndex + 1} of ${subtopics.length}`
+                  : 'No subtopics'}
               </span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                {activeSubtopic ? `Subtopic ${activeSubtopicIndex + 1} of ${subtopics.length}` : 'No subtopics'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <button
-                type="button"
-                disabled={!previousSubtopic || generatingContent || markingComplete}
-                onClick={() => previousSubtopic && void handleSelectSubtopic(previousSubtopic)}
-                aria-label={previousSubtopic ? `Go to previous subtopic: ${previousSubtopic.title}` : 'No previous subtopic'}
-                className="min-w-0 flex items-center gap-2 p-3 rounded-lg border border-slate-200 dark:border-slate-800 text-left transition-colors hover:border-blue-400 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <ArrowLeft className="w-4 h-4 shrink-0 text-slate-500" />
-                <span className="min-w-0">
-                  <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">Previous subtopic</span>
-                  <span className="block text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">
-                    {previousSubtopic?.title || 'No previous subtopic'}
-                  </span>
-                  {previousSubtopic && (
-                    <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                      {previousSubtopic.status === 'completed' ? 'Done' : 'Not completed'}
-                    </span>
-                  )}
-                </span>
-              </button>
-
-              <div
-                aria-current="step"
-                className="min-w-0 p-3 rounded-lg border border-blue-300 dark:border-blue-700 bg-blue-50/70 dark:bg-blue-950/40"
-              >
-                <span className="block text-[11px] font-semibold text-blue-700 dark:text-blue-300">Current subtopic</span>
-                <span className="block text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
-                  {activeSubtopic?.title || 'Select a subtopic'}
-                </span>
-                {activeSubtopic && (
-                  <span className="block text-[11px] text-blue-700 dark:text-blue-300">
-                    {activeSubtopic.status === 'completed' ? 'Completed' : 'In progress'}
-                  </span>
-                )}
+            </summary>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <p className="lesson-side-heading">Subtopics</p>
+                {renderSubtopicNavigation('Subtopic navigation')}
               </div>
-
-              <button
-                type="button"
-                disabled={!nextSubtopic || generatingContent || markingComplete}
-                onClick={() => nextSubtopic && void handleSelectSubtopic(nextSubtopic)}
-                aria-label={nextSubtopic ? `Go to next subtopic: ${nextSubtopic.title}` : 'No next subtopic'}
-                className="min-w-0 flex items-center justify-end gap-2 p-3 rounded-lg border border-slate-200 dark:border-slate-800 text-right transition-colors hover:border-blue-400 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <span className="min-w-0">
-                  <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">Next subtopic</span>
-                  <span className="block text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">
-                    {nextSubtopic?.title || 'No next subtopic'}
-                  </span>
-                  {nextSubtopic && (
-                    <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                      {nextSubtopic.status === 'completed' ? 'Done' : 'Up next'}
-                    </span>
-                  )}
-                </span>
-                <ArrowRight className="w-4 h-4 shrink-0 text-slate-500" />
-              </button>
+              <div>
+                <p className="lesson-side-heading">On this lesson</p>
+                {renderLessonSectionNavigation('Lesson contents')}
+              </div>
             </div>
-          </section>
+          </details>
+
+          <div className="lesson-layout">
+            <aside className="lesson-sidebar" aria-label="Lesson navigation">
+              <div className="lesson-sidebar-inner">
+                <section className="mb-7">
+                  <div className="lesson-side-heading">
+                    <span>Subtopics</span>
+                    <span className="tabular-nums text-slate-500 dark:text-slate-400">
+                      {completedSubtopicsCount}/{subtopics.length}
+                    </span>
+                  </div>
+                  <div
+                    role="progressbar"
+                    aria-label="Subtopic completion"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={subtopicProgress}
+                    className="lesson-progress-track mb-3"
+                  >
+                    <div className="lesson-progress-fill" style={{ width: `${subtopicProgress}%` }} />
+                  </div>
+                  {renderSubtopicNavigation('Subtopic navigation')}
+                </section>
+                <section>
+                  <p className="lesson-side-heading">On this lesson</p>
+                  {renderLessonSectionNavigation('Lesson contents')}
+                </section>
+              </div>
+            </aside>
+
+            <div className="min-w-0">
+              <nav className="lesson-stepper" aria-label="Previous and next subtopic">
+                <button
+                  type="button"
+                  disabled={!previousSubtopic || generatingContent || markingComplete}
+                  onClick={() => previousSubtopic && void handleSelectSubtopic(previousSubtopic)}
+                  aria-label={previousSubtopic ? `Previous: ${previousSubtopic.title}` : 'No previous subtopic'}
+                  title={previousSubtopic?.title || 'No previous subtopic'}
+                  className="lesson-stepper-button"
+                >
+                  <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+                </button>
+                <div className="min-w-0">
+                  <div className="lesson-stepper-meta">
+                    <span>
+                      SUBTOPIC {activeSubtopic ? activeSubtopicIndex + 1 : 0} / {subtopics.length}
+                    </span>
+                    <span>{completedSubtopicsCount} completed</span>
+                  </div>
+                  <div
+                    role="progressbar"
+                    aria-label="Subtopic progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={activeStepProgress}
+                    className="lesson-progress-track"
+                  >
+                    <div className="lesson-progress-fill" style={{ width: `${activeStepProgress}%` }} />
+                  </div>
+                  <p className="mt-1 truncate text-xs font-medium text-slate-700 dark:text-slate-200">
+                    {activeSubtopic?.title || 'Select a subtopic'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!nextSubtopic || generatingContent || markingComplete}
+                  onClick={() => nextSubtopic && void handleSelectSubtopic(nextSubtopic)}
+                  aria-label={nextSubtopic ? `Next: ${nextSubtopic.title}` : 'No next subtopic'}
+                  title={nextSubtopic?.title || 'No next subtopic'}
+                  className="lesson-stepper-button"
+                >
+                  <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </nav>
 
           {/* Active Subtopic Lesson */}
           {activeSubtopic && (
-            <div className="space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Subtopic {activeSubtopic.orderIndex + 1} of {subtopics.length}
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                    Lesson {activeSubtopic.orderIndex + 1}
                   </p>
-                  <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+                  <h2 className="text-2xl font-semibold tracking-tight text-slate-950 dark:text-slate-50 sm:text-3xl">
                     {activeSubtopic.title}
                   </h2>
                 </div>
-
-                {activeSubtopic.status === 'completed' ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-lg self-start sm:self-auto">
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Done</span>
+                {activeSubtopic.status === 'completed' && (
+                  <span className="inline-flex items-center gap-1.5 pb-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Completed
                   </span>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={markingComplete || generatingContent}
-                    onClick={() => void handleMarkSubtopicDone()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors disabled:opacity-60 self-start sm:self-auto"
-                  >
-                    {markingComplete ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <CheckCircle2 className="w-4 h-4" />
-                    )}
-                    <span>
-                      {completedSubtopicsCount + 1 >= subtopics.length
-                        ? 'Mark as Done'
-                        : 'Done & Next'}
-                    </span>
-                  </button>
                 )}
               </div>
 
               {generatingContent ? (
-                <div className="p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-2">
+                <div role="status" className="flex items-center gap-3 py-8 text-sm text-slate-600 dark:text-slate-300">
                   <Loader2 className="w-6 h-6 text-blue-700 dark:text-blue-400 animate-spin mx-auto" />
-                  <p className="text-sm text-slate-700 dark:text-slate-300">
+                  <p>
                     Writing simple notes for &ldquo;{activeSubtopic.title}&rdquo;...
                   </p>
                 </div>
               ) : subContent ? (
-                <div className="lesson-reading p-5 sm:p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-6">
-                  {subContent.overview?.curiosityHook && (
-                    <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950/30">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
-                        Start with a question
-                      </p>
-                      <p className="mt-1 text-sm font-medium text-slate-800 dark:text-slate-100">
-                        {subContent.overview.curiosityHook}
-                      </p>
-                    </div>
+                <article className="lesson-reading lesson-article">
+                  {(subContent.overview?.curiosityHook || subContent.overview?.introduction) && (
+                    <section
+                      id="overview"
+                      className="lesson-section"
+                      aria-labelledby="lesson-overview-heading"
+                    >
+                      {subContent.overview?.curiosityHook && (
+                        <blockquote className="lesson-curiosity mb-7">
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-blue-700 dark:text-blue-300">
+                            Start with a question
+                          </span>
+                          <p className="mt-1 font-medium text-slate-800 dark:text-slate-100">
+                            {subContent.overview.curiosityHook}
+                          </p>
+                        </blockquote>
+                      )}
+                      <h3 id="lesson-overview-heading" className="lesson-section-heading">
+                        Overview
+                      </h3>
+                      <p>{subContent.overview?.introduction}</p>
+                    </section>
                   )}
-
-                  {/* Overview */}
-                  <div className="space-y-1.5">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Overview</h3>
-                    <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-                      {subContent.overview?.introduction}
-                    </p>
-                  </div>
 
                   {(subContent.whyLearn?.problemItSolves ||
                     subContent.whyLearn?.whyItWasNeeded ||
                     subContent.whyLearn?.whatIfMissing) && (
-                    <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                        The Why Behind It
+                    <section
+                      id="why-it-matters"
+                      className="lesson-section"
+                      aria-labelledby="lesson-why-heading"
+                    >
+                      <h3 id="lesson-why-heading" className="lesson-section-heading">
+                        The why behind it
                       </h3>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div className="lesson-why-list">
                         {subContent.whyLearn.problemItSolves && (
-                          <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-950">
-                            <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                              What problem does it solve?
-                            </h4>
-                            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                              {subContent.whyLearn.problemItSolves}
-                            </p>
+                          <div className="lesson-why-item">
+                            <h4>What problem does it solve?</h4>
+                            <p>{subContent.whyLearn.problemItSolves}</p>
                           </div>
                         )}
                         {subContent.whyLearn.whyItWasNeeded && (
-                          <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-950">
-                            <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                              Why was it needed?
-                            </h4>
-                            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                              {subContent.whyLearn.whyItWasNeeded}
-                            </p>
+                          <div className="lesson-why-item">
+                            <h4>Why was it needed?</h4>
+                            <p>{subContent.whyLearn.whyItWasNeeded}</p>
                           </div>
                         )}
                         {subContent.whyLearn.whatIfMissing && (
-                          <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-950">
-                            <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                              What if it did not exist?
-                            </h4>
-                            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                              {subContent.whyLearn.whatIfMissing}
-                            </p>
+                          <div className="lesson-why-item">
+                            <h4>What if it did not exist?</h4>
+                            <p>{subContent.whyLearn.whatIfMissing}</p>
                           </div>
                         )}
                       </div>
-                    </div>
+                    </section>
                   )}
 
-                  {/* Explanation */}
-                  <div className="space-y-2 pt-4 border-t border-slate-100 dark:border-slate-800">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Simple Explanation</h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                      {subContent.overview?.detailedExplanation}
-                    </p>
-                    {(subContent.overview?.importantConcepts || []).length > 0 && (
-                      <ul className="list-disc pl-5 text-sm text-slate-700 dark:text-slate-200 space-y-1 pt-1">
-                        {subContent.overview.importantConcepts.slice(0, 4).map((c, idx) => (
-                          <li key={idx}>{c}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  {/* Why to learn & Where it's used */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4 border-t border-slate-100 dark:border-slate-800">
-                    <div className="space-y-1.5">
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Why should I learn it?</h3>
-                      <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                        {whyLearnExplanation}
-                      </p>
-                      {subContent.whyLearn?.goalContribution && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                          How this helps your goal: {subContent.whyLearn.goalContribution}
-                        </p>
-                      )}
-                    </div>
-                    <div className="space-y-1.5">
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Where It Is Used</h3>
-                      <ul className="list-disc pl-5 text-sm text-slate-600 dark:text-slate-300 space-y-1">
-                        {(subContent.realLifeApplications?.useCases || []).slice(0, 3).map((uc, idx) => (
-                          <li key={idx}>{uc}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-
-                  {/* Practical / Code Examples */}
-                  {subContent.practicalExamples?.examples && subContent.practicalExamples.examples.length > 0 && (
-                    <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                        {subContent.practicalExamples.isProgramming ? 'Practical & Code Example' : 'Practical Example'}
+                  {(subContent.overview?.detailedExplanation ||
+                    (subContent.overview?.importantConcepts || []).length > 0) && (
+                    <section
+                      id="explanation"
+                      className="lesson-section"
+                      aria-labelledby="lesson-explanation-heading"
+                    >
+                      <h3 id="lesson-explanation-heading" className="lesson-section-heading">
+                        Simple explanation
                       </h3>
-                      {subContent.practicalExamples.examples.slice(0, 2).map((ex, idx) => (
-                        <div key={idx} className="space-y-2">
-                          <p className="text-sm font-medium text-slate-800 dark:text-slate-200">{ex.title}</p>
-                          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">{ex.explanation}</p>
-                          {ex.scenarioContext && (
-                            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-950 p-3 rounded-lg border border-slate-200 dark:border-slate-800">
-                              {ex.scenarioContext}
-                            </p>
-                          )}
-                          {ex.codeSnippet && (
-                            <pre className="p-3.5 rounded-lg bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed">
-                              <code>{ex.codeSnippet}</code>
-                            </pre>
-                          )}
-                          {ex.expectedOutput && (
-                            <p className="text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800">
-                              Output: {ex.expectedOutput}
-                            </p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
+                      {subContent.overview?.detailedExplanation && (
+                        <p>{subContent.overview.detailedExplanation}</p>
+                      )}
+                      {(subContent.overview?.importantConcepts || []).length > 0 && (
+                        <ul className="lesson-concept-list">
+                          {subContent.overview.importantConcepts.slice(0, 4).map((concept, index) => (
+                            <li key={index}>{concept}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
                   )}
 
-                  {/* Quick Practice */}
-                  {subContent.practiceExercises && subContent.practiceExercises.length > 0 && (
-                    <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Quick Practice</h3>
-                      {subContent.practiceExercises.slice(0, 2).map((ex, idx) => (
-                        <div
-                          key={idx}
-                          className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2"
-                        >
-                          <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                            {ex.prompt}
-                          </p>
-                          <div className="flex flex-wrap gap-4">
-                            <button
-                              type="button"
-                              onClick={() => setOpenHints((prev) => ({ ...prev, [idx]: !prev[idx] }))}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline"
-                            >
-                              <HelpCircle className="w-3.5 h-3.5" />
-                              <span>{openHints[idx] ? 'Hide Hint' : 'Show Hint'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setOpenSolutions((prev) => ({ ...prev, [idx]: !prev[idx] }))}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
-                            >
-                              <BookOpen className="w-3.5 h-3.5" />
-                              <span>{openSolutions[idx] ? 'Hide Answer' : 'Show Answer'}</span>
-                            </button>
+                  {(whyLearnExplanation ||
+                    subContent.whyLearn?.goalContribution ||
+                    subContent.realLifeApplications?.useCases?.length > 0) && (
+                    <section
+                      id="purpose"
+                      className="lesson-section"
+                      aria-labelledby="lesson-purpose-heading"
+                    >
+                      <h3 id="lesson-purpose-heading" className="lesson-section-heading">
+                        Why learn this?
+                      </h3>
+                      <div className="grid gap-7 md:grid-cols-2">
+                        {(whyLearnExplanation || subContent.whyLearn?.goalContribution) && (
+                          <div>
+                            <h4 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                              What it helps you do
+                            </h4>
+                            {whyLearnExplanation && <p>{whyLearnExplanation}</p>}
+                            {subContent.whyLearn?.goalContribution && (
+                              <p className="mt-2 text-sm">
+                                <span className="font-medium text-slate-700 dark:text-slate-200">
+                                  For your goal:
+                                </span>{' '}
+                                {subContent.whyLearn.goalContribution}
+                              </p>
+                            )}
                           </div>
-                          {openHints[idx] && (
-                            <p className="text-xs text-slate-600 dark:text-slate-300 pt-1">
-                              Hint: {ex.hint}
-                            </p>
-                          )}
-                          {openSolutions[idx] && (
-                            <p className="text-xs text-slate-700 dark:text-slate-200 pt-1 whitespace-pre-line">
-                              Answer: {ex.sampleSolution}
-                            </p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
+                        )}
+                        {(subContent.realLifeApplications?.useCases || []).length > 0 && (
+                          <div>
+                            <h4 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                              Where you will see it
+                            </h4>
+                            <ul className="list-disc space-y-1 pl-5">
+                              {subContent.realLifeApplications.useCases.slice(0, 3).map((useCase, index) => (
+                                <li key={index}>{useCase}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    </section>
                   )}
-                </div>
+
+                  {subContent.practicalExamples?.examples?.length > 0 && (
+                    <section
+                      id="examples"
+                      className="lesson-section"
+                      aria-labelledby="lesson-examples-heading"
+                    >
+                      <h3 id="lesson-examples-heading" className="lesson-section-heading">
+                        {subContent.practicalExamples.isProgramming
+                          ? 'Practical and code examples'
+                          : 'Practical examples'}
+                      </h3>
+                      <div className="space-y-7">
+                        {subContent.practicalExamples.examples.slice(0, 2).map((example, index) => (
+                          <div key={index} className="space-y-3">
+                            <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                              {example.title}
+                            </h4>
+                            <p>{example.explanation}</p>
+                            {example.scenarioContext && (
+                              <blockquote className="lesson-scenario">
+                                <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400">
+                                  Real-world example
+                                </span>
+                                <p>{example.scenarioContext}</p>
+                              </blockquote>
+                            )}
+                            {example.codeSnippet && (
+                              <LessonCodeBlock
+                                key={`${activeSubtopic.id}-${index}`}
+                                code={example.codeSnippet}
+                                title={example.title}
+                              />
+                            )}
+                            {example.expectedOutput && (
+                              <p className="text-sm">
+                                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                  Expected output:
+                                </span>{' '}
+                                {example.expectedOutput}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
+                  {activeSubtopic && (
+                    <section id="tutor" className="lesson-tutor-prompt">
+                      <MessageSquare
+                        aria-hidden="true"
+                        className="h-5 w-5 shrink-0 text-blue-700 dark:text-blue-300"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          Want another explanation?
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                          Ask the tutor about {activeSubtopic.title}.
+                        </p>
+                      </div>
+                      <Link
+                        to={`/assistant?roadmapId=${roadmap.id}&topicId=${topic.id}`}
+                        className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300"
+                      >
+                        Ask tutor
+                        <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+                      </Link>
+                    </section>
+                  )}
+
+                  {subContent.practiceExercises?.length > 0 && (
+                    <section
+                      id="practice"
+                      className="lesson-section"
+                      aria-labelledby="lesson-practice-heading"
+                    >
+                      <h3 id="lesson-practice-heading" className="lesson-section-heading">
+                        Quick practice
+                      </h3>
+                      <div>
+                        {subContent.practiceExercises.slice(0, 2).map((exercise, index) => (
+                          <div key={index} className="lesson-practice-item">
+                            <p className="font-medium text-slate-800 dark:text-slate-100">
+                              {exercise.prompt}
+                            </p>
+                            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+                              <button
+                                type="button"
+                                aria-expanded={Boolean(openHints[index])}
+                                onClick={() => setOpenHints((prev) => ({ ...prev, [index]: !prev[index] }))}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
+                              >
+                                <HelpCircle aria-hidden="true" className="h-3.5 w-3.5" />
+                                {openHints[index] ? 'Hide hint' : 'Show hint'}
+                              </button>
+                              <button
+                                type="button"
+                                aria-expanded={Boolean(openSolutions[index])}
+                                onClick={() =>
+                                  setOpenSolutions((prev) => ({ ...prev, [index]: !prev[index] }))
+                                }
+                                className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:underline dark:text-slate-300"
+                              >
+                                <BookOpen aria-hidden="true" className="h-3.5 w-3.5" />
+                                {openSolutions[index] ? 'Hide answer' : 'Show answer'}
+                              </button>
+                            </div>
+                            {openHints[index] && (
+                              <p className="mt-3 text-sm">
+                                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                  Hint:
+                                </span>{' '}
+                                {exercise.hint}
+                              </p>
+                            )}
+                            {openSolutions[index] && (
+                              <p className="mt-3 whitespace-pre-line text-sm">
+                                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                  Answer:
+                                </span>{' '}
+                                {exercise.sampleSolution}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                </article>
               ) : null}
 
               {/* Study Resources (YouTube & Official Docs) */}
-              <section className="lesson-reading p-5 sm:p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+              <section
+                id="resources"
+                className="lesson-section lesson-resources"
+                aria-labelledby="lesson-resources-heading"
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    <h3 id="lesson-resources-heading" className="lesson-section-heading">
                       Study Videos &amp; Docs
                     </h3>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                       Topic-matched learning sites, official references, and trusted video lessons.
                     </p>
                   </div>
@@ -998,8 +1185,10 @@ export function TopicLearningPage() {
                 </div>
 
                 {weakConcepts.length > 0 && (
-                  <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
-                    <span>Quiz tip ({lastScore}%): revise {weakConcepts.join(', ')}.</span>
+                  <div className="my-4 flex flex-wrap items-center justify-between gap-2 border-l-2 border-amber-500 pl-3 text-xs text-slate-700 dark:text-slate-300">
+                    <span>
+                      Review suggestion ({lastScore}%): revisit {weakConcepts.join(', ')}.
+                    </span>
                     <button
                       type="button"
                       disabled={loadingResources}
@@ -1020,12 +1209,12 @@ export function TopicLearningPage() {
                     No links yet. Use the options below to get videos or docs.
                   </p>
                 ) : (
-                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <div className="mt-3">
                     {[...youtubeResources, ...docResources].map(renderResourceRow)}
                   </div>
                 )}
 
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                <div className="mt-5 space-y-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-slate-500 dark:text-slate-400">Need something else?</span>
                     {QUICK_FEEDBACK_OPTIONS.map((opt) => (
@@ -1034,7 +1223,7 @@ export function TopicLearningPage() {
                         type="button"
                         disabled={loadingResources}
                         onClick={() => void handleRecommendFromFeedback(opt)}
-                        className="px-2.5 py-1 text-xs rounded-md border border-slate-200 dark:border-slate-700 hover:border-blue-600 text-slate-700 dark:text-slate-200 disabled:opacity-60"
+                        className="rounded px-1 py-1 text-xs text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-blue-700 dark:text-slate-300 dark:decoration-slate-600 dark:hover:text-blue-300 disabled:opacity-60"
                       >
                         {opt}
                       </button>
@@ -1045,7 +1234,7 @@ export function TopicLearningPage() {
                       e.preventDefault();
                       void handleRecommendFromFeedback();
                     }}
-                    className="flex flex-col sm:flex-row gap-2"
+                    className="flex flex-col gap-2 sm:flex-row"
                   >
                     <input
                       type="text"
@@ -1053,12 +1242,12 @@ export function TopicLearningPage() {
                       value={feedbackInput}
                       onChange={(e) => setFeedbackInput(e.target.value)}
                       placeholder="Ask for a video style or topic (e.g., beginner Hindi video)"
-                      className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                      className="min-w-0 flex-1 border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
                     />
                     <button
                       type="submit"
                       disabled={loadingResources || !feedbackInput.trim()}
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg disabled:opacity-60 whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60 whitespace-nowrap"
                     >
                       {loadingResources ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                       <span>Get Links</span>
@@ -1070,44 +1259,79 @@ export function TopicLearningPage() {
                 </div>
               </section>
 
-              {/* Bottom Action Row */}
-              {activeSubtopic.status !== 'completed' && (
-                <div className="flex justify-end">
+              <div className="lesson-completion">
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${
+                      activeSubtopic.status === 'completed'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-slate-400 dark:text-slate-500'
+                    }`}
+                  />
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      {activeSubtopic.status === 'completed'
+                        ? 'Lesson completed'
+                        : 'Ready to move on?'}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      {activeSubtopic.status === 'completed'
+                        ? `${completedSubtopicsCount} of ${subtopics.length} subtopics completed`
+                        : 'Mark this subtopic complete to save your progress.'}
+                    </p>
+                  </div>
+                </div>
+                {activeSubtopic.status !== 'completed' ? (
                   <button
                     type="button"
                     disabled={markingComplete || generatingContent}
                     onClick={() => void handleMarkSubtopicDone()}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors disabled:opacity-60"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
                   >
                     {markingComplete ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
-                      <CheckCircle2 className="w-4 h-4" />
+                      <CheckCircle2 className="h-4 w-4" />
                     )}
-                    <span>
-                      {completedSubtopicsCount + 1 >= subtopics.length
-                        ? 'Mark as Done & Unlock Topic Quiz'
-                        : 'Mark as Done & Next Subtopic'}
-                    </span>
+                    {completedSubtopicsCount + 1 >= subtopics.length
+                      ? 'Complete subtopic'
+                      : 'Complete & continue'}
                   </button>
-                </div>
-              )}
+                ) : nextSubtopic ? (
+                  <button
+                    type="button"
+                    disabled={generatingContent || markingComplete}
+                    onClick={() => void handleSelectSubtopic(nextSubtopic)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                  >
+                    Continue to next
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                ) : (
+                  <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                    All subtopics complete
+                  </span>
+                )}
+              </div>
             </div>
           )}
 
           {/* Final Topic Quiz Box */}
-          <section className="p-5 sm:p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                Final Topic Quiz
+          <section className="lesson-assessment">
+            <div className="min-w-0">
+              <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                Next milestone
+              </p>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                Topic assessment
               </h2>
               {assessmentUnlocked ? (
-                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-0.5">
-                  All subtopics done! Score {topic.passingScore}%+ to finish &ldquo;{topic.title}&rdquo; and unlock the next topic.
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                  All subtopics are complete. Score {topic.passingScore}% or higher to finish this topic and unlock the next one.
                 </p>
               ) : (
-                <p className="text-xs sm:text-sm text-amber-800 dark:text-amber-300 mt-0.5">
-                  Finish all {subtopics.length} subtopics first ({completedSubtopicsCount}/{subtopics.length} done) to unlock the quiz.
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                  Complete all {subtopics.length} subtopics to unlock the assessment ({completedSubtopicsCount}/{subtopics.length} complete).
                 </p>
               )}
             </div>
@@ -1115,22 +1339,24 @@ export function TopicLearningPage() {
             {assessmentUnlocked ? (
               <Link
                 to={`/roadmaps/${roadmap.id}/topics/${topic.id}/assessment`}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
               >
-                <span>Start Quiz</span>
+                <span>Start assessment</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
             ) : (
               <button
                 type="button"
                 disabled
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-not-allowed whitespace-nowrap shrink-0"
+                className="inline-flex shrink-0 cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-500 dark:border-slate-700 dark:text-slate-400"
               >
                 <Lock className="w-4 h-4" />
-                <span>Finish Subtopics First</span>
+                <span>Locked</span>
               </button>
             )}
           </section>
+        </div>
+          </div>
         </div>
       )}
 
