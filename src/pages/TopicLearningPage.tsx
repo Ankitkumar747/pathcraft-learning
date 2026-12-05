@@ -814,7 +814,7 @@ export function TopicLearningPage() {
                       Study Videos &amp; Docs
                     </h3>
                     <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      Official references and targeted searches from trusted learning channels.
+                      Topic-matched learning sites, official references, and trusted video lessons.
                     </p>
                   </div>
                   <button

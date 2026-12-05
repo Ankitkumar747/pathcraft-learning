@@ -649,7 +649,7 @@ Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND:
     }
   });
 
-  // 4. Learning Resource Recommendations (YouTube videos & official docs tailored to feedback/weak concepts)
+  // 4. Learning Resource Recommendations tailored to the topic and learner feedback
   app.post('/api/ai/topic-resources', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const {
@@ -678,16 +678,17 @@ Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND:
       const ai = getAiClient();
       const prompt = `Recommend exactly 4 concise, high-value study resources for "${targetFocus}" (${String(subjectOrSkill || '').slice(0, 140)}):
 - 2 targeted YouTube video tutorials/walkthroughs (resourceType: "youtube")
-- 2 canonical Official Documentation or authoritative reference pages (resourceType: "documentation" or "reference")
+- 2 written learning resources (resourceType: "documentation", "article", "tutorial", or "reference")
 
 ${cleanSubtopic ? `Target Subtopic: ${cleanSubtopic} | Parent Topic: ${topicTitle}` : `Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 8).join(', ') : ''}.`}
 ${cleanWeak.length > 0 ? `Assessment Weak Concepts to address directly: ${cleanWeak.join(', ')}.` : ''}
 ${scoreContext}
 ${cleanFeedback ? `Learner Feedback / Request: "${cleanFeedback}". Tailor the recommendations directly to this feedback!` : ''}
 
-IMPORTANT URL & QUALITY RULES:
-- Recommend documentation that directly teaches the target subtopic, not broad landing pages or unrelated framework docs. Match the technology: HTML uses MDN HTML guides/WHATWG, CSS uses MDN CSS/web.dev, JavaScript uses MDN JavaScript/javascript.info, React uses react.dev, Python uses docs.python.org, and other technologies use their official documentation.
-- Use only canonical pages on official documentation sites or established technical references. Never invent deep links; prefer a verified section URL over a generic homepage.
+IMPORTANT SOURCE, URL & QUALITY RULES:
+- Make both written resources directly useful for the exact subtopic. When relevant, include at least one established educational site (such as GeeksforGeeks, W3Schools, freeCodeCamp, MDN, Cisco Networking Academy, or Cloudflare Learning Center) and use the other slot for an official documentation, standards, or university reference when available.
+- Choose sources by subject, not by quota: for computer science and networking, prefer relevant GeeksforGeeks articles and sources such as Cisco Networking Academy or Cloudflare Learning Center; for HTML/CSS/JavaScript, prefer MDN, W3Schools, web.dev, or freeCodeCamp; for a technology with strong official docs, include those docs. W3Schools is primarily for web fundamentals—do not force it onto networking or unrelated topics.
+- Recommend a page that teaches the target subtopic, not a broad landing page or unrelated framework docs. Never invent deep links; prefer a verified section URL over a generic homepage.
 - For videos, use targeted YouTube search URLs (https://www.youtube.com/results?search_query=...) with the exact subtopic and a reputable educator/channel such as freeCodeCamp, MIT OpenCourseWare, Traversy Media, Fireship, Abdul Bari, or Kevin Powell when relevant. Do not invent direct video URLs or imply a search link is a single verified video.
 - Keep each description to 1–2 short sentences explaining why the material is useful and how it relates to the learner's feedback or missed concepts.
 - Never recommend React material for HTML/CSS/JavaScript basics, or documentation for a technology unrelated to the target.
@@ -699,7 +700,7 @@ IMPORTANT URL & QUALITY RULES:
           contents: prompt,
           config: {
             systemInstruction:
-              'You curate standard, topic-specific study resources: trusted educator video searches and official or authoritative documentation. Match every resource to the exact topic, never invent a URL, and never substitute unrelated technology documentation.',
+              'You curate topic-specific study resources: reputable educational sites, official or authoritative references, and trusted educator video searches. Match every resource to the exact topic, never invent a URL, and never force an irrelevant provider.',
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
