@@ -5,8 +5,6 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
-  Circle,
-  CircleDot,
   ClipboardCheck,
   ExternalLink,
   FileText,
@@ -174,6 +172,15 @@ export function TopicLearningPage() {
       subtopics[0]
     );
   }, [subtopics, activeSubtopicId]);
+
+  const activeSubtopicIndex = activeSubtopic
+    ? subtopics.findIndex((subtopic) => subtopic.id === activeSubtopic.id)
+    : -1;
+  const previousSubtopic = activeSubtopicIndex > 0 ? subtopics[activeSubtopicIndex - 1] : null;
+  const nextSubtopic =
+    activeSubtopicIndex >= 0 && activeSubtopicIndex < subtopics.length - 1
+      ? subtopics[activeSubtopicIndex + 1]
+      : null;
 
   const completedSubtopicsCount = useMemo(
     () => subtopics.filter((s) => s.status === 'completed').length,
@@ -617,62 +624,74 @@ export function TopicLearningPage() {
             </div>
           )}
 
-          {/* Clean Subtopic Switcher */}
+          {/* Previous / current / next subtopic navigation */}
           <section className="p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
             <div className="flex items-center justify-between gap-2 text-sm">
               <span className="font-semibold text-slate-900 dark:text-slate-100">
                 Subtopics ({completedSubtopicsCount}/{subtopics.length} done)
               </span>
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                Click any subtopic to study
+                {activeSubtopic ? `Subtopic ${activeSubtopicIndex + 1} of ${subtopics.length}` : 'No subtopics'}
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {subtopics.map((sub, idx) => {
-                const isSelected = activeSubtopic?.id === sub.id;
-                const isDone = sub.status === 'completed';
-                const isCurrent = sub.status === 'current';
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                type="button"
+                disabled={!previousSubtopic || generatingContent || markingComplete}
+                onClick={() => previousSubtopic && void handleSelectSubtopic(previousSubtopic)}
+                aria-label={previousSubtopic ? `Go to previous subtopic: ${previousSubtopic.title}` : 'No previous subtopic'}
+                className="min-w-0 flex items-center gap-2 p-3 rounded-lg border border-slate-200 dark:border-slate-800 text-left transition-colors hover:border-blue-400 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0 text-slate-500" />
+                <span className="min-w-0">
+                  <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">Previous subtopic</span>
+                  <span className="block text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">
+                    {previousSubtopic?.title || 'No previous subtopic'}
+                  </span>
+                  {previousSubtopic && (
+                    <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                      {previousSubtopic.status === 'completed' ? 'Done' : 'Not completed'}
+                    </span>
+                  )}
+                </span>
+              </button>
 
-                return (
-                  <button
-                    key={sub.id}
-                    type="button"
-                    onClick={() => void handleSelectSubtopic(sub)}
-                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left transition-colors ${
-                      isSelected
-                        ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 dark:border-blue-500'
-                        : isDone
-                        ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50/30 dark:bg-emerald-950/20'
-                        : 'border-slate-200 dark:border-slate-800 hover:border-blue-400'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      {isDone ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      ) : isCurrent || isSelected ? (
-                        <CircleDot className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
-                      ) : (
-                        <Circle className="w-4 h-4 text-slate-400 shrink-0" />
-                      )}
-                      <span className="text-xs sm:text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                        {idx + 1}. {sub.title}
-                      </span>
+              <div
+                aria-current="step"
+                className="min-w-0 p-3 rounded-lg border border-blue-300 dark:border-blue-700 bg-blue-50/70 dark:bg-blue-950/40"
+              >
+                <span className="block text-[11px] font-semibold text-blue-700 dark:text-blue-300">Current subtopic</span>
+                <span className="block text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                  {activeSubtopic?.title || 'Select a subtopic'}
+                </span>
+                {activeSubtopic && (
+                  <span className="block text-[11px] text-blue-700 dark:text-blue-300">
+                    {activeSubtopic.status === 'completed' ? 'Completed' : 'In progress'}
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={!nextSubtopic || generatingContent || markingComplete}
+                onClick={() => nextSubtopic && void handleSelectSubtopic(nextSubtopic)}
+                aria-label={nextSubtopic ? `Go to next subtopic: ${nextSubtopic.title}` : 'No next subtopic'}
+                className="min-w-0 flex items-center justify-end gap-2 p-3 rounded-lg border border-slate-200 dark:border-slate-800 text-right transition-colors hover:border-blue-400 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <span className="min-w-0">
+                  <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">Next subtopic</span>
+                  <span className="block text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">
+                    {nextSubtopic?.title || 'No next subtopic'}
+                  </span>
+                  {nextSubtopic && (
+                    <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                      {nextSubtopic.status === 'completed' ? 'Done' : 'Up next'}
                     </span>
-                    <span
-                      className={`text-[11px] font-medium shrink-0 ${
-                        isDone
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : isCurrent
-                          ? 'text-blue-700 dark:text-blue-400'
-                          : 'text-slate-400'
-                      }`}
-                    >
-                      {isDone ? 'Done' : isCurrent ? 'Current' : 'Pending'}
-                    </span>
-                  </button>
-                );
-              })}
+                  )}
+                </span>
+                <ArrowRight className="w-4 h-4 shrink-0 text-slate-500" />
+              </button>
             </div>
           </section>
 
