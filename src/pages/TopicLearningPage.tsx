@@ -473,10 +473,14 @@ export function TopicLearningPage() {
   const importanceIsSkipWarning = /\b(skip|skipping|without|harder to follow|difficult to follow)\b/i.test(
     whyLearnImportance
   );
+  const practicePrompt = subContent?.practiceExercises?.[0]?.prompt?.trim() || '';
+  const practicalUse = practicePrompt.replace(/^Use .+? to do this:\s*/i, '').trim();
   const whyLearnPurpose =
-    importanceIsSkipWarning || !whyLearnImportance
-      ? subContent?.whyLearn?.problemItSolves?.trim() || ''
-      : whyLearnImportance;
+    !importanceIsSkipWarning && whyLearnImportance
+      ? whyLearnImportance
+      : practicalUse
+        ? `Learning this lets you put it to use: ${practicalUse}`
+        : subContent?.whyLearn?.problemItSolves?.trim() || '';
   const whyLearnExplanation = [
     whyLearnPurpose,
     subContent?.whyLearn?.knowledgeProvided?.trim(),

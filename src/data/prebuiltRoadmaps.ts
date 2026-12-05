@@ -3249,6 +3249,7 @@ export function buildStarterSubtopicContent(params: {
     suggestedProject,
   } = params;
   const examplePayload = buildDomainCodeSnippet(subjectOrSkill, subtopicTitle, parentTopicTitle);
+  const practicalUse = practicalTask?.trim().replace(/[.!?]+$/, '');
 
   return {
     overview: {
@@ -3262,7 +3263,9 @@ export function buildStarterSubtopicContent(params: {
       ],
     },
     whyLearn: {
-      importance: `Learning ${subtopicTitle} helps you apply ${parentTopicTitle} to practical ${subjectOrSkill} tasks.`,
+      importance: practicalUse
+        ? `Learning ${subtopicTitle} helps you ${practicalUse.charAt(0).toLowerCase()}${practicalUse.slice(1)}.`
+        : `Learning ${subtopicTitle} helps you apply ${parentTopicTitle} to practical ${subjectOrSkill} tasks.`,
       knowledgeProvided: `You will be able to use and check ${subtopicTitle} on your own.`,
       goalContribution: learningGoal || `Helps you build real ${subjectOrSkill} projects.`,
       dependentFutureTopics: nextSubtopicTitle ? [nextSubtopicTitle] : [`${parentTopicTitle} Quiz`],
