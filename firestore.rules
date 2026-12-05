@@ -677,11 +677,17 @@ service cloud.firestore {
       allow create: if isValidId(cacheId)
         && isSignedIn()
         && isValidGeneratedContentCache(incoming(), cacheId)
-        && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
         && (
-          (incoming().scope == 'shared' && incoming().kind in ['skill-roadmap', 'topic-content']) ||
-          (incoming().scope == 'private' && incoming().kind in ['skill-roadmap', 'syllabus-extraction'] && incoming().createdBy == request.auth.uid)
+          (
+            incoming().scope == 'shared' &&
+            incoming().kind in ['skill-roadmap', 'topic-content']
+          ) ||
+          (
+            incoming().scope == 'private' &&
+            incoming().kind in ['skill-roadmap', 'syllabus-extraction'] &&
+            incoming().createdBy == request.auth.uid
+          )
         );
       allow update: if isValidId(cacheId) && isAdmin();
       allow delete: if isValidId(cacheId) && isAdmin();

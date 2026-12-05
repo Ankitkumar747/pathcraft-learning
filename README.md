@@ -53,4 +53,5 @@ account that generated them. Cache records are immutable to learners and use
 versioned keys so a prompt update can trigger fresh generation.
 Study lessons use basic English; saved lessons refresh when their content version is old.
 Publish the updated [firestore.rules](./firestore.rules) in Firebase Console to
-enable cache reads and writes in production.
+enable cache reads and writes in production. Shared cache records have no owner;
+private cache records can only be created by their owner.
