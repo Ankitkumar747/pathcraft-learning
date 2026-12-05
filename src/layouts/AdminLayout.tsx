@@ -48,18 +48,18 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
 
   const SidebarContent = () => (
     <div className="flex h-full flex-col">
-      <div className="flex h-20 items-center border-b border-zinc-200/80 px-5 dark:border-zinc-800/80">
+      <div className="flex h-[4.5rem] items-center border-b border-zinc-200 px-5 dark:border-zinc-800">
         <Link
           to="/admin"
           onClick={() => setMobileOpen(false)}
           className="flex items-center gap-3 whitespace-nowrap text-base font-bold tracking-tight text-blue-950 dark:text-white"
         >
-          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0071e3] text-white">
-            <ShieldCheck className="h-5 w-5" />
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
+            <ShieldCheck className="h-[18px] w-[18px]" />
           </span>
           <span>
             <span className="block">PathCraft Admin</span>
-            <span className="block text-[10px] font-medium tracking-[0.16em] text-zinc-500 dark:text-zinc-400">
+            <span className="block text-[10px] font-semibold tracking-[0.14em] text-zinc-500 dark:text-zinc-400">
               PLATFORM MANAGEMENT
             </span>
           </span>
@@ -83,7 +83,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
               aria-current={active ? 'page' : undefined}
               className={`flex items-center gap-3 rounded-r-lg border-l-2 px-3 py-2.5 text-sm transition-colors ${
                 active
-                  ? 'border-blue-600 bg-blue-50 font-semibold text-blue-950 dark:border-blue-400 dark:bg-blue-950/35 dark:text-blue-100'
+                  ? 'border-blue-600 bg-blue-50 font-semibold text-zinc-950 dark:border-blue-400 dark:bg-blue-950/35 dark:text-white'
                   : 'border-transparent font-medium text-zinc-600 hover:bg-blue-50 hover:text-blue-950 dark:text-zinc-400 dark:hover:bg-zinc-900/60 dark:hover:text-zinc-100'
               }`}
             >
@@ -136,8 +136,8 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
   );
 
   return (
-    <div className="workspace-background flex min-h-screen bg-[#F5F5F7] text-zinc-900 dark:bg-black dark:text-zinc-100">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-zinc-200/80 bg-white dark:border-zinc-800/80 dark:bg-zinc-950 lg:block">
+    <div className="workspace-background flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950 lg:block">
         <SidebarContent />
       </aside>
 
@@ -164,7 +164,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-zinc-200/80 bg-white/90 px-4 backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/90 sm:px-8">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-zinc-200 bg-white/90 px-4 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -183,7 +183,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
           </span>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-5 lg:p-6">{children}</main>
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 py-7 sm:px-6 sm:py-7 lg:px-9">{children}</main>
       </div>
     </div>
   );

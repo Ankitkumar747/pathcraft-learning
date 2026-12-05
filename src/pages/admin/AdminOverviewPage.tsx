@@ -55,7 +55,7 @@ export function AdminOverviewPage() {
   return (
     <AdminLayout breadcrumb="Admin Console / Overview">
       <div className="space-y-6">
-        <div className="relative overflow-hidden rounded-3xl bg-[#1d1d1f] p-5 text-white shadow-xl shadow-zinc-900/10 sm:p-6">
+        <div className="relative overflow-hidden rounded-2xl bg-slate-900 p-5 text-white shadow-md shadow-slate-900/10 sm:p-6">
           <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div>
             <p className="mb-2 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-blue-50">

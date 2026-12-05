@@ -252,7 +252,7 @@ export function RoadmapViewPage() {
               className="w-full h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden mb-5"
             >
               <div
-                className="h-full rounded-full bg-[#0071e3] transition-all duration-300"
+                className="h-full rounded-full bg-blue-600 transition-all duration-300"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
@@ -393,7 +393,7 @@ export function RoadmapViewPage() {
                       {isLastStage && (
                         <div
                           aria-hidden="true"
-                          className="absolute -left-6 sm:-left-8 top-7 bottom-0 w-1 bg-[#FAFAFB] dark:bg-zinc-950"
+                          className="absolute -left-6 sm:-left-8 top-7 bottom-0 w-1 bg-slate-50 dark:bg-zinc-950"
                         />
                       )}
 
@@ -405,7 +405,7 @@ export function RoadmapViewPage() {
                       {/* Trunk Junction Dot */}
                       <span
                         aria-hidden="true"
-                        className={`absolute -left-[29px] sm:-left-[37px] top-[22px] w-2.5 h-2.5 rounded-full border-2 border-[#FAFAFB] dark:border-zinc-950 ${
+                        className={`absolute -left-[29px] sm:-left-[37px] top-[22px] w-2.5 h-2.5 rounded-full border-2 border-slate-50 dark:border-zinc-950 ${
                           stageCompleted === stage.topics.length && stage.topics.length > 0
                             ? 'bg-emerald-600'
                             : stageCompleted > 0 || stage.topics.some((t) => t.status === 'unlocked')
@@ -470,14 +470,14 @@ export function RoadmapViewPage() {
                               role="region"
                               aria-label={`${stage.title} topic path`}
                               tabIndex={0}
-                              className="overflow-x-auto overscroll-x-contain pb-2"
+                              className="relative pb-2"
                             >
-                              <div className="relative min-w-max pt-7 sm:min-w-full">
+                              <div className="relative pl-7">
                                 <div
                                   aria-hidden="true"
-                                  className="absolute left-5 right-5 top-3 h-0.5 rounded-full bg-blue-200 dark:bg-blue-900"
+                                  className="absolute left-3 top-4 bottom-5 w-0.5 rounded-full bg-blue-200 dark:bg-blue-900"
                                 />
-                                <div className="relative flex items-start gap-4">
+                                <div className="relative flex flex-col gap-4">
                               {stage.topics.map((topic) => {
                                 const prereqNames = (topic.prerequisites || [])
                                   .map((pid) => topicById.get(pid)?.title)
@@ -509,10 +509,10 @@ export function RoadmapViewPage() {
                                 const subtopicSubgroups = splitIntoSubgroups(displaySubs, 4);
 
                                 return (
-                                  <div key={topic.id} className="relative min-w-[280px] flex-1 basis-[280px] max-w-[420px]">
+                                  <div key={topic.id} className="relative w-full min-w-0">
                                     <span
                                       aria-hidden="true"
-                                      className={`absolute -top-[20px] left-[15px] z-10 h-2.5 w-2.5 rounded-full border-2 border-[#FAFAFB] dark:border-zinc-950 ${
+                                      className={`absolute -left-[23px] top-5 z-10 h-2.5 w-2.5 rounded-full border-2 border-slate-50 dark:border-zinc-950 ${
                                         isCompleted
                                           ? 'bg-emerald-600'
                                           : isLocked
@@ -522,7 +522,7 @@ export function RoadmapViewPage() {
                                     />
                                     <div
                                       aria-hidden="true"
-                                      className="absolute -top-3 left-5 h-3 w-0.5 bg-blue-300 dark:bg-blue-800"
+                                      className="absolute -left-3 top-[25px] h-0.5 w-3 bg-blue-300 dark:bg-blue-800"
                                     />
 
                                     {/* Level 3: Parent Topic Node */}
@@ -789,7 +789,7 @@ export function RoadmapViewPage() {
                                           {/* Mask branch line below final quiz leaf */}
                                           <div
                                             aria-hidden="true"
-                                            className="absolute -left-5 sm:-left-6 top-1/2 bottom-0 w-1 bg-[#FAFAFB] dark:bg-zinc-950"
+                                            className="absolute -left-5 sm:-left-6 top-1/2 bottom-0 w-1 bg-slate-50 dark:bg-zinc-950"
                                           />
                                           {isLocked ? (
                                             <div className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800 text-xs text-zinc-400">

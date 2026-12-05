@@ -202,14 +202,14 @@ export function LandingPage() {
   }, [catalogFilter]);
 
   return (
-    <div className="landing-background min-h-screen bg-white dark:bg-black text-zinc-900 dark:text-zinc-100">
-      <header className="sticky top-0 z-40 bg-white/80 dark:bg-black/80 backdrop-blur-xl border-b border-zinc-200/80 dark:border-zinc-800/80">
+    <div className="landing-background min-h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100">
+      <header className="sticky top-0 z-40 bg-white/85 dark:bg-zinc-950/85 backdrop-blur-xl border-b border-zinc-200 dark:border-zinc-800">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-6">
           <Link
             to="/"
             className="inline-flex items-center gap-2.5 font-display text-sm sm:text-base font-bold tracking-tight text-zinc-950 dark:text-white whitespace-nowrap shrink-0"
           >
-            <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white inline-flex items-center justify-center shadow-sm shadow-blue-900/15">
+            <span className="w-9 h-9 rounded-xl bg-blue-600 text-white inline-flex items-center justify-center">
               <Compass className="w-4 h-4" />
             </span>
             <span>PathCraft Learning</span>
@@ -248,7 +248,7 @@ export function LandingPage() {
             </div>
             <Link
               to={primaryHref}
-              className="px-2 sm:px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full transition-colors whitespace-nowrap shrink-0"
+              className="px-2 sm:px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
               {primaryLabel}
             </Link>
@@ -257,13 +257,13 @@ export function LandingPage() {
       </header>
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden bg-[#f5f5f7] dark:bg-black border-b border-zinc-200/70 dark:border-zinc-800/80">
+      <section className="relative overflow-hidden bg-slate-50 dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800">
         <div className="relative max-w-7xl mx-auto px-6 py-12 lg:py-16">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
             {/* Left Proposition */}
             <div className="lg:col-span-6 flex flex-col">
               <div>
-                <p className="text-sm font-semibold text-[#0071e3] dark:text-blue-400 mb-5">
+                <p className="text-sm font-semibold text-blue-600 dark:text-blue-400 mb-5">
                   Structured roadmaps · Subtopic-by-subtopic study
                 </p>
 
@@ -272,7 +272,7 @@ export function LandingPage() {
                   style={{ fontSize: 'clamp(2.75rem, 5vw, 4.5rem)', textWrap: 'balance' }}
                 >
                   Learn any skill or college syllabus{' '}
-                  <span className="text-[#0071e3] dark:text-blue-400">
+                  <span className="text-blue-600 dark:text-blue-400">
                     without getting lost.
                   </span>
                 </h1>
@@ -284,7 +284,7 @@ export function LandingPage() {
                 <div className="flex flex-wrap items-center gap-3.5">
                   <Link
                     to={primaryHref}
-                    className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors whitespace-nowrap"
                   >
                     <span>{user ? 'Open My Dashboard' : 'Start Learning Free'}</span>
                     <ArrowRight className="w-4 h-4" />
@@ -595,7 +595,7 @@ export function LandingPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             {/* Skill Mode Column */}
-            <div className="lg:col-span-6 p-6 rounded-2xl bg-[#F5F5F7] dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-6">
+            <div className="lg:col-span-6 p-6 rounded-2xl bg-slate-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-6">
               <div>
                 <div className="flex items-center justify-between gap-4 mb-5">
                   <span className="inline-flex items-center gap-2.5 text-sm font-semibold text-zinc-950 dark:text-white">
@@ -638,7 +638,7 @@ export function LandingPage() {
             </div>
 
             {/* Academic Mode Column */}
-            <div className="lg:col-span-6 p-6 rounded-2xl bg-[#F5F5F7] dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-6">
+            <div className="lg:col-span-6 p-6 rounded-2xl bg-slate-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-6">
               <div>
                 <div className="flex items-center justify-between gap-4 mb-5">
                   <span className="inline-flex items-center gap-2.5 text-sm font-semibold text-zinc-950 dark:text-white">
@@ -800,7 +800,7 @@ export function LandingPage() {
       </section>
 
       {/* Quiet Footer */}
-      <footer className="border-t border-zinc-200 dark:border-zinc-800/80 bg-[#F5F5F7] dark:bg-black py-10">
+      <footer className="border-t border-zinc-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 py-10">
         <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           <div>
             <p className="font-display font-bold text-zinc-950 dark:text-white">

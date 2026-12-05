@@ -67,7 +67,7 @@ export function LoginPage() {
     <div className="auth-page min-h-screen flex flex-col justify-between p-5 sm:p-6">
       <div className="max-w-5xl w-full mx-auto flex items-center justify-between">
         <Link to="/" className="inline-flex items-center gap-2.5 text-base font-bold text-zinc-950 dark:text-white">
-          <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white inline-flex items-center justify-center shadow-sm shadow-blue-900/15">
+          <span className="w-9 h-9 rounded-xl bg-blue-600 text-white inline-flex items-center justify-center">
             <Compass className="w-4 h-4" />
           </span>
           <span>PathCraft Learning</span>
@@ -141,7 +141,7 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 rounded-xl transition-colors disabled:opacity-60 cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors disabled:opacity-60 cursor-pointer"
           >
             <LogIn className="w-4 h-4" />
             <span>{loading ? 'Signing in...' : 'Sign In'}</span>

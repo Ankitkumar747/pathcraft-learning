@@ -515,14 +515,42 @@ export function TopicAssessmentPage() {
           ) : questions.length > 0 ? (
             /* Active Question Form */
             <section className="space-y-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Your progress
+                  </p>
+                  <p className="text-xs font-medium tabular-nums text-slate-600 dark:text-slate-300">
+                    {Object.keys(answers).length} of {questions.length} answered
+                  </p>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Assessment questions answered"
+                  aria-valuemin={0}
+                  aria-valuemax={questions.length}
+                  aria-valuenow={Object.keys(answers).length}
+                  className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+                >
+                  <div
+                    className="h-full rounded-full bg-blue-600 transition-all duration-300"
+                    style={{ width: `${(Object.keys(answers).length / questions.length) * 100}%` }}
+                  />
+                </div>
+              </div>
               {questions.map((q, idx) => (
                 <div
                   key={q.id}
-                  className="p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4"
+                  className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4"
                 >
                   <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                    <span>Question {idx + 1} of {questions.length}</span>
-                    <span>{q.conceptTag}</span>
+                    <span className="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200">
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
+                        {idx + 1}
+                      </span>
+                      Question {idx + 1} of {questions.length}
+                    </span>
+                    <span className="text-right">{q.conceptTag}</span>
                   </div>
                   <p className="text-base font-semibold text-slate-900 dark:text-slate-100 leading-relaxed">
                     {q.prompt}
@@ -533,7 +561,7 @@ export function TopicAssessmentPage() {
                       return (
                         <label
                           key={optIdx}
-                          className={`flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition-colors ${
+                          className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
                             selected
                               ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 dark:border-blue-500'
                               : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50'

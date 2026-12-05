@@ -92,7 +92,7 @@ export function CreateRoadmapHubPage() {
             className="group p-5 sm:p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-zinc-900/5 flex flex-col justify-between"
           >
             <div>
-              <span className="w-10 h-10 rounded-full bg-[#0071e3] text-white inline-flex items-center justify-center mb-4">
+              <span className="w-10 h-10 rounded-xl bg-blue-600 text-white inline-flex items-center justify-center mb-4">
                 <Compass className="w-5 h-5" />
               </span>
               <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Custom Skill Track</p>

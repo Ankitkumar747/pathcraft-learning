@@ -527,6 +527,7 @@ export function TopicLearningPage() {
   ]
     .filter(Boolean)
     .join(' ');
+  const roadmapProgress = Math.max(0, Math.min(100, roadmap?.progressPercent || 0));
 
   return (
     <DashboardLayout
@@ -585,9 +586,8 @@ export function TopicLearningPage() {
           </Link>
         </div>
       ) : (
-        <div className="max-w-4xl mx-auto space-y-6">
-          {/* Simple Top Header */}
-          <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div className="max-w-5xl mx-auto space-y-6">
+          <div className="border-b border-slate-200 pb-5 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
               <Link
                 to={`/roadmaps/${roadmap.id}`}
@@ -622,9 +622,41 @@ export function TopicLearningPage() {
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">
               {roadmap.subjectOrSkill} → {topic.stageOrUnitTitle} → {topic.title}
             </p>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                {topic.status === 'completed' ? 'Topic completed' : 'Current topic'}
+              </span>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Topic {topic.orderIndex + 1} of {roadmap.totalTopics}
+              </span>
+            </div>
+            <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100 sm:text-3xl">
               {topic.title}
             </h1>
+            {topic.description && (
+              <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                {topic.description}
+              </p>
+            )}
+            <div className="mt-4 flex items-center gap-3">
+              <div
+                role="progressbar"
+                aria-label="Overall roadmap progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={roadmapProgress}
+                className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
+              >
+                <div
+                  className="h-full rounded-full bg-blue-600 transition-all duration-300"
+                  style={{ width: `${roadmapProgress}%` }}
+                />
+              </div>
+              <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">
+                {roadmapProgress}% roadmap
+              </span>
+            </div>
           </div>
 
           {error && (

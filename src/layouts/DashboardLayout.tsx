@@ -57,19 +57,19 @@ export function DashboardLayout({ children, breadcrumb, primaryAction }: Dashboa
 
   const NavContent = () => (
     <div className="flex flex-col h-full">
-      <div className="px-5 h-20 flex items-center border-b border-zinc-200/80 dark:border-zinc-800/80">
+      <div className="px-5 h-[4.5rem] flex items-center border-b border-zinc-200 dark:border-zinc-800">
         <Link
           to="/dashboard"
           className="flex items-center gap-3 text-base font-bold tracking-tight text-zinc-950 dark:text-white whitespace-nowrap"
           onClick={() => setMobileOpen(false)}
         >
-          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white inline-flex items-center justify-center shrink-0 shadow-sm shadow-blue-900/15">
-            <Compass className="w-5 h-5" />
+          <span className="w-9 h-9 rounded-xl bg-blue-600 text-white inline-flex items-center justify-center shrink-0">
+            <Compass className="w-[18px] h-[18px]" />
           </span>
           <span>
             <span className="block">PathCraft</span>
-            <span className="block text-[10px] font-medium tracking-[0.16em] text-zinc-500 dark:text-zinc-400">
-              STUDENT WORKSPACE
+            <span className="block text-[10px] font-semibold tracking-[0.14em] text-zinc-500 dark:text-zinc-400">
+            LEARNING WORKSPACE
             </span>
           </span>
         </Link>
@@ -89,7 +89,7 @@ export function DashboardLayout({ children, breadcrumb, primaryAction }: Dashboa
               aria-current={active ? 'page' : undefined}
               className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors whitespace-nowrap ${
                 active
-                  ? 'border-blue-100 bg-blue-50 text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200 font-semibold'
+                  ? 'border-transparent border-l-2 border-l-blue-600 bg-blue-50 text-zinc-950 dark:border-l-blue-400 dark:bg-blue-950/40 dark:text-white font-semibold'
                   : 'border-transparent text-zinc-600 dark:text-zinc-400 font-medium hover:bg-zinc-100/80 dark:hover:bg-zinc-900/60 hover:text-zinc-950 dark:hover:text-zinc-100'
               }`}
             >
@@ -136,7 +136,7 @@ export function DashboardLayout({ children, breadcrumb, primaryAction }: Dashboa
   );
 
   return (
-    <div className="workspace-background min-h-screen flex bg-[#F8FAFC] text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="workspace-background min-h-screen flex bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       {/* Desktop Sidebar */}
       <a
         href="#main-content"
@@ -145,7 +145,7 @@ export function DashboardLayout({ children, breadcrumb, primaryAction }: Dashboa
         Skip to main content
       </a>
 
-      <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 border-r border-zinc-200/80 bg-white/95 dark:border-zinc-800/80 dark:bg-zinc-950 lg:block">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950 lg:block">
         <NavContent />
       </aside>
 
@@ -174,7 +174,7 @@ export function DashboardLayout({ children, breadcrumb, primaryAction }: Dashboa
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-zinc-200/80 bg-white/90 px-4 backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/90 sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-zinc-200 bg-white/90 px-4 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -221,7 +221,7 @@ export function DashboardLayout({ children, breadcrumb, primaryAction }: Dashboa
           </div>
         )}
 
-        <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main id="main-content" className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-7 sm:px-6 lg:px-9">
           {children}
         </main>
       </div>

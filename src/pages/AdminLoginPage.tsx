@@ -78,7 +78,7 @@ export function AdminLoginPage() {
   const BrandHeader = () => (
     <div className="mx-auto flex w-full max-w-5xl items-center justify-between">
       <Link to="/" className="inline-flex items-center gap-2.5 text-base font-bold text-zinc-950 dark:text-white">
-        <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#0071e3] text-white">
+        <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white">
           <Compass className="h-4 w-4" />
         </span>
         <span>PathCraft Admin</span>
@@ -141,7 +141,7 @@ export function AdminLoginPage() {
       <BrandHeader />
 
       <section className="auth-panel mx-auto my-6 w-full max-w-md rounded-3xl border border-blue-100/80 bg-white/95 p-6 shadow-xl shadow-blue-950/5 dark:border-zinc-800 dark:bg-zinc-900/95 sm:p-7">
-        <div className="mb-5 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#0071e3] text-white">
+        <div className="mb-5 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-white">
           <ShieldCheck className="h-6 w-6" />
         </div>
         <h1 className="mb-1.5 text-2xl font-bold text-zinc-950 dark:text-white">Admin sign-in</h1>
@@ -211,7 +211,7 @@ export function AdminLoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#0071e3] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0077ed] disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
           >
             <LogIn className="h-4 w-4" />
             <span>{submitting ? 'Signing in...' : 'Sign in to Admin Console'}</span>

@@ -31,6 +31,23 @@ import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { formatFriendlyError } from '../utils/errorFormat';
 
+function getAttemptDate(value: unknown): Date | null {
+  let date: Date | null = null;
+  if (value instanceof Date) {
+    date = value;
+  } else if (typeof value === 'string' || typeof value === 'number') {
+    date = new Date(value);
+  } else if (
+    typeof value === 'object' &&
+    value !== null &&
+    'seconds' in value &&
+    typeof value.seconds === 'number'
+  ) {
+    date = new Date(value.seconds * 1000);
+  }
+  return date && Number.isFinite(date.getTime()) ? date : null;
+}
+
 export function StudentDashboardPage() {
   const { user, profile, isAdmin } = useAuth();
   const [roadmaps, setRoadmaps] = useState<Roadmap[]>([]);
@@ -155,6 +172,27 @@ export function StudentDashboardPage() {
     };
   }, [topics, attempts]);
 
+  const weeklyActivity = useMemo(() => {
+    const today = new Date();
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(today);
+      date.setDate(today.getDate() - (6 - index));
+      const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      const end = new Date(start);
+      end.setDate(start.getDate() + 1);
+      const count = attempts.filter((attempt) => {
+        const attemptedAt = getAttemptDate(attempt.createdAt);
+        return attemptedAt !== null && attemptedAt >= start && attemptedAt < end;
+      }).length;
+      return {
+        label: date.toLocaleDateString(undefined, { weekday: 'short' }),
+        dateLabel: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+        count,
+      };
+    });
+  }, [attempts]);
+  const maxWeeklyActivity = Math.max(1, ...weeklyActivity.map((day) => day.count));
+
   const currentRoadmap = roadmaps[0] || null;
   const recommendedTopic = useMemo(() => {
     if (!currentRoadmap) return null;
@@ -243,28 +281,28 @@ export function StudentDashboardPage() {
         ) : (
           <>
             {/* KPI Metrics Strip */}
-            <section className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-              <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-sm shadow-zinc-950/[0.03] dark:border-slate-800 dark:bg-slate-900/80">
-                <p className="mb-3 text-xs font-medium text-zinc-500 dark:text-slate-400">Total Roadmaps</p>
+            <section className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-zinc-200 py-5 xl:grid-cols-4 dark:border-slate-800">
+              <div className="border-l-2 border-blue-200 py-1 pl-4 dark:border-blue-800">
+                <p className="mb-2 text-xs font-medium text-zinc-500 dark:text-slate-400">Total Roadmaps</p>
                 <p className="text-3xl font-semibold tabular-nums text-zinc-950 dark:text-white">
                   {roadmaps.length}
                 </p>
               </div>
-              <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-sm shadow-zinc-950/[0.03] dark:border-slate-800 dark:bg-slate-900/80">
-                <p className="mb-3 text-xs font-medium text-zinc-500 dark:text-slate-400">Topics Completed</p>
+              <div className="border-l-2 border-blue-200 py-1 pl-4 dark:border-blue-800">
+                <p className="mb-2 text-xs font-medium text-zinc-500 dark:text-slate-400">Topics Completed</p>
                 <p className="text-3xl font-semibold tabular-nums text-zinc-950 dark:text-white">
                   {stats.completedTopics}{' '}
                   <span className="text-sm font-normal text-zinc-400 dark:text-slate-500">/ {stats.totalTopics}</span>
                 </p>
               </div>
-              <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-sm shadow-zinc-950/[0.03] dark:border-slate-800 dark:bg-slate-900/80">
-                <p className="mb-3 text-xs font-medium text-zinc-500 dark:text-slate-400">Overall Progress</p>
+              <div className="border-l-2 border-blue-200 py-1 pl-4 dark:border-blue-800">
+                <p className="mb-2 text-xs font-medium text-zinc-500 dark:text-slate-400">Overall Progress</p>
                 <p className="text-3xl font-semibold tabular-nums text-zinc-950 dark:text-white">
                   {stats.progressPct}%
                 </p>
               </div>
-              <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-sm shadow-zinc-950/[0.03] dark:border-slate-800 dark:bg-slate-900/80">
-                <p className="mb-3 text-xs font-medium text-zinc-500 dark:text-slate-400">Quiz Average</p>
+              <div className="border-l-2 border-blue-200 py-1 pl-4 dark:border-blue-800">
+                <p className="mb-2 text-xs font-medium text-zinc-500 dark:text-slate-400">Quiz Average</p>
                 <p className="text-3xl font-semibold tabular-nums text-zinc-950 dark:text-white">
                   {stats.avgScore !== null ? `${stats.avgScore}%` : '—'}
                 </p>
@@ -382,7 +420,7 @@ export function StudentDashboardPage() {
                 {/* Current Roadmap & Recommended Next Topic */}
                 {currentRoadmap && (
                   <section className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-                    <div className="grid overflow-hidden rounded-2xl border border-zinc-200 bg-white text-zinc-900 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:text-white md:grid-cols-[220px_minmax(0,1fr)] xl:col-span-8">
+                    <div className="grid overflow-hidden rounded-2xl border border-blue-200 border-l-4 bg-white text-zinc-900 shadow-sm dark:border-blue-900/60 dark:bg-slate-900/80 dark:text-white md:grid-cols-[220px_minmax(0,1fr)] xl:col-span-8">
                       <div className="border-b border-zinc-200 p-4 dark:border-slate-800 md:border-b-0 md:border-r">
                         <div className="mb-4 flex items-center justify-between">
                           <h2 className="text-sm font-semibold text-zinc-900 dark:text-slate-100">My roadmaps</h2>
@@ -549,6 +587,54 @@ export function StudentDashboardPage() {
                     </aside>
                   </section>
                 )}
+
+                <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/80">
+                  <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-bold text-zinc-950 dark:text-white">Weekly learning activity</h2>
+                      <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                        Quiz attempts over the last seven days
+                      </p>
+                    </div>
+                    <span className="text-xs font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
+                      {weeklyActivity.reduce((sum, day) => sum + day.count, 0)} attempts
+                    </span>
+                  </div>
+                  {weeklyActivity.every((day) => day.count === 0) ? (
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                      Your recent quiz activity will appear here.
+                    </p>
+                  ) : (
+                    <div
+                      role="img"
+                      aria-label={`Quiz attempts over the last seven days: ${weeklyActivity
+                        .map((day) => `${day.dateLabel}: ${day.count}`)
+                        .join(', ')}`}
+                      className="grid grid-cols-7 gap-2 sm:gap-4"
+                    >
+                      {weeklyActivity.map((day) => {
+                        const height = day.count === 0
+                          ? 0
+                          : Math.max(12, Math.round((day.count / maxWeeklyActivity) * 100));
+                        return (
+                          <div key={day.dateLabel} className="flex min-w-0 flex-col items-center gap-2">
+                            <span className="text-[11px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
+                              {day.count}
+                            </span>
+                            <div className="flex h-20 w-full items-end justify-center rounded-lg bg-zinc-50 px-1 dark:bg-slate-950">
+                              <div
+                                aria-hidden="true"
+                                className="w-full max-w-8 rounded-t-md bg-blue-600 transition-all duration-300"
+                                style={{ height: `${height}%` }}
+                              />
+                            </div>
+                            <span className="text-[10px] text-zinc-500 dark:text-zinc-400">{day.label}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
 
                 <div>
                   {/* Progress Analytics & Recent Activity */}

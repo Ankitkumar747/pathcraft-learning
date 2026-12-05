@@ -1,50 +1,140 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --color-blue-50: #eef2ff;
+  --color-blue-100: #e0e7ff;
+  --color-blue-200: #c7d2fe;
+  --color-blue-300: #a5b4fc;
+  --color-blue-400: #818cf8;
+  --color-blue-500: #6366f1;
+  --color-blue-600: #4f46e5;
+  --color-blue-700: #4f46e5;
+  --color-blue-800: #4338ca;
+  --color-blue-900: #312e81;
+  --color-blue-950: #1e1b4b;
+
+  --color-slate-50: #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-600: #64748b;
+  --color-slate-700: #334155;
+  --color-slate-800: #263449;
+  --color-slate-900: #111827;
+  --color-slate-950: #0b1120;
+
+  --color-zinc-50: #f8fafc;
+  --color-zinc-100: #f1f5f9;
+  --color-zinc-200: #e2e8f0;
+  --color-zinc-300: #cbd5e1;
+  --color-zinc-400: #94a3b8;
+  --color-zinc-500: #64748b;
+  --color-zinc-600: #64748b;
+  --color-zinc-700: #334155;
+  --color-zinc-800: #263449;
+  --color-zinc-900: #111827;
+  --color-zinc-950: #0b1120;
+
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1rem;
+}
+
 @layer base {
   :root {
-    --font-display: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-mono: 'SFMono-Regular', Consolas, monospace;
+    --app-background: #f8fafc;
+    --app-surface: #ffffff;
+    --app-surface-raised: #f1f5f9;
+    --app-border: #e2e8f0;
+    --app-text: #172033;
+    --app-muted: #64748b;
+    --app-primary: #4f46e5;
+    color-scheme: light;
+  }
+
+  .dark {
+    --app-background: #0b1120;
+    --app-surface: #111827;
+    --app-surface-raised: #1e293b;
+    --app-border: #263449;
+    --app-text: #f8fafc;
+    --app-muted: #94a3b8;
+    --app-primary: #818cf8;
+    color-scheme: dark;
   }
 
   html {
-    font-family: var(--font-sans);
+    min-width: 320px;
     scroll-behavior: smooth;
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-size-adjust: 100%;
   }
 
   body {
     min-width: 320px;
-    background-color: #f8fafc;
+    min-height: 100vh;
+    overflow-x: hidden;
+    background: var(--app-background);
+    color: var(--app-text);
   }
 
-  .dark body {
-    background-color: #09090b;
-  }
-
-  h1, h2, h3, h4, .font-display {
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
     font-family: var(--font-display);
     letter-spacing: -0.025em;
   }
 
-  code, pre, .font-mono {
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  button:not(:disabled),
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button {
+    transition-property: color, background-color, border-color, box-shadow, transform;
+    transition-duration: 160ms;
+    transition-timing-function: ease-out;
+  }
+
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    border-radius: 0.75rem;
+  }
+
+  code,
+  pre,
+  .font-mono {
     font-family: var(--font-mono);
   }
 
   ::selection {
-    color: #172554;
-    background: #bfdbfe;
+    color: #312e81;
+    background: #e0e7ff;
   }
 
   :focus-visible {
-    outline: 2px solid #2563eb;
+    outline: 2px solid #6366f1;
     outline-offset: 3px;
-  }
-
-  a, button {
-    -webkit-tap-highlight-color: transparent;
   }
 
   .tabular-nums {
@@ -54,85 +144,63 @@
 
 @layer components {
   .workspace-background {
-    background-color: #f8fafc;
-    background-image: none;
+    background-color: var(--app-background);
+    color: var(--app-text);
   }
 
-  .dark .workspace-background {
-    background-color: #09090b;
-    background-image: none;
+  .workspace-background aside {
+    background-color: var(--app-surface);
+    border-color: var(--app-border);
   }
 
-  .workspace-background main [class*="bg-white"] {
-    background-image: none;
-  }
-
-  .dark .workspace-background main [class*="bg-white"] {
-    background-image: none;
+  .workspace-background > div > header {
+    background-color: color-mix(in srgb, var(--app-surface) 92%, transparent);
+    border-color: var(--app-border);
   }
 
   .landing-background {
-    background-color: #fff;
-    background-image: none;
-  }
-
-  .dark .landing-background {
-    background-color: #000;
-    background-image: none;
-  }
-
-  .landing-background [class*="bg-white"] {
-    background-image: none;
-  }
-
-  .dark .landing-background [class*="bg-white"] {
-    background-image: none;
+    background-color: var(--app-surface);
+    color: var(--app-text);
   }
 
   .auth-page {
-    background-color: #f8fafc;
-    background-image:
-      radial-gradient(ellipse at 12% 8%, rgba(37, 99, 235, 0.08), transparent 34%),
-      radial-gradient(ellipse at 88% 92%, rgba(14, 165, 233, 0.06), transparent 32%);
-  }
-
-  .dark .auth-page {
-    background-color: #09090b;
-    background-image:
-      radial-gradient(ellipse at 12% 8%, rgba(37, 99, 235, 0.12), transparent 34%),
-      radial-gradient(ellipse at 88% 92%, rgba(14, 165, 233, 0.08), transparent 32%);
+    background:
+      radial-gradient(ellipse at 10% 12%, rgba(79, 70, 229, 0.07), transparent 34%),
+      var(--app-background);
   }
 
   .auth-panel {
-    box-shadow: 0 24px 64px -40px rgba(15, 23, 42, 0.35);
     position: relative;
-  }
-
-  .auth-panel::before {
-    content: none;
+    box-shadow: 0 24px 64px -44px rgba(15, 23, 42, 0.35);
   }
 
   .dark .auth-panel {
-    box-shadow: 0 24px 80px -36px rgba(0, 0, 0, 0.65);
+    box-shadow: 0 24px 80px -44px rgba(0, 0, 0, 0.75);
   }
 }
 
 .bg-dot-grid {
-  background-image: none;
+  background-image:
+    linear-gradient(rgba(100, 116, 139, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(100, 116, 139, 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
 .dark .bg-dot-grid {
-  background-image: none;
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
 }
 
 .lesson-reading {
-  font-family: Georgia, 'Times New Roman', serif;
+  max-width: 74ch;
+  font-family: var(--font-sans);
 }
 
 .lesson-reading p:not(.uppercase):not(.font-mono),
 .lesson-reading li {
   font-size: 1rem;
-  line-height: 1.75;
+  line-height: 1.8;
 }
 
 .lesson-reading h3 {
@@ -140,8 +208,17 @@
   line-height: 1.5;
 }
 
+@media (hover: hover) {
+  .workspace-background main button[class*='bg-blue-']:not(:disabled):hover,
+  .workspace-background main button[class*='bg-indigo-']:not(:disabled):hover {
+    transform: translateY(-1px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
