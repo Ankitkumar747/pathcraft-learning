@@ -61,6 +61,7 @@ export interface PracticeExercise {
 
 export interface TopicContent {
   overview: {
+    curiosityHook?: string;
     introduction: string;
     detailedExplanation: string;
     importantConcepts: string[];
@@ -70,6 +71,9 @@ export interface TopicContent {
     knowledgeProvided: string;
     goalContribution: string;
     dependentFutureTopics: string[];
+    problemItSolves?: string;
+    whyItWasNeeded?: string;
+    whatIfMissing?: string;
   };
   realLifeApplications: {
     useCases: string[];

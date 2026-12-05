@@ -3252,6 +3252,7 @@ export function buildStarterSubtopicContent(params: {
 
   return {
     overview: {
+      curiosityHook: `What would be harder in ${subjectOrSkill} if ${subtopicTitle} did not exist?`,
       introduction: `${subtopicTitle} is an essential part of ${parentTopicTitle}. Learning it helps you understand how ${subjectOrSkill} works step by step.`,
       detailedExplanation: `In ${parentTopicTitle}, ${subtopicTitle} gives you a clear way to structure or solve a specific problem. Focus on the basic rules, keep things clean, and test small examples as you go.`,
       importantConcepts: [
@@ -3265,6 +3266,9 @@ export function buildStarterSubtopicContent(params: {
       knowledgeProvided: `You will be able to use and check ${subtopicTitle} on your own.`,
       goalContribution: learningGoal || `Helps you build real ${subjectOrSkill} projects.`,
       dependentFutureTopics: nextSubtopicTitle ? [nextSubtopicTitle] : [`${parentTopicTitle} Quiz`],
+      problemItSolves: `${subtopicTitle} provides a way to handle a specific need within ${parentTopicTitle}.`,
+      whyItWasNeeded: `It gives learners a shared way to reason about and apply ${subtopicTitle} in ${subjectOrSkill}.`,
+      whatIfMissing: `Without it, explaining, applying, or troubleshooting ${subtopicTitle} in ${subjectOrSkill} would be harder.`,
     },
     realLifeApplications: {
       useCases: [

@@ -519,28 +519,36 @@ STRICT EXTRACTION RULES:
 
       const ai = getAiClient();
       const prompt = cleanSubtopic
-        ? `Explain the subtopic "${cleanSubtopic}" (part of "${topicTitle}") in simple, everyday English for a student.
+        ? `Teach the subtopic "${cleanSubtopic}" (part of "${topicTitle}") in simple, everyday English for a student.
 Course: ${String(roadmapTitle || subjectOrSkill || '').slice(0, 160)} (${roadmapMode === 'academic' ? 'Academic' : 'Skill'} track).
 Other subtopics in this topic: ${Array.isArray(subtopics) ? subtopics.slice(0, 12).join(', ') : ''}.
 
 Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND (no heavy jargon or long essays):
-- overview.introduction: 1–2 simple sentences explaining what "${cleanSubtopic}" is.
+- overview.curiosityHook: one engaging, topic-specific question that connects "${cleanSubtopic}" to a real problem or familiar experience; no clickbait.
+- overview.introduction: 1–2 simple sentences that answer the curiosity hook and explain what "${cleanSubtopic}" is.
 - overview.detailedExplanation: 3–5 short, easy sentences explaining how it works and what to watch out for.
 - overview.importantConcepts: 3–4 short bullet points (simple words).
 - whyLearn: 1 simple sentence each for importance, knowledgeProvided, goalContribution; 1–2 dependentFutureTopics.
+- whyLearn.problemItSolves: state the specific need or problem this concept addresses, using a concrete example when possible.
+- whyLearn.whyItWasNeeded: explain the practical need or motivation behind the concept. Include historical origin only when it is well-established; otherwise describe its purpose. Never invent dates, people, or origin stories.
+- whyLearn.whatIfMissing: describe a realistic consequence of not having this concept; avoid exaggeration.
 - realLifeApplications: 2 simple everyday examples in useCases; 1 short sentence each for industryApplications and projectExamples.
 - practicalExamples: 1–2 clear examples showing "${cleanSubtopic}" in action. If coding/HTML/CSS/SQL/tech, set isProgramming=true and give a short, easy-to-read codeSnippet (under 15 lines) with expectedOutput. Otherwise set isProgramming=false with a simple real-life scenarioContext.
 - studyMaterials: 1–2 sentence quick recap in topicNotes + 3 short revisionPoints.
 - practiceExercises: 1–2 short practice questions for "${cleanSubtopic}" with a simple hint and short sampleSolution.`
-        : `Explain "${targetSubject}" in simple, everyday English for a student.
+        : `Teach "${targetSubject}" in simple, everyday English for a student.
 Course: ${String(roadmapTitle || subjectOrSkill || '').slice(0, 160)}.
 Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 12).join(', ') : ''}.
 
 Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND:
-- overview.introduction: 1–2 simple sentences.
+- overview.curiosityHook: one engaging, topic-specific question that connects the concept to a real problem or familiar experience; no clickbait.
+- overview.introduction: 1–2 simple sentences that answer the curiosity hook and explain the concept.
 - overview.detailedExplanation: 3–4 short, clear sentences.
 - overview.importantConcepts: 3–4 short key points.
 - whyLearn: 1 simple sentence each; 1–2 dependentFutureTopics.
+- whyLearn.problemItSolves: name the concrete need or problem this concept addresses.
+- whyLearn.whyItWasNeeded: explain its practical need or motivation; include historical origin only when well-established and never invent dates or people.
+- whyLearn.whatIfMissing: explain one realistic consequence if it were unavailable.
 - realLifeApplications: 2 simple real-life examples; 1 short sentence each for industryApplications and projectExamples.
 - practicalExamples: 1–2 simple examples (codeSnippet if technical, scenarioContext if non-coding).
 - studyMaterials: 2-sentence recap + 3 short revisionPoints.
@@ -552,7 +560,7 @@ Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND:
           contents: prompt,
           config: {
             systemInstruction:
-              'You are a friendly teacher. Explain things in simple, plain everyday words with short sentences and clear examples—never sound overly formal, corporate, or textbook-heavy.',
+              'You are an engaging, fact-conscious teacher. Begin with a relevant curiosity question, explain the real need behind the idea, and connect it to practical use. Use simple everyday words and short examples; never invent historical origins or sound textbook-heavy.',
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -560,11 +568,12 @@ Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND:
                 overview: {
                   type: Type.OBJECT,
                   properties: {
+                    curiosityHook: { type: Type.STRING },
                     introduction: { type: Type.STRING },
                     detailedExplanation: { type: Type.STRING },
                     importantConcepts: { type: Type.ARRAY, items: { type: Type.STRING } },
                   },
-                  required: ['introduction', 'detailedExplanation', 'importantConcepts'],
+                  required: ['curiosityHook', 'introduction', 'detailedExplanation', 'importantConcepts'],
                 },
                 whyLearn: {
                   type: Type.OBJECT,
@@ -573,8 +582,19 @@ Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND:
                     knowledgeProvided: { type: Type.STRING },
                     goalContribution: { type: Type.STRING },
                     dependentFutureTopics: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    problemItSolves: { type: Type.STRING },
+                    whyItWasNeeded: { type: Type.STRING },
+                    whatIfMissing: { type: Type.STRING },
                   },
-                  required: ['importance', 'knowledgeProvided', 'goalContribution', 'dependentFutureTopics'],
+                  required: [
+                    'importance',
+                    'knowledgeProvided',
+                    'goalContribution',
+                    'dependentFutureTopics',
+                    'problemItSolves',
+                    'whyItWasNeeded',
+                    'whatIfMissing',
+                  ],
                 },
                 realLifeApplications: {
                   type: Type.OBJECT,

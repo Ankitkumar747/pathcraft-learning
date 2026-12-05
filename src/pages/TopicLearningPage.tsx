@@ -688,6 +688,17 @@ export function TopicLearningPage() {
                 </div>
               ) : subContent ? (
                 <div className="p-5 sm:p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-6">
+                  {subContent.overview?.curiosityHook && (
+                    <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950/30">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                        Start with a question
+                      </p>
+                      <p className="mt-1 text-sm font-medium text-slate-800 dark:text-slate-100">
+                        {subContent.overview.curiosityHook}
+                      </p>
+                    </div>
+                  )}
+
                   {/* Overview */}
                   <div className="space-y-1.5">
                     <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Overview</h3>
@@ -695,6 +706,48 @@ export function TopicLearningPage() {
                       {subContent.overview?.introduction}
                     </p>
                   </div>
+
+                  {(subContent.whyLearn?.problemItSolves ||
+                    subContent.whyLearn?.whyItWasNeeded ||
+                    subContent.whyLearn?.whatIfMissing) && (
+                    <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                        The Why Behind It
+                      </h3>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        {subContent.whyLearn.problemItSolves && (
+                          <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-950">
+                            <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                              What problem does it solve?
+                            </h4>
+                            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                              {subContent.whyLearn.problemItSolves}
+                            </p>
+                          </div>
+                        )}
+                        {subContent.whyLearn.whyItWasNeeded && (
+                          <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-950">
+                            <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                              Why was it needed?
+                            </h4>
+                            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                              {subContent.whyLearn.whyItWasNeeded}
+                            </p>
+                          </div>
+                        )}
+                        {subContent.whyLearn.whatIfMissing && (
+                          <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-950">
+                            <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                              What if it did not exist?
+                            </h4>
+                            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                              {subContent.whyLearn.whatIfMissing}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Explanation */}
                   <div className="space-y-2 pt-4 border-t border-slate-100 dark:border-slate-800">
@@ -714,10 +767,15 @@ export function TopicLearningPage() {
                   {/* Why to learn & Where it's used */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4 border-t border-slate-100 dark:border-slate-800">
                     <div className="space-y-1.5">
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Why Learn It</h3>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Why should I care?</h3>
                       <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                         {subContent.whyLearn?.importance} {subContent.whyLearn?.knowledgeProvided}
                       </p>
+                      {subContent.whyLearn?.goalContribution && (
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          How this helps your goal: {subContent.whyLearn.goalContribution}
+                        </p>
+                      )}
                     </div>
                     <div className="space-y-1.5">
                       <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Where It Is Used</h3>
