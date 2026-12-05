@@ -18,6 +18,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
+import { QUICK_PROMPTS } from '../components/AIAssistantWidget';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../services/apiClient';
 import { TOPIC_CONTENT_VERSION } from '../constants/studyContent';
@@ -197,6 +198,13 @@ export function TopicLearningPage() {
   const assessmentUnlocked = Boolean(
     topic && topic.status !== 'locked' && (topic.status === 'completed' || allSubtopicsCompleted)
   );
+
+  const getTutorHref = (prompt?: string) => {
+    if (!roadmap || !topic) return '/assistant';
+    const params = new URLSearchParams({ roadmapId: roadmap.id, topicId: topic.id });
+    if (prompt) params.set('prompt', prompt);
+    return `/assistant?${params.toString()}`;
+  };
 
   useEffect(() => {
     if (!user || !roadmap || !topic || !activeSubtopic || topic.status === 'locked') return;
@@ -638,22 +646,52 @@ export function TopicLearningPage() {
       }
       primaryAction={
         roadmap && topic && topic.status !== 'locked' ? (
-          assessmentUnlocked ? (
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {activeSubtopic && (
+              <button
+                type="button"
+                disabled={generatingContent}
+                onClick={() => void handleRegenerateSubtopicLesson()}
+                aria-label="Rewrite lesson in Basic English"
+                title="Rewrite in Basic English"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${generatingContent ? 'animate-spin' : ''}`} />
+                <span className="hidden lg:inline">Rewrite</span>
+              </button>
+            )}
             <Link
-              to={`/roadmaps/${roadmap.id}/topics/${topic.id}/assessment`}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+              to={getTutorHref()}
+              aria-label="Ask the AI Tutor about this topic"
+              title="Ask Tutor"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
             >
-              <ClipboardCheck className="w-4 h-4" />
-              <span>Take Topic Quiz</span>
+              <MessageSquare className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Ask Tutor</span>
             </Link>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-lg whitespace-nowrap">
-              <Lock className="w-3.5 h-3.5 text-slate-500" />
-              <span>
-                Quiz Locked ({completedSubtopicsCount}/{subtopics.length})
+            {assessmentUnlocked ? (
+              <Link
+                to={`/roadmaps/${roadmap.id}/topics/${topic.id}/assessment`}
+                aria-label="Topic quiz available. Take the topic assessment."
+                title="Topic quiz available"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
+              >
+                <ClipboardCheck className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Take Topic Quiz</span>
+              </Link>
+            ) : (
+              <span
+                role="status"
+                aria-label={`Quiz locked. ${completedSubtopicsCount} of ${subtopics.length} subtopics complete.`}
+                title="Complete all subtopics to unlock the quiz"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap"
+              >
+                <Lock className="h-3.5 w-3.5 text-slate-500" />
+                <span className="hidden md:inline">Quiz Locked</span>
+                <span>({completedSubtopicsCount}/{subtopics.length})</span>
               </span>
-            </span>
-          )
+            )}
+          </div>
         ) : undefined
       }
     >
@@ -686,7 +724,7 @@ export function TopicLearningPage() {
       ) : (
         <div className="mx-auto max-w-[1320px] space-y-4">
           <div className="border-b border-slate-200 pb-4 dark:border-slate-800">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
+            <div className="mb-2">
               <Link
                 to={`/roadmaps/${roadmap.id}`}
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -694,30 +732,17 @@ export function TopicLearningPage() {
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Back to Roadmap</span>
               </Link>
-
-              <div className="flex items-center gap-4">
-                {activeSubtopic && (
-                  <button
-                    type="button"
-                    disabled={generatingContent}
-                    onClick={() => void handleRegenerateSubtopicLesson()}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white disabled:opacity-60"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${generatingContent ? 'animate-spin' : ''}`} />
-                    <span>Rewrite in Basic English</span>
-                  </button>
-                )}
-                <Link
-                  to={`/assistant?roadmapId=${roadmap.id}&topicId=${topic.id}`}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline"
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  <span>Ask Tutor</span>
-                </Link>
-              </div>
             </div>
 
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950 dark:text-slate-50 sm:text-3xl">
+              {topic.title}
+            </h1>
+            {topic.description && (
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600 dark:text-slate-300 sm:text-base">
+                {topic.description}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
               <p className="min-w-0 truncate text-xs text-slate-500 dark:text-slate-400">
                 {roadmap.subjectOrSkill} · {topic.stageOrUnitTitle}
               </p>
@@ -731,14 +756,6 @@ export function TopicLearningPage() {
                 </span>
               </div>
             </div>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950 dark:text-slate-50 sm:text-3xl">
-              {topic.title}
-            </h1>
-            {topic.description && (
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600 dark:text-slate-300 sm:text-base">
-                {topic.description}
-              </p>
-            )}
             <div className="mt-3 flex max-w-3xl items-center gap-3">
               <div
                 role="progressbar"
@@ -805,7 +822,13 @@ export function TopicLearningPage() {
             <aside className="lesson-sidebar" aria-label="Lesson navigation">
               <div className="lesson-sidebar-inner">
                 <section className="mb-7">
-                  <div className="lesson-side-heading">
+                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Current topic
+                  </p>
+                  <h2 className="line-clamp-2 text-sm font-semibold leading-5 text-slate-900 dark:text-slate-100">
+                    {topic.title}
+                  </h2>
+                  <div className="lesson-side-heading mt-4">
                     <span>Subtopics</span>
                     <span className="tabular-nums text-slate-500 dark:text-slate-400">
                       {completedSubtopicsCount}/{subtopics.length}
@@ -830,7 +853,7 @@ export function TopicLearningPage() {
               </div>
             </aside>
 
-            <div className="min-w-0">
+            <div className="lesson-main-column">
               <nav className="lesson-stepper" aria-label="Previous and next subtopic">
                 <button
                   type="button"
@@ -1090,7 +1113,7 @@ export function TopicLearningPage() {
                         </p>
                       </div>
                       <Link
-                        to={`/assistant?roadmapId=${roadmap.id}&topicId=${topic.id}`}
+                        to={getTutorHref()}
                         className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300"
                       >
                         Ask tutor
@@ -1357,7 +1380,47 @@ export function TopicLearningPage() {
               </button>
             )}
           </section>
-        </div>
+            </div>
+
+            <aside className="lesson-tutor-sidebar" aria-label="Contextual AI Tutor">
+              <div className="lesson-tutor-sidebar-inner">
+                <p className="lesson-tutor-eyebrow">
+                  <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+                  PathCraft AI Tutor
+                </p>
+                <h2 className="mt-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Questions about this lesson?
+                </h2>
+                <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  Get explanations and examples for <span className="font-medium">{activeSubtopic?.title || topic.title}</span>.
+                </p>
+                <Link to={getTutorHref()} className="lesson-tutor-open">
+                  <MessageSquare aria-hidden="true" className="h-3.5 w-3.5" />
+                  Open AI Tutor
+                  <ArrowRight aria-hidden="true" className="ml-auto h-3.5 w-3.5" />
+                </Link>
+                <div className="mt-5">
+                  <p className="lesson-tutor-suggestions-label">Try asking</p>
+                  <nav aria-label="Suggested tutor questions">
+                    {QUICK_PROMPTS.slice(0, 3).map((prompt) => {
+                      const contextualPrompt = activeSubtopic
+                        ? `${prompt} Focus on the subtopic "${activeSubtopic.title}".`
+                        : prompt;
+                      return (
+                        <Link
+                          key={prompt}
+                          to={getTutorHref(contextualPrompt)}
+                          className="lesson-tutor-suggestion"
+                        >
+                          <span>{prompt}</span>
+                          <ArrowRight aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0" />
+                        </Link>
+                      );
+                    })}
+                  </nav>
+                </div>
+              </div>
+            </aside>
           </div>
         </div>
       )}

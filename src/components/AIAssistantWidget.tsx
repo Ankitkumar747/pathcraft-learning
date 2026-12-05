@@ -12,7 +12,7 @@ import {
 import type { ChatMessage, Conversation, Roadmap, Topic } from '../types/models';
 import { formatFriendlyError } from '../utils/errorFormat';
 
-const QUICK_PROMPTS = [
+export const QUICK_PROMPTS = [
   'Explain this topic in simpler terms with a real-life analogy.',
   'Walk me through a practical example step by step.',
   'What common mistakes should I watch out for in assessments?',
@@ -44,6 +44,7 @@ export function AIAssistantWidget() {
   const [searchParams] = useSearchParams();
   const initialRoadmapId = searchParams.get('roadmapId') || '';
   const initialTopicId = searchParams.get('topicId') || '';
+  const initialPrompt = (searchParams.get('prompt') || '').slice(0, 500);
 
   const [open, setOpen] = useState(location.pathname === '/assistant');
   const [roadmaps, setRoadmaps] = useState<Roadmap[]>([]);
@@ -59,10 +60,24 @@ export function AIAssistantWidget() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const seededPromptRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (location.pathname === '/assistant') setOpen(true);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (location.pathname !== '/assistant') {
+      seededPromptRef.current = null;
+      return;
+    }
+
+    const promptKey = `${location.key}:${initialPrompt}`;
+    if (initialPrompt && seededPromptRef.current !== promptKey) {
+      seededPromptRef.current = promptKey;
+      setInput(initialPrompt);
+    }
+  }, [initialPrompt, location.key, location.pathname]);
 
   useEffect(() => {
     if (!open || !user || hasLoadedRoadmaps) return;
