@@ -52,7 +52,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
         <Link
           to="/admin"
           onClick={() => setMobileOpen(false)}
-          className="flex items-center gap-3 whitespace-nowrap text-base font-bold tracking-tight text-blue-950 dark:text-white"
+          className="flex items-center gap-3 whitespace-nowrap text-base font-bold tracking-tight text-zinc-950 dark:text-white"
         >
           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
             <ShieldCheck className="h-[18px] w-[18px]" />
@@ -81,10 +81,10 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
               to={item.to}
               onClick={() => setMobileOpen(false)}
               aria-current={active ? 'page' : undefined}
-              className={`flex items-center gap-3 rounded-r-lg border-l-2 px-3 py-2.5 text-sm transition-colors ${
+              className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors whitespace-nowrap ${
                 active
-                  ? 'border-blue-600 bg-blue-50 font-semibold text-zinc-950 dark:border-blue-400 dark:bg-blue-950/35 dark:text-white'
-                  : 'border-transparent font-medium text-zinc-600 hover:bg-blue-50 hover:text-blue-950 dark:text-zinc-400 dark:hover:bg-zinc-900/60 dark:hover:text-zinc-100'
+                  ? 'border-transparent border-l-2 border-l-blue-600 bg-blue-50 font-semibold text-zinc-950 dark:border-l-blue-400 dark:bg-blue-950/40 dark:text-white'
+                  : 'border-transparent font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 hover:text-zinc-950 dark:hover:bg-zinc-900/60 dark:hover:text-zinc-100'
               }`}
             >
               <Icon
@@ -164,7 +164,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-zinc-200 bg-white/90 px-4 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90 sm:px-8">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-zinc-200 bg-white/90 px-4 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"

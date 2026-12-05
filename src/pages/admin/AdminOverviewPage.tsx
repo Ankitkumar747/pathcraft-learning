@@ -55,17 +55,17 @@ export function AdminOverviewPage() {
   return (
     <AdminLayout breadcrumb="Admin Console / Overview">
       <div className="space-y-6">
-        <div className="relative overflow-hidden rounded-2xl bg-slate-900 p-5 text-white shadow-md shadow-slate-900/10 sm:p-6">
+        <div className="relative overflow-hidden rounded-2xl border border-zinc-200 bg-white p-5 text-zinc-950 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 sm:p-6">
           <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div>
-            <p className="mb-2 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-blue-50">
+            <p className="mb-2 inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold tracking-wide text-blue-700 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300">
               <ShieldCheck className="h-3.5 w-3.5" />
               ADMIN CONSOLE
             </p>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
               Platform Overview
             </h1>
-            <p className="mt-2 max-w-2xl text-sm text-blue-50/90">
+            <p className="mt-2 max-w-2xl text-sm text-zinc-600 dark:text-zinc-300">
               Manage registered users, pre-stored roadmap templates, curated learning resources, and reported issues.
             </p>
           </div>
@@ -73,7 +73,7 @@ export function AdminOverviewPage() {
             type="button"
             disabled={syncing}
             onClick={() => void handleSyncTemplates()}
-            className="inline-flex items-center gap-2 self-start rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-blue-900 shadow-lg shadow-blue-950/10 transition-colors hover:bg-blue-50 disabled:opacity-60 sm:self-auto"
+            className="inline-flex items-center gap-2 self-start rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-60 sm:self-auto"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
             <span>{syncing ? 'Syncing Library...' : 'Sync Pre-Stored Roadmaps'}</span>
@@ -131,18 +131,12 @@ export function AdminOverviewPage() {
 
             <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {[
-                { to: '/admin/users', icon: Users, title: 'User Management', desc: 'View registered learners and grant or revoke admin access.', accent: 'blue' },
-                { to: '/admin/resources', icon: Library, title: 'Learning Resources', desc: 'Maintain verified reference links and curated platform materials.', accent: 'teal' },
-                { to: '/admin/topics', icon: Layers, title: 'Topic & Prerequisite Catalog', desc: 'Define canonical topic entries and prerequisite relationships.', accent: 'sky' },
-                { to: '/admin/reports', icon: AlertCircle, title: 'Reported Issues', desc: 'Review and resolve broken or inaccurate resource reports from students.', accent: 'orange' },
+                { to: '/admin/users', icon: Users, title: 'User Management', desc: 'View registered learners and grant or revoke admin access.' },
+                { to: '/admin/resources', icon: Library, title: 'Learning Resources', desc: 'Maintain verified reference links and curated platform materials.' },
+                { to: '/admin/topics', icon: Layers, title: 'Topic & Prerequisite Catalog', desc: 'Define canonical topic entries and prerequisite relationships.' },
+                { to: '/admin/reports', icon: AlertCircle, title: 'Reported Issues', desc: 'Review and resolve broken or inaccurate resource reports from students.' },
               ].map((card) => {
                 const Icon = card.icon;
-                const accentStyles = {
-                  blue: 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300',
-                  teal: 'bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300',
-                  sky: 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300',
-                  orange: 'bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300',
-                }[card.accent];
                 return (
                   <Link
                     key={card.to}
@@ -150,7 +144,7 @@ export function AdminOverviewPage() {
                     className="flex items-start justify-between gap-4 rounded-2xl border border-white/80 bg-white/90 p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md dark:border-slate-800 dark:bg-slate-900/90 dark:hover:border-blue-800"
                   >
                     <div>
-                      <span className={`mb-3 inline-flex rounded-xl p-2.5 ${accentStyles}`}>
+                      <span className="mb-3 inline-flex rounded-xl bg-blue-50 p-2.5 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
                         <Icon className="h-5 w-5" />
                       </span>
                       <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-1">
