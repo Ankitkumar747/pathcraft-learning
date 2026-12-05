@@ -283,18 +283,24 @@ async function startServer() {
       }
 
       const ai = getAiClient();
-      const prompt = `Design an ordered, comprehensive skill-based learning roadmap for: "${skill.trim()}".
+      const prompt = `Design a practical, dependency-aware skill learning roadmap for "${skill.trim()}". Treat the learner's goal as the intended outcome, not as extra topics to append.
 Learner current level: ${String(skillLevel).slice(0, 40)}.
 Specific learning goal: ${String(learningGoal || 'Master core concepts and build practical projects').slice(0, 300)}.
 Preferred language/context: ${String(preferredLanguage).slice(0, 60)}.
 
-Requirements:
-- Organize the curriculum into 5 to 10 progressive stages, choosing fewer stages for a narrow skill and more for a broad, multi-disciplinary skill. Do not pad the roadmap with unrelated content.
-- Give each stage 3 to 5 distinct topics (a narrow skill may use 2 to 4); order topics from foundations through applied work to advanced practice.
-- Give each topic 4 to 8 concrete, non-overlapping subtopics, 2 to 4 measurable learning objectives, at least 1 hands-on practical task with a checkable outcome, and 1 focused project or implementation.
-- Make projects progressively build on earlier work. Use the final topic in each stage to describe a milestone that applies the stage's concepts.
-- Set prerequisiteTopicTitles only to earlier topic titles in this roadmap when sequential mastery is required; leave it empty when a prerequisite is not needed.
-- Keep every stage and topic specific to the requested skill, learner level, and goal; avoid repeating the same concepts under different names.`;
+Curriculum design:
+- Follow the clear progression used by strong skill roadmaps such as roadmap.sh: essential foundations -> core skills -> relevant tools and workflow -> applied practice -> quality/production skills -> specialization. Include only phases that genuinely fit this skill and goal; this is a guide, not a mandatory checklist.
+- Calibrate the starting point to the learner: for Beginner, teach only the prerequisites needed before core skills; for Intermediate, bridge specific gaps briefly and avoid repeating basics; for Advanced, focus on advanced application and specialization rather than a beginner course.
+- Create 4 to 7 stages, using fewer for a narrow skill or tightly scoped goal and more only for a broad skill. Give each stage 2 to 4 distinct topics. Keep the overall path achievable and avoid padding.
+- Order topics so learners can apply each concept before later topics depend on it. Use established, currently relevant practices and tools; keep the path coherent instead of listing competing technologies without a reason.
+
+For each topic:
+- Give 3 to 6 concrete, non-overlapping subtopics and 2 to 4 learning objectives that use observable action verbs (for example, build, compare, debug, or explain with evidence).
+- Include at least 1 hands-on practical task with a checkable deliverable or success criterion, plus 1 focused project or implementation appropriate to the learner's level.
+- Make projects build on earlier work. The final topic in each stage should define a milestone that combines that stage's learning; the final stage milestone should demonstrate the stated learning goal.
+- Set prerequisiteTopicTitles only to exact titles of earlier topics in this roadmap when mastery is genuinely required. Leave it empty for optional or independent topics.
+
+Keep stage and topic titles specific and easy to scan. Avoid duplicate concepts, vague filler, unrelated basics, and assuming that every skill is software development. Respond in the preferred language/context where practical.`;
 
       const result = await callGeminiWithRetry(async () => {
         const response = await ai.models.generateContent({
@@ -302,7 +308,7 @@ Requirements:
           contents: prompt,
           config: {
             systemInstruction:
-              'You are a senior curriculum architect. Return clean, structured JSON with progressive, non-overlapping topics.',
+              'You are a senior curriculum architect. Build level-appropriate, outcome-focused learning paths with a clear progression from prerequisites to practical mastery. Return clean, structured JSON that follows the requested schema.',
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
