@@ -684,8 +684,8 @@ export function TopicLearningPage() {
           </Link>
         </div>
       ) : (
-        <div className="mx-auto max-w-[1320px] space-y-7">
-          <div className="border-b border-slate-200 pb-7 dark:border-slate-800">
+        <div className="mx-auto max-w-[1320px] space-y-4">
+          <div className="border-b border-slate-200 pb-4 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
               <Link
                 to={`/roadmaps/${roadmap.id}`}
@@ -717,27 +717,29 @@ export function TopicLearningPage() {
               </div>
             </div>
 
-            <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
-              {roadmap.subjectOrSkill} → {topic.stageOrUnitTitle} → {topic.title}
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
-                {topic.status === 'completed' ? 'Topic completed' : 'Current topic'}
-              </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                Topic {topic.orderIndex + 1} of {roadmap.totalTopics}
-              </span>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <p className="min-w-0 truncate text-xs text-slate-500 dark:text-slate-400">
+                {roadmap.subjectOrSkill} · {topic.stageOrUnitTitle}
+              </p>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                  {topic.status === 'completed' ? 'Topic completed' : 'Current topic'}
+                </span>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Topic {topic.orderIndex + 1} of {roadmap.totalTopics}
+                </span>
+              </div>
             </div>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950 dark:text-slate-50 sm:text-4xl">
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950 dark:text-slate-50 sm:text-3xl">
               {topic.title}
             </h1>
             {topic.description && (
-              <p className="mt-3 max-w-3xl text-base leading-7 text-slate-600 dark:text-slate-300">
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600 dark:text-slate-300 sm:text-base">
                 {topic.description}
               </p>
             )}
-            <div className="mt-5 flex max-w-3xl items-center gap-3">
+            <div className="mt-3 flex max-w-3xl items-center gap-3">
               <div
                 role="progressbar"
                 aria-label="Overall roadmap progress"
