@@ -528,7 +528,8 @@ Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND (no heavy jargon or long
 - overview.introduction: 1–2 simple sentences that answer the curiosity hook and explain what "${cleanSubtopic}" is.
 - overview.detailedExplanation: 3–5 short, easy sentences explaining how it works and what to watch out for.
 - overview.importantConcepts: 3–4 short bullet points (simple words).
-- whyLearn: 1 simple sentence each for importance, knowledgeProvided, goalContribution; 1–2 dependentFutureTopics.
+- whyLearn.importance: one positive, practical reason to learn "${cleanSubtopic}"—what useful task it enables or how it helps in real work. Do not say that skipping it makes later topics harder.
+- whyLearn.knowledgeProvided: 1 simple sentence describing a capability the learner gains; goalContribution: 1 sentence; dependentFutureTopics: 1–2 items.
 - whyLearn.problemItSolves: state the specific need or problem this concept addresses, using a concrete example when possible.
 - whyLearn.whyItWasNeeded: explain the practical need or motivation behind the concept. Include historical origin only when it is well-established; otherwise describe its purpose. Never invent dates, people, or origin stories.
 - whyLearn.whatIfMissing: describe a realistic consequence of not having this concept; avoid exaggeration.
@@ -545,7 +546,8 @@ Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND:
 - overview.introduction: 1–2 simple sentences that answer the curiosity hook and explain the concept.
 - overview.detailedExplanation: 3–4 short, clear sentences.
 - overview.importantConcepts: 3–4 short key points.
-- whyLearn: 1 simple sentence each; 1–2 dependentFutureTopics.
+- whyLearn.importance: one positive, practical reason to learn the concept—what useful task it enables or how it helps in real work. Do not frame it as a warning about skipping the topic.
+- whyLearn.knowledgeProvided: 1 simple sentence describing a capability the learner gains; goalContribution: 1 sentence; dependentFutureTopics: 1–2 items.
 - whyLearn.problemItSolves: name the concrete need or problem this concept addresses.
 - whyLearn.whyItWasNeeded: explain its practical need or motivation; include historical origin only when well-established and never invent dates or people.
 - whyLearn.whatIfMissing: explain one realistic consequence if it were unavailable.
@@ -560,7 +562,7 @@ Rules — keep it SIMPLE, SHORT, and EASY TO UNDERSTAND:
           contents: prompt,
           config: {
             systemInstruction:
-              'You are an engaging, fact-conscious teacher. Begin with a relevant curiosity question, explain the real need behind the idea, and connect it to practical use. Use simple everyday words and short examples; never invent historical origins or sound textbook-heavy.',
+              'You are an engaging, fact-conscious teacher. Begin with a relevant curiosity question, explain the real need behind the idea, and connect it to practical use. Under whyLearn.importance, give a positive reason to learn the concept and what it enables; never replace that with a warning about skipping it or struggling with later topics. Use simple everyday words and short examples; never invent historical origins or sound textbook-heavy.',
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,

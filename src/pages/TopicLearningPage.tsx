@@ -469,6 +469,20 @@ export function TopicLearningPage() {
   );
 
   const subContent = activeSubtopic?.content;
+  const whyLearnImportance = subContent?.whyLearn?.importance?.trim() || '';
+  const importanceIsSkipWarning = /\b(skip|skipping|without|harder to follow|difficult to follow)\b/i.test(
+    whyLearnImportance
+  );
+  const whyLearnPurpose =
+    importanceIsSkipWarning || !whyLearnImportance
+      ? subContent?.whyLearn?.problemItSolves?.trim() || ''
+      : whyLearnImportance;
+  const whyLearnExplanation = [
+    whyLearnPurpose,
+    subContent?.whyLearn?.knowledgeProvided?.trim(),
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <DashboardLayout
@@ -767,9 +781,9 @@ export function TopicLearningPage() {
                   {/* Why to learn & Where it's used */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4 border-t border-slate-100 dark:border-slate-800">
                     <div className="space-y-1.5">
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Why should I care?</h3>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Why should I learn it?</h3>
                       <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                        {subContent.whyLearn?.importance} {subContent.whyLearn?.knowledgeProvided}
+                        {whyLearnExplanation}
                       </p>
                       {subContent.whyLearn?.goalContribution && (
                         <p className="text-xs text-slate-500 dark:text-slate-400">
