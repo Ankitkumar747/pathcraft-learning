@@ -125,6 +125,21 @@
   background-image: none;
 }
 
+.lesson-reading {
+  font-family: 'Source Sans 3', var(--font-sans);
+}
+
+.lesson-reading p:not(.uppercase):not(.font-mono),
+.lesson-reading li {
+  font-size: 1rem;
+  line-height: 1.75;
+}
+
+.lesson-reading h3 {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
