@@ -126,7 +126,7 @@
 }
 
 .lesson-reading {
-  font-family: 'Source Sans 3', var(--font-sans);
+  font-family: Georgia, 'Times New Roman', serif;
 }
 
 .lesson-reading p:not(.uppercase):not(.font-mono),
