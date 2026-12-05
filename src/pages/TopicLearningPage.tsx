@@ -210,6 +210,16 @@ export function TopicLearningPage() {
     if (!user || !roadmap || !topic || !activeSubtopic || topic.status === 'locked') return;
     let cancelled = false;
 
+    const contentRequest = {
+      roadmapTitle: roadmap.title,
+      roadmapMode: roadmap.mode,
+      subjectOrSkill: roadmap.subjectOrSkill,
+      topicTitle: topic.title,
+      subtopicTitle: activeSubtopic.title,
+      subtopics: topic.subtopics,
+      learningObjectives: topic.learningObjectives,
+    };
+
     const loadSubtopicDetails = async () => {
       if (
         !activeSubtopic.contentCached ||
@@ -219,15 +229,7 @@ export function TopicLearningPage() {
         setGeneratingContent(true);
         setError(null);
         try {
-          const result = await apiClient.generateTopicContent({
-            roadmapTitle: roadmap.title,
-            roadmapMode: roadmap.mode,
-            subjectOrSkill: roadmap.subjectOrSkill,
-            topicTitle: topic.title,
-            subtopicTitle: activeSubtopic.title,
-            subtopics: topic.subtopics,
-            learningObjectives: topic.learningObjectives,
-          });
+          const result = await apiClient.generateTopicContent(contentRequest);
           const generated = result.value;
           if (!cancelled) {
             setCacheNotice(
@@ -254,6 +256,23 @@ export function TopicLearningPage() {
         } finally {
           if (!cancelled) setGeneratingContent(false);
         }
+      } else {
+        void apiClient
+          .cacheExistingTopicContent(contentRequest, activeSubtopic.content)
+          .then((result) => {
+            if (!cancelled) {
+              setCacheNotice(
+                result.cacheWarning ||
+                  (!result.cacheHit ? 'Saved lesson content for future reuse.' : null)
+              );
+            }
+          })
+          .catch((cacheError) => {
+            console.warn('Existing lesson content could not be cached for future reuse.', cacheError);
+            if (!cancelled) {
+              setCacheNotice('This result was generated but could not be saved for future reuse.');
+            }
+          });
       }
 
       const hasSubSpecificRes = resources.some((r) => r.subtopicId === activeSubtopic.id);

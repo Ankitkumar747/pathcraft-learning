@@ -70,6 +70,16 @@ export interface ExtractedSyllabusResponse {
   }>;
 }
 
+type TopicContentPayload = {
+  roadmapTitle: string;
+  roadmapMode: string;
+  subjectOrSkill: string;
+  topicTitle: string;
+  subtopicTitle?: string;
+  subtopics: string[];
+  learningObjectives: string[];
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -167,6 +177,17 @@ function isExtractedSyllabus(value: unknown): value is ExtractedSyllabusResponse
   );
 }
 
+function getTopicContentCacheKey(payload: TopicContentPayload) {
+  return {
+    roadmapMode: payload.roadmapMode.trim().toLocaleLowerCase(),
+    subjectOrSkill: payload.subjectOrSkill.trim().toLocaleLowerCase(),
+    topicTitle: payload.topicTitle.trim().toLocaleLowerCase(),
+    subtopicTitle: (payload.subtopicTitle || '').trim().toLocaleLowerCase(),
+    subtopics: payload.subtopics.map((item) => item.trim().toLocaleLowerCase()),
+    learningObjectives: payload.learningObjectives.map((item) => item.trim().toLocaleLowerCase()),
+  };
+}
+
 export const apiClient = {
   generateSkillRoadmap(payload: {
     skill: string;
@@ -211,15 +232,10 @@ export const apiClient = {
     });
   },
 
-  generateTopicContent(payload: {
-    roadmapTitle: string;
-    roadmapMode: string;
-    subjectOrSkill: string;
-    topicTitle: string;
-    subtopicTitle?: string;
-    subtopics: string[];
-    learningObjectives: string[];
-  }, options: { bypassCache?: boolean } = {}): Promise<GeneratedContentCacheResult<TopicContent>> {
+  generateTopicContent(
+    payload: TopicContentPayload,
+    options: { bypassCache?: boolean } = {}
+  ): Promise<GeneratedContentCacheResult<TopicContent>> {
     const userId = auth.currentUser?.uid;
     if (!userId) throw new Error('Please sign in to use AI features.');
     if (options.bypassCache) {
@@ -233,16 +249,28 @@ export const apiClient = {
       kind: 'topic-content',
       scope: 'shared',
       version: TOPIC_CONTENT_CACHE_VERSION,
-      key: {
-        roadmapMode: payload.roadmapMode.trim().toLocaleLowerCase(),
-        subjectOrSkill: payload.subjectOrSkill.trim().toLocaleLowerCase(),
-        topicTitle: payload.topicTitle.trim().toLocaleLowerCase(),
-        subtopicTitle: (payload.subtopicTitle || '').trim().toLocaleLowerCase(),
-        subtopics: payload.subtopics.map((item) => item.trim().toLocaleLowerCase()),
-        learningObjectives: payload.learningObjectives.map((item) => item.trim().toLocaleLowerCase()),
-      },
+      key: getTopicContentCacheKey(payload),
       isValidPayload: isTopicContent,
       generate: () => postJson<TopicContent>('/api/ai/topic-content', payload),
+    });
+  },
+
+  cacheExistingTopicContent(
+    payload: TopicContentPayload,
+    content: TopicContent
+  ): Promise<GeneratedContentCacheResult<TopicContent>> {
+    const userId = auth.currentUser?.uid;
+    if (!userId) throw new Error('Please sign in to use AI features.');
+    const cacheableContent = { ...content };
+    delete cacheableContent.contentVersion;
+    return generateWithContentCache({
+      userId,
+      kind: 'topic-content',
+      scope: 'shared',
+      version: TOPIC_CONTENT_CACHE_VERSION,
+      key: getTopicContentCacheKey(payload),
+      isValidPayload: isTopicContent,
+      generate: async () => cacheableContent,
     });
   },
 
