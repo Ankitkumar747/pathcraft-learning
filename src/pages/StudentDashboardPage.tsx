@@ -92,45 +92,26 @@ function formatAttemptDate(value: unknown): string | null {
 function RecentRoadmapItem({
   roadmap,
   topics,
-  onDelete,
 }: {
   roadmap: Roadmap;
   topics: Topic[];
-  onDelete: (roadmap: Roadmap) => void;
 }) {
-  const isAcademic = roadmap.mode === 'academic';
-  const Icon = isAcademic ? GraduationCap : Compass;
   const progress = Math.max(0, Math.min(100, roadmap.progressPercent || 0));
   const returnTo = '/dashboard';
 
   return (
     <article className="min-w-0 border-b border-zinc-100 py-2 last:border-0 dark:border-zinc-800">
-      <div className="flex min-w-0 items-start gap-2">
-        <span
-          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-            isAcademic
-              ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300'
-              : 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
-          }`}
+      <div className="min-w-0">
+        <Link
+          to={`/roadmaps/${roadmap.id}`}
+          state={{ from: returnTo }}
+          className="block whitespace-normal break-words text-xs font-semibold leading-4 text-zinc-900 hover:text-blue-700 dark:text-zinc-100 dark:hover:text-blue-300"
         >
-          <Icon className="h-4 w-4" aria-hidden="true" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <Link
-            to={`/roadmaps/${roadmap.id}`}
-            state={{ from: returnTo }}
-            className="block whitespace-normal break-words text-xs font-semibold leading-4 text-zinc-900 hover:text-blue-700 dark:text-zinc-100 dark:hover:text-blue-300"
-          >
-            {roadmap.title}
-          </Link>
-          <p className="mt-0.5 text-[10px] leading-[14px] text-zinc-500 dark:text-zinc-400">
-            {getRoadmapMetadata(roadmap, topics)}
-          </p>
-        </div>
-        <RoadmapActionsMenu
-          roadmapTitle={roadmap.title}
-          onDelete={() => onDelete(roadmap)}
-        />
+          {roadmap.title}
+        </Link>
+        <p className="mt-0.5 text-[10px] leading-[14px] text-zinc-500 dark:text-zinc-400">
+          {getRoadmapMetadata(roadmap, topics)}
+        </p>
       </div>
       <div className="mt-2 flex items-center gap-2">
         <div
@@ -162,24 +143,21 @@ function RoadmapCategorySection({
   roadmaps,
   topics,
   totalCount,
-  onDelete,
   className = '',
 }: {
   mode: Roadmap['mode'];
   roadmaps: Roadmap[];
   topics: Topic[];
   totalCount: number;
-  onDelete: (roadmap: Roadmap) => void;
   className?: string;
 }) {
   const isAcademic = mode === 'academic';
   const Icon = isAcademic ? GraduationCap : Compass;
   const title = isAcademic ? 'Academic Roadmaps' : 'Skill Roadmaps';
   const createPath = isAcademic ? '/create-roadmap/syllabus' : '/create-roadmap/skill';
-  const listPath = `/dashboard?view=roadmaps&mode=${mode}`;
 
   return (
-    <section className={`flex min-w-0 flex-col gap-2 ${className}`}>
+    <section className={`flex min-h-0 min-w-0 flex-col gap-2 ${className}`}>
       <header className="flex shrink-0 items-center gap-2">
         <span
           className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
@@ -195,7 +173,7 @@ function RoadmapCategorySection({
         </h3>
         <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{totalCount}</span>
       </header>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="dashboard-scroll-area flex min-h-0 min-w-0 flex-1 flex-col gap-1.5 overflow-visible xl:overflow-y-auto xl:pr-1">
         {roadmaps.length === 0 ? (
           <div className="flex flex-1 flex-col items-start justify-center gap-2 rounded-lg border border-dashed border-zinc-200 px-3 py-3 dark:border-zinc-800">
             <p className="text-xs text-zinc-600 dark:text-zinc-300">
@@ -215,19 +193,9 @@ function RoadmapCategorySection({
             key={roadmap.id}
             roadmap={roadmap}
             topics={topics}
-            onDelete={onDelete}
           />
         ))}
       </div>
-      <footer className="mt-auto shrink-0 border-t border-zinc-100 pt-2 dark:border-zinc-800">
-        <Link
-          to={listPath}
-          className="inline-flex min-h-7 items-center gap-1 text-xs font-semibold text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300"
-        >
-          View all {isAcademic ? 'academic' : 'skill'} roadmaps
-          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </Link>
-      </footer>
     </section>
   );
 }
@@ -1097,9 +1065,9 @@ export function StudentDashboardPage() {
                   </section>
                 </div>
 
-                <div className="grid min-h-[16rem] grid-cols-1 gap-3 xl:col-span-12 xl:grid-cols-12">
-                  <section className="flex min-h-[16rem] flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-4 xl:col-span-8 xl:p-3">
-                    <div className="mb-1 flex items-center justify-between gap-3">
+                <div className="grid min-h-[16rem] min-w-0 grid-cols-1 gap-3 xl:col-span-12 xl:min-h-0 xl:grid-cols-12">
+                  <section className="flex min-h-[16rem] min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-4 xl:col-span-8 xl:min-h-0 xl:p-3">
+                    <div className="mb-1 flex shrink-0 items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
                         <h2 className="text-base font-semibold text-zinc-950 dark:text-white">My Roadmaps</h2>
                         <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs tabular-nums text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
@@ -1115,13 +1083,12 @@ export function StudentDashboardPage() {
                       </Link>
                     </div>
 
-                    <div className="grid min-w-0 flex-1 grid-cols-1 divide-y divide-zinc-100 dark:divide-zinc-800 xl:grid-cols-2 xl:divide-x xl:divide-y-0">
+                    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 divide-y divide-zinc-100 dark:divide-zinc-800 xl:grid-cols-2 xl:divide-x xl:divide-y-0">
                       <RoadmapCategorySection
                         mode="skill"
                         roadmaps={recentSkillRoadmaps}
                         topics={topics}
                         totalCount={skillRoadmapCount}
-                        onDelete={setDeleteTarget}
                         className="p-3 sm:p-4 xl:pl-0 xl:pr-4"
                       />
                       <RoadmapCategorySection
@@ -1129,7 +1096,6 @@ export function StudentDashboardPage() {
                         roadmaps={recentAcademicRoadmaps}
                         topics={topics}
                         totalCount={academicRoadmapCount}
-                        onDelete={setDeleteTarget}
                         className="p-3 sm:p-4 xl:pl-4 xl:pr-0"
                       />
                     </div>
@@ -1137,9 +1103,9 @@ export function StudentDashboardPage() {
 
                   <section
                     aria-labelledby="learning-insights-title"
-                    className="flex min-h-[16rem] flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-4 xl:col-span-4 xl:min-h-0"
+                    className="flex min-h-[16rem] min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-4 xl:col-span-4 xl:min-h-0"
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex shrink-0 items-center justify-between gap-2">
                       <h2
                         id="learning-insights-title"
                         className="text-base font-semibold text-zinc-950 dark:text-white"
@@ -1150,7 +1116,7 @@ export function StudentDashboardPage() {
                     <div
                       role="tablist"
                       aria-label="Learning insights"
-                      className="mt-2 flex gap-1 border-b border-zinc-200 dark:border-zinc-800"
+                      className="mt-2 flex shrink-0 gap-1 border-b border-zinc-200 dark:border-zinc-800"
                     >
                       {insightTabs.map((tab, index) => (
                         <button
@@ -1182,11 +1148,11 @@ export function StudentDashboardPage() {
                       id="learning-insights-panel"
                       role="tabpanel"
                       aria-labelledby={`insight-tab-${insightTab}`}
-                      className="flex flex-1 flex-col pt-2"
+                      className="flex min-h-0 flex-1 flex-col pt-2"
                     >
-                      {insightTab === 'revision' ? (
-                        <>
-                          {stats.weakConcepts.length === 0 ? (
+                      <div className="dashboard-scroll-area min-h-0 min-w-0 flex-1 overflow-visible xl:overflow-y-auto xl:pr-1">
+                        {insightTab === 'revision' ? (
+                          stats.weakConcepts.length === 0 ? (
                             <p className="py-2 text-xs text-zinc-500 dark:text-zinc-400">
                               {attempts.length === 0
                                 ? 'Missed concepts from quiz feedback will appear here.'
@@ -1232,20 +1198,9 @@ export function StudentDashboardPage() {
                                 );
                               })}
                             </ul>
-                          )}
-                          {stats.weakConcepts.length > 3 && (
-                            <button
-                              type="button"
-                              onClick={() => setShowAllInsights((value) => !value)}
-                              className="mt-auto self-start pt-1.5 text-[10px] font-medium text-blue-700 hover:underline dark:text-blue-300"
-                            >
-                              {showAllInsights ? 'Show less' : 'View all revision concepts'}
-                            </button>
-                          )}
-                        </>
-                      ) : insightTab === 'quiz' ? (
-                        <>
-                          {attempts.length === 0 ? (
+                          )
+                        ) : insightTab === 'quiz' ? (
+                          attempts.length === 0 ? (
                             <p className="py-2 text-xs text-zinc-500 dark:text-zinc-400">
                               Complete a topic quiz to see your scores here.
                             </p>
@@ -1296,95 +1251,104 @@ export function StudentDashboardPage() {
                                 );
                               })}
                             </ul>
-                          )}
-                          {attempts.length > 3 && (
-                            <button
-                              type="button"
-                              onClick={() => setShowAllInsights((value) => !value)}
-                              className="mt-auto self-start pt-1.5 text-[10px] font-medium text-blue-700 hover:underline dark:text-blue-300"
-                            >
-                              {showAllInsights ? 'Show recent only' : 'View all quiz attempts'}
-                            </button>
-                          )}
-                        </>
-                      ) : (
-                        <>
-                          <div className="grid flex-1 grid-cols-2 gap-2">
-                            {[
-                              {
-                                label: 'Completed',
-                                count: stats.completedTopics,
-                                icon: CheckCircle2,
-                                className: 'text-emerald-700 dark:text-emerald-400',
-                              },
-                              {
-                                label: 'Unlocked',
-                                count: stats.unlockedTopics,
-                                icon: Unlock,
-                                className: 'text-blue-700 dark:text-blue-400',
-                              },
-                              {
-                                label: 'Locked',
-                                count: stats.lockedTopics,
-                                icon: Lock,
-                                className: 'text-zinc-500 dark:text-zinc-400',
-                              },
-                              {
-                                label: 'Overall',
-                                count: `${stats.progressPct}%`,
-                                icon: Zap,
-                                className: 'text-blue-700 dark:text-blue-400',
-                              },
-                            ].map((item) => {
-                              const Icon = item.icon;
-                              return (
-                                <div
-                                  key={item.label}
-                                  className="flex items-center justify-between gap-2 rounded-lg bg-zinc-50 px-2.5 py-1.5 dark:bg-zinc-800/60"
-                                >
-                                  <span className={`inline-flex min-w-0 items-center gap-1.5 text-[10px] ${item.className}`}>
-                                    <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                    {item.label}
-                                  </span>
-                                  <span className="text-xs font-semibold tabular-nums text-zinc-900 dark:text-white">
-                                    {item.count}
-                                  </span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                          <div className="mt-2">
-                            <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-zinc-500 dark:text-zinc-400">
-                              <span>Overall topic completion</span>
-                              <span className="font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">
-                                {stats.progressPct}%
-                              </span>
+                          )
+                        ) : (
+                          <div className="flex flex-col">
+                            <div className="grid grid-cols-2 gap-2">
+                              {[
+                                {
+                                  label: 'Completed',
+                                  count: stats.completedTopics,
+                                  icon: CheckCircle2,
+                                  className: 'text-emerald-700 dark:text-emerald-400',
+                                },
+                                {
+                                  label: 'Unlocked',
+                                  count: stats.unlockedTopics,
+                                  icon: Unlock,
+                                  className: 'text-blue-700 dark:text-blue-400',
+                                },
+                                {
+                                  label: 'Locked',
+                                  count: stats.lockedTopics,
+                                  icon: Lock,
+                                  className: 'text-zinc-500 dark:text-zinc-400',
+                                },
+                                {
+                                  label: 'Overall',
+                                  count: `${stats.progressPct}%`,
+                                  icon: Zap,
+                                  className: 'text-blue-700 dark:text-blue-400',
+                                },
+                              ].map((item) => {
+                                const Icon = item.icon;
+                                return (
+                                  <div
+                                    key={item.label}
+                                    className="flex items-center justify-between gap-2 rounded-lg bg-zinc-50 px-2.5 py-1.5 dark:bg-zinc-800/60"
+                                  >
+                                    <span className={`inline-flex min-w-0 items-center gap-1.5 text-[10px] ${item.className}`}>
+                                      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                      {item.label}
+                                    </span>
+                                    <span className="text-xs font-semibold tabular-nums text-zinc-900 dark:text-white">
+                                      {item.count}
+                                    </span>
+                                  </div>
+                                );
+                              })}
                             </div>
-                            <div
-                              className="h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800"
-                              role="progressbar"
-                              aria-label="Overall topic completion"
-                              aria-valuemin={0}
-                              aria-valuemax={100}
-                              aria-valuenow={stats.progressPct}
-                            >
+                            <div className="mt-2">
+                              <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-zinc-500 dark:text-zinc-400">
+                                <span>Overall topic completion</span>
+                                <span className="font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">
+                                  {stats.progressPct}%
+                                </span>
+                              </div>
                               <div
-                                className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
-                                style={{ width: `${stats.progressPct}%` }}
-                              />
+                                className="h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800"
+                                role="progressbar"
+                                aria-label="Overall topic completion"
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={stats.progressPct}
+                              >
+                                <div
+                                  className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
+                                  style={{ width: `${stats.progressPct}%` }}
+                                />
+                              </div>
                             </div>
                           </div>
-                          {currentRoadmap && (
-                            <Link
-                              to={`/roadmaps/${currentRoadmap.id}`}
-                              state={{ from: '/dashboard' }}
-                              className="mt-2 inline-flex items-center gap-1 self-start text-[10px] font-medium text-blue-700 hover:underline dark:text-blue-300"
-                            >
-                              View roadmap details
-                              <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                            </Link>
-                          )}
-                        </>
+                        )}
+                      </div>
+                      {insightTab === 'revision' && stats.weakConcepts.length > 3 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllInsights((value) => !value)}
+                          className="mt-1 shrink-0 self-start pt-1.5 text-[10px] font-medium text-blue-700 hover:underline dark:text-blue-300"
+                        >
+                          {showAllInsights ? 'Show less' : 'View all revision concepts'}
+                        </button>
+                      )}
+                      {insightTab === 'quiz' && attempts.length > 3 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllInsights((value) => !value)}
+                          className="mt-1 shrink-0 self-start pt-1.5 text-[10px] font-medium text-blue-700 hover:underline dark:text-blue-300"
+                        >
+                          {showAllInsights ? 'Show recent only' : 'View all quiz attempts'}
+                        </button>
+                      )}
+                      {insightTab === 'topics' && currentRoadmap && (
+                        <Link
+                          to={`/roadmaps/${currentRoadmap.id}`}
+                          state={{ from: '/dashboard' }}
+                          className="mt-1 inline-flex shrink-0 items-center gap-1 self-start text-[10px] font-medium text-blue-700 hover:underline dark:text-blue-300"
+                        >
+                          View roadmap details
+                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        </Link>
                       )}
                     </div>
                   </section>
