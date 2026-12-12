@@ -62,6 +62,7 @@ export function DashboardLayout({
   const isLearningRoute = /^\/roadmaps\/[^/]+\/topics\/[^/]+(?:\/subtopics\/[^/]+)?$/.test(
     location.pathname
   );
+  const isDashboardPage = location.pathname === '/dashboard';
   const showCurrentLearning = isLearningRoute && Boolean(learningContext);
   const showTutorTrigger =
     !isLearningRoute && location.pathname !== '/assistant' && !hideTutorAction;
@@ -495,8 +496,10 @@ export function DashboardLayout({
 
         <main
           id="main-content"
-          className={`mx-auto min-h-0 w-full max-w-[1440px] flex-1 overflow-y-auto overscroll-contain px-4 py-7 sm:px-6 lg:px-9 ${
-            showCurrentLearning ? 'py-6 sm:py-7' : ''
+          className={`mx-auto min-h-0 w-full max-w-[1440px] flex-1 overflow-y-auto overscroll-contain ${
+            isDashboardPage
+              ? 'px-4 py-4 sm:px-5 lg:px-6'
+              : `px-4 py-7 sm:px-6 lg:px-9 ${showCurrentLearning ? 'py-6 sm:py-7' : ''}`
           }`}
         >
           {children}
