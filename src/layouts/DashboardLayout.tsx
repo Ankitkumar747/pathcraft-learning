@@ -17,6 +17,7 @@ import {
   PanelLeftOpen,
   PlusCircle,
   UserCircle,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -100,9 +101,9 @@ export function DashboardLayout({
   const closeMobileNavigation = () => setMobileOpen(false);
 
   const NavContent = () => (
-    <div className="flex flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <div
-        className={`flex min-h-[4.5rem] items-center justify-between gap-2 border-b border-zinc-200 px-4 dark:border-zinc-800 ${
+        className={`flex min-h-[4.5rem] shrink-0 items-center justify-between gap-2 border-b border-zinc-200 px-4 dark:border-zinc-800 ${
           collapsed ? 'lg:flex-col lg:justify-center lg:gap-0 lg:px-1 lg:py-1' : ''
         }`}
       >
@@ -124,6 +125,14 @@ export function DashboardLayout({
         </Link>
         <button
           type="button"
+          onClick={closeMobileNavigation}
+          aria-label="Close navigation menu"
+          className="shrink-0 rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-white lg:hidden"
+        >
+          <X className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
           onClick={() => setCollapsed((value) => !value)}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-expanded={!collapsed}
@@ -136,7 +145,7 @@ export function DashboardLayout({
         </button>
       </div>
 
-      <nav className="space-y-1 px-3 py-5" aria-label="Workspace navigation">
+      <nav className="shrink-0 space-y-1 px-3 py-5" aria-label="Workspace navigation">
         <p className={`px-3 pb-2 text-xs font-medium text-zinc-400 dark:text-zinc-500 ${collapsed ? 'lg:sr-only' : ''}`}>
           Workspace
         </p>
@@ -171,7 +180,7 @@ export function DashboardLayout({
       </nav>
 
       {showCurrentLearning && learningContext && (
-        <section className="border-t border-zinc-200 px-3 py-4 dark:border-zinc-800">
+        <section className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-zinc-200 px-3 py-4 dark:border-zinc-800">
           <button
             type="button"
             onClick={() => {
@@ -306,7 +315,7 @@ export function DashboardLayout({
         </section>
       )}
 
-      <div className="space-y-3 border-t border-zinc-200/80 p-3.5 dark:border-zinc-800/80">
+      <div className="mt-auto shrink-0 space-y-3 border-t border-zinc-200/80 p-3.5 dark:border-zinc-800/80">
         <div className={`flex items-center justify-between gap-2 px-1.5 ${collapsed ? 'lg:justify-center' : ''}`}>
           <div className={`flex min-w-0 items-center gap-2.5 ${collapsed ? 'lg:justify-center' : ''}`}>
             <span
@@ -367,7 +376,7 @@ export function DashboardLayout({
       : primaryAction;
 
   return (
-    <div className="workspace-background flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex-row">
+    <div className="workspace-background flex h-dvh flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex-row">
       <a
         href="#main-content"
         className="sr-only fixed left-4 top-4 z-[100] rounded-lg bg-white px-4 py-2 text-sm font-semibold text-blue-700 shadow-lg focus:not-sr-only dark:bg-zinc-900 dark:text-blue-300"
@@ -375,18 +384,29 @@ export function DashboardLayout({
         Skip to main content
       </a>
 
+      {mobileOpen && (
+        <button
+          type="button"
+          className="fixed inset-0 z-50 cursor-default bg-slate-950/45 lg:hidden"
+          onClick={closeMobileNavigation}
+          aria-label="Close navigation menu"
+        />
+      )}
+
       <aside
         className={`${
-          mobileOpen ? 'block' : 'hidden'
-        } w-full shrink-0 border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950 lg:block lg:self-start lg:border-b-0 lg:border-r ${
+          mobileOpen
+            ? 'fixed inset-y-0 left-0 z-[60] flex w-72 max-w-[85vw]'
+            : 'hidden'
+        } h-dvh shrink-0 flex-col overflow-hidden border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950 lg:static lg:inset-auto lg:z-auto lg:flex lg:max-w-none ${
           collapsed ? 'lg:w-[68px]' : 'lg:w-[272px]'
         }`}
       >
         <NavContent />
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-3 border-b border-zinc-200 bg-white/90 px-3 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90 sm:px-5 lg:px-7">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 bg-white/90 px-3 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90 sm:px-5 lg:px-7">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
@@ -475,7 +495,7 @@ export function DashboardLayout({
 
         <main
           id="main-content"
-          className={`mx-auto w-full max-w-[1440px] flex-1 px-4 py-7 sm:px-6 lg:px-9 ${
+          className={`mx-auto min-h-0 w-full max-w-[1440px] flex-1 overflow-y-auto overscroll-contain px-4 py-7 sm:px-6 lg:px-9 ${
             showCurrentLearning ? 'py-6 sm:py-7' : ''
           }`}
         >
