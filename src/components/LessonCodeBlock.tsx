@@ -123,6 +123,7 @@ export function LessonCodeBlock({ code, title }: LessonCodeBlockProps) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
   const language = useMemo(() => detectLanguage(code), [code]);
   const tokens = useMemo(() => tokenize(code, language), [code, language]);
+  const lineCount = useMemo(() => code.split('\n').length, [code]);
 
   const handleCopy = async () => {
     if (!navigator.clipboard?.writeText) {
@@ -156,6 +157,11 @@ export function LessonCodeBlock({ code, title }: LessonCodeBlockProps) {
         </button>
       </div>
       <pre className="lesson-code-content">
+        <span className="lesson-code-line-numbers" aria-hidden="true">
+          {Array.from({ length: lineCount }, (_, index) => (
+            <span key={index}>{index + 1}</span>
+          ))}
+        </span>
         <code>
           {tokens.map((token, index) =>
             token.kind ? (

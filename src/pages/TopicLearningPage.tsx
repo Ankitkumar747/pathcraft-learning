@@ -5,15 +5,17 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
-  ClipboardCheck,
   CircleDot,
   ExternalLink,
   FileText,
   Flag,
+  Focus,
   HelpCircle,
+  Lightbulb,
   Loader2,
   Lock,
   MessageSquare,
+  PanelRight,
   RefreshCw,
   Sparkles,
   Youtube,
@@ -37,6 +39,8 @@ import {
 import type { LearningResource, Roadmap, Subtopic, Topic } from '../types/models';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { LessonCodeBlock } from '../components/LessonCodeBlock';
+import { LearningContextPanel } from '../components/LearningContextPanel';
+import type { LessonSectionNavigationItem } from '../components/LearningContextPanel';
 import { isValidHttpUrl } from '../utils/cn';
 import { formatFriendlyError } from '../utils/errorFormat';
 
@@ -73,6 +77,13 @@ export function TopicLearningPage() {
 
   const [openHints, setOpenHints] = useState<Record<number, boolean>>({});
   const [openSolutions, setOpenSolutions] = useState<Record<number, boolean>>({});
+  const [showAllResources, setShowAllResources] = useState(false);
+  const [learningPanelOpen, setLearningPanelOpen] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1200px)').matches
+  );
+  const [articleSections, setArticleSections] = useState<LessonSectionNavigationItem[]>([]);
+  const [activeArticleSectionId, setActiveArticleSectionId] = useState<string | null>(null);
+  const lessonContentRef = useRef<HTMLDivElement | null>(null);
 
   // Feedback-driven recommendations
   const [feedbackInput, setFeedbackInput] = useState('');
@@ -86,6 +97,16 @@ export function TopicLearningPage() {
   const [reportSuccess, setReportSuccess] = useState<string | null>(null);
 
   const fetchedSubResourcesRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const breakpoint = window.matchMedia('(min-width: 1200px)');
+    const updatePanelForViewport = (event: MediaQueryListEvent | MediaQueryList) => {
+      setLearningPanelOpen(event.matches);
+    };
+    updatePanelForViewport(breakpoint);
+    breakpoint.addEventListener('change', updatePanelForViewport);
+    return () => breakpoint.removeEventListener('change', updatePanelForViewport);
+  }, []);
 
   useEffect(() => {
     if (!roadmapId || !topicId || !user) return;
@@ -157,6 +178,7 @@ export function TopicLearningPage() {
       setCacheNotice(null);
       setOpenHints({});
       setOpenSolutions({});
+      setShowAllResources(false);
       setFeedbackSuccess(null);
 
       if (chosen.status === 'pending' && topic?.status !== 'locked') {
@@ -175,6 +197,7 @@ export function TopicLearningPage() {
       subtopics[0]
     );
   }, [subtopics, activeSubtopicId]);
+  const subContent = activeSubtopic?.content;
 
   const activeSubtopicIndex = activeSubtopic
     ? subtopics.findIndex((subtopic) => subtopic.id === activeSubtopic.id)
@@ -344,6 +367,63 @@ export function TopicLearningPage() {
     const docs = activeSubtopicResources.filter((r) => r.resourceType !== 'youtube');
     return { youtubeResources: yt, docResources: docs };
   }, [activeSubtopicResources]);
+  const orderedResources = useMemo(
+    () => [...youtubeResources, ...docResources],
+    [youtubeResources, docResources]
+  );
+  const visibleResources = showAllResources
+    ? orderedResources
+    : orderedResources.slice(0, 3);
+
+  useEffect(() => {
+    const sectionElements = Array.from(
+      lessonContentRef.current?.querySelectorAll<HTMLElement>('[data-lesson-nav]') || []
+    );
+    const sections = sectionElements.map((element) => ({
+      id: element.id,
+      label: element.dataset.lessonNav || '',
+    }));
+    setArticleSections(sections);
+    setActiveArticleSectionId((currentId) =>
+      sections.some((section) => section.id === currentId) ? currentId : sections[0]?.id || null
+    );
+
+    const scrollRoot = document.getElementById('main-content');
+    if (!scrollRoot || sectionElements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visibleSections = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        const currentSection = visibleSections[0]?.target as HTMLElement | undefined;
+        if (currentSection) setActiveArticleSectionId(currentSection.id);
+      },
+      {
+        root: scrollRoot,
+        rootMargin: '-8% 0px -72% 0px',
+        threshold: [0, 0.1, 0.5],
+      }
+    );
+    sectionElements.forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, [
+    activeSubtopic?.id,
+    subContent,
+    generatingContent,
+    activeSubtopicResources,
+    topic?.learningObjectives,
+    topic?.practicalTasks,
+    topic?.suggestedProjects,
+  ]);
+
+  const navigateToArticleSection = (sectionId: string) => {
+    const target = document.getElementById(sectionId);
+    if (!target) return;
+    setActiveArticleSectionId(sectionId);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+  };
 
   const handleSelectSubtopic = async (sub: Subtopic) => {
     if (!roadmap || !topic) return;
@@ -479,76 +559,71 @@ export function TopicLearningPage() {
     }
   };
 
-  const renderResourceRow = (res: LearningResource) => (
-    <div key={res.id} className="lesson-resource-row">
-      <div className="space-y-0.5 min-w-0">
-        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-          {res.resourceType === 'youtube' ? (
-            <Youtube className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" />
-          ) : (
-            <FileText className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
-          )}
-          <span className="font-medium text-slate-700 dark:text-slate-300">
-            {res.resourceType === 'youtube' ? 'YouTube' : res.platform}
-          </span>
-          {res.verificationStatus === 'verified' && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="text-emerald-700 dark:text-emerald-400">Verified source</span>
-            </>
-          )}
-        </div>
-        <h4 className="lesson-resource-title">
-          {res.title}
-        </h4>
-        <p className="max-w-2xl text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-          {res.description}
-        </p>
-      </div>
-      <div className="flex items-center gap-2 shrink-0">
-        {res.url && isValidHttpUrl(res.url) && (
-          <a
-            href={res.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800"
-          >
-            <span>Open</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-        )}
-        <button
-          type="button"
-          onClick={() => setReportTarget(res)}
-          title="Report broken link"
-          aria-label={`Report broken link: ${res.title}`}
-          className="inline-flex items-center gap-1 px-2 py-1.5 text-xs text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 rounded-lg"
-        >
-          <Flag className="w-3.5 h-3.5" />
-        </button>
-      </div>
-    </div>
-  );
+  const renderResourceRow = (res: LearningResource) => {
+    const resourceUrl = isValidHttpUrl(res.url) ? new URL(res.url) : null;
+    const resourceHost = resourceUrl?.hostname.toLowerCase() || '';
+    const youtubeSearchUrl =
+      res.resourceType === 'youtube' &&
+      (resourceHost === 'youtube.com' || resourceHost.endsWith('.youtube.com')) &&
+      resourceUrl?.pathname === '/results';
+    const verificationLabel = {
+      verified: youtubeSearchUrl ? 'Verified link · search results only' : 'Verified source',
+      ai_suggested: 'AI suggested',
+      unable_to_verify: 'Unable to verify',
+    }[res.verificationStatus];
 
-  const subContent = activeSubtopic?.content;
-  const whyLearnImportance = subContent?.whyLearn?.importance?.trim() || '';
-  const importanceIsSkipWarning = /\b(skip|skipping|without|harder to follow|difficult to follow)\b/i.test(
-    whyLearnImportance
-  );
-  const practicePrompt = subContent?.practiceExercises?.[0]?.prompt?.trim() || '';
-  const practicalUse = practicePrompt.replace(/^Use .+? to do this:\s*/i, '').trim();
-  const whyLearnPurpose =
-    !importanceIsSkipWarning && whyLearnImportance
-      ? whyLearnImportance
-      : practicalUse
-        ? `Learning this lets you put it to use: ${practicalUse}`
-        : subContent?.whyLearn?.problemItSolves?.trim() || '';
-  const whyLearnExplanation = [
-    whyLearnPurpose,
-    subContent?.whyLearn?.knowledgeProvided?.trim(),
-  ]
-    .filter(Boolean)
-    .join(' ');
+    return (
+      <article key={res.id} className="lesson-resource-row">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+            {res.resourceType === 'youtube' ? (
+              <Youtube className="h-4 w-4 text-red-600 dark:text-red-400" aria-hidden="true" />
+            ) : (
+              <FileText className="h-4 w-4 text-indigo-700 dark:text-indigo-300" aria-hidden="true" />
+            )}
+          </span>
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+              <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                {res.resourceType === 'youtube' ? 'YouTube' : res.platform}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{verificationLabel}</span>
+            </div>
+            <h4 className="lesson-resource-title break-words">{res.title}</h4>
+            <p className="max-w-2xl break-words text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+              {res.description}
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {res.url && isValidHttpUrl(res.url) && (
+            <a
+              href={res.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <span>{youtubeSearchUrl ? 'Search YouTube' : 'Open'}</span>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={() => setReportTarget(res)}
+            title="Report broken link"
+            aria-label={`Report broken link: ${res.title}`}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-red-50 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600 dark:text-zinc-400 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+          >
+            <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      </article>
+    );
+  };
+
+  const getLessonSectionId = (section: string) =>
+    `lesson-${activeSubtopic?.id || topic?.id || 'current'}-${section}`;
 
   return (
     <DashboardLayout
@@ -566,15 +641,39 @@ export function TopicLearningPage() {
               topic,
               subtopics,
               activeSubtopicId: activeSubtopic?.id || null,
-              navigationDisabled: generatingContent || markingComplete,
-              onSelectSubtopic: (subtopic) => void handleSelectSubtopic(subtopic),
             }
           : undefined
       }
+      learningPanel={
+        roadmap && topic ? (
+          <LearningContextPanel
+            topic={topic}
+            subtopics={subtopics}
+            activeSubtopicId={activeSubtopic?.id || null}
+            completedSubtopicsCount={completedSubtopicsCount}
+            assessmentUnlocked={assessmentUnlocked}
+            navigationDisabled={generatingContent || markingComplete}
+            sections={articleSections}
+            activeSectionId={activeArticleSectionId}
+            onSelectSubtopic={(subtopic) => void handleSelectSubtopic(subtopic)}
+            onNavigateToSection={navigateToArticleSection}
+          />
+        ) : undefined
+      }
+      learningPanelOpen={learningPanelOpen}
+      onLearningPanelOpenChange={setLearningPanelOpen}
       primaryAction={
-        roadmap && topic && topic.status !== 'locked' ? ({ openTutor, tutorOpen }) => (
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            {activeSubtopic && (
+        roadmap && topic
+          ? ({
+              openTutor,
+              tutorOpen,
+              focusMode,
+              toggleFocusMode,
+              learningPanelOpen: isPanelOpen,
+              toggleLearningPanel,
+            }) => (
+              <div className="flex items-center gap-0.5 sm:gap-1">
+                {activeSubtopic && topic.status !== 'locked' && (
               <button
                 type="button"
                 disabled={generatingContent}
@@ -584,46 +683,50 @@ export function TopicLearningPage() {
                 className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${generatingContent ? 'animate-spin' : ''}`} />
-                <span className="hidden lg:inline">Rewrite Content</span>
+                <span className="hidden xl:inline">Rewrite Content</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={openTutor}
-              aria-label="Ask the AI Tutor about this lesson"
-              aria-expanded={tutorOpen}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
-            >
-              <MessageSquare className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Ask AI Tutor</span>
-            </button>
-            {assessmentUnlocked ? (
-              <Link
-                to={`/roadmaps/${roadmap.id}/topics/${topic.id}/assessment`}
-                state={{ from: `/roadmaps/${roadmap.id}/topics/${topic.id}` }}
-                aria-label="Topic quiz available. Take the topic assessment."
-                title="Topic quiz available"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
-              >
-                <ClipboardCheck className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Take Topic Quiz</span>
-              </Link>
-            ) : (
-              <span
-                role="status"
-                aria-label={`Quiz locked. ${completedSubtopicsCount} of ${subtopics.length} subtopics complete.`}
-                title="Complete all subtopics to unlock the quiz"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap"
-              >
-                <Lock className="h-3.5 w-3.5 text-slate-500" />
-                <span className="hidden md:inline">Quiz Locked</span>
-                <span className="hidden sm:inline">
-                  ({completedSubtopicsCount}/{subtopics.length})
-                </span>
-              </span>
-            )}
+                {topic.status !== 'locked' && (
+                  <button
+                    type="button"
+                    onClick={openTutor}
+                    aria-label="Ask the AI Tutor about this lesson"
+                    aria-expanded={tutorOpen}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-indigo-700 transition-colors hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950/40"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Ask AI Tutor</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={toggleFocusMode}
+                  aria-label={focusMode ? 'Exit Focus Mode' : 'Enter Focus Mode'}
+                  aria-pressed={focusMode}
+                  title={focusMode ? 'Exit Focus Mode' : 'Enter Focus Mode'}
+                  className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                    focusMode
+                      ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200'
+                      : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                  }`}
+                >
+                  <Focus className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleLearningPanel}
+                  disabled={focusMode || tutorOpen}
+                  aria-label={isPanelOpen && !focusMode && !tutorOpen ? 'Hide learning panel' : 'Show learning panel'}
+                  aria-expanded={isPanelOpen && !focusMode && !tutorOpen}
+                  aria-controls="learning-context-panel"
+                  title={isPanelOpen && !focusMode && !tutorOpen ? 'Hide learning panel' : 'Show learning panel'}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-zinc-600 transition-colors hover:bg-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                >
+                  <PanelRight className="h-4 w-4" aria-hidden="true" />
+                </button>
           </div>
-        ) : undefined
+            )
+          : undefined
       }
     >
       {loading ? (
@@ -646,7 +749,7 @@ export function TopicLearningPage() {
           </p>
         </div>
       ) : (
-        <div className="mx-auto max-w-[900px]">
+        <div className="mx-auto w-full max-w-[900px]">
           {error && (
             <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
               {error}
@@ -669,49 +772,55 @@ export function TopicLearningPage() {
           )}
 
           <div className="lesson-layout">
-            <div className="lesson-main-column">
+            <div ref={lessonContentRef} className="lesson-main-column">
           {/* Active subtopic lesson */}
           {activeSubtopic && (
             <div className="min-w-0">
-              <div className="mb-7">
+              <header className="lesson-header">
                 <div>
-                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-700 dark:text-indigo-300">
                     Lesson {activeSubtopicIndex + 1} of {subtopics.length}
                   </p>
-                  <h1 className="text-[30px] font-semibold leading-tight tracking-tight text-slate-950 dark:text-slate-50 sm:text-[34px]">
+                  <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-[32px]">
                     {activeSubtopic.title}
                   </h1>
                   {topic.description && (
-                    <p className="mt-3 max-w-3xl text-base leading-7 text-slate-600 dark:text-slate-300">
+                    <p className="mt-3 max-w-3xl text-base leading-7 text-zinc-600 dark:text-zinc-300">
                       {topic.description}
                     </p>
                   )}
                 </div>
-                <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                <p className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400">
                   {activeSubtopic.status === 'completed' ? (
                     <>
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                       Lesson completed
                     </>
                   ) : (
                     <>
-                      <CircleDot className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                      <CircleDot className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
                       In progress
                     </>
                   )}
-                  <span aria-hidden="true">·</span>
-                  {completedSubtopicsCount} of {subtopics.length} lessons complete
                 </p>
-              </div>
+              </header>
 
               {topic.learningObjectives?.length > 0 && (
-                <section className="lesson-section" aria-labelledby="lesson-objectives-heading">
-                  <h2 id="lesson-objectives-heading" className="lesson-section-heading">
+                <section
+                  id={getLessonSectionId('objectives')}
+                  data-lesson-nav="Learning objectives"
+                  className="lesson-section"
+                  aria-labelledby={getLessonSectionId('objectives-heading')}
+                >
+                  <h2 id={getLessonSectionId('objectives-heading')} className="lesson-section-heading">
                     Learning objectives
                   </h2>
-                  <ul className="list-disc space-y-2 pl-5">
+                  <ul className="lesson-objectives-list">
                     {topic.learningObjectives.map((objective, index) => (
-                      <li key={index}>{objective}</li>
+                      <li key={index}>
+                        <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-indigo-500" aria-hidden="true" />
+                        <span>{objective}</span>
+                      </li>
                     ))}
                   </ul>
                 </section>
@@ -728,23 +837,27 @@ export function TopicLearningPage() {
                 <article className="lesson-reading lesson-article">
                   {(subContent.overview?.curiosityHook || subContent.overview?.introduction) && (
                     <section
-                      id="overview"
+                      id={getLessonSectionId('overview')}
+                      data-lesson-nav="Overview"
                       className="lesson-section"
-                      aria-labelledby="lesson-overview-heading"
+                      aria-labelledby={getLessonSectionId('overview-heading')}
                     >
                       {subContent.overview?.curiosityHook && (
-                        <blockquote className="lesson-curiosity mb-7">
-                          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-blue-700 dark:text-blue-300">
-                            Start with a question
-                          </span>
-                          <p className="mt-1 font-medium text-slate-800 dark:text-slate-100">
-                            {subContent.overview.curiosityHook}
-                          </p>
+                        <blockquote className="lesson-question-callout">
+                          <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
+                          <div>
+                            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-indigo-700 dark:text-indigo-300">
+                              Start with a question
+                            </span>
+                            <p className="mt-1 font-medium text-zinc-800 dark:text-zinc-100">
+                              {subContent.overview.curiosityHook}
+                            </p>
+                          </div>
                         </blockquote>
                       )}
-                      <h3 id="lesson-overview-heading" className="lesson-section-heading">
+                      <h2 id={getLessonSectionId('overview-heading')} className="lesson-section-heading">
                         Overview
-                      </h3>
+                      </h2>
                       <p>{subContent.overview?.introduction}</p>
                     </section>
                   )}
@@ -753,30 +866,40 @@ export function TopicLearningPage() {
                     subContent.whyLearn?.whyItWasNeeded ||
                     subContent.whyLearn?.whatIfMissing) && (
                     <section
-                      id="why-it-matters"
+                      id={getLessonSectionId('why-it-matters')}
+                      data-lesson-nav="The why behind it"
                       className="lesson-section"
-                      aria-labelledby="lesson-why-heading"
+                      aria-labelledby={getLessonSectionId('why-heading')}
                     >
-                      <h3 id="lesson-why-heading" className="lesson-section-heading">
+                      <h2 id={getLessonSectionId('why-heading')} className="lesson-section-heading">
                         The why behind it
-                      </h3>
+                      </h2>
                       <div className="lesson-why-list">
                         {subContent.whyLearn.problemItSolves && (
                           <div className="lesson-why-item">
-                            <h4>What problem does it solve?</h4>
-                            <p>{subContent.whyLearn.problemItSolves}</p>
+                            <HelpCircle className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                            <div>
+                              <h3>What problem does it solve?</h3>
+                              <p>{subContent.whyLearn.problemItSolves}</p>
+                            </div>
                           </div>
                         )}
                         {subContent.whyLearn.whyItWasNeeded && (
                           <div className="lesson-why-item">
-                            <h4>Why was it needed?</h4>
-                            <p>{subContent.whyLearn.whyItWasNeeded}</p>
+                            <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                            <div>
+                              <h3>Why was it needed?</h3>
+                              <p>{subContent.whyLearn.whyItWasNeeded}</p>
+                            </div>
                           </div>
                         )}
                         {subContent.whyLearn.whatIfMissing && (
                           <div className="lesson-why-item">
-                            <h4>What if it did not exist?</h4>
-                            <p>{subContent.whyLearn.whatIfMissing}</p>
+                            <CircleDot className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                            <div>
+                              <h3>What if it did not exist?</h3>
+                              <p>{subContent.whyLearn.whatIfMissing}</p>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -786,13 +909,14 @@ export function TopicLearningPage() {
                   {(subContent.overview?.detailedExplanation ||
                     (subContent.overview?.importantConcepts || []).length > 0) && (
                     <section
-                      id="explanation"
+                      id={getLessonSectionId('explanation')}
+                      data-lesson-nav="Simple explanation"
                       className="lesson-section"
-                      aria-labelledby="lesson-explanation-heading"
+                      aria-labelledby={getLessonSectionId('explanation-heading')}
                     >
-                      <h3 id="lesson-explanation-heading" className="lesson-section-heading">
+                      <h2 id={getLessonSectionId('explanation-heading')} className="lesson-section-heading">
                         Simple explanation
-                      </h3>
+                      </h2>
                       {subContent.overview?.detailedExplanation && (
                         <p>{subContent.overview.detailedExplanation}</p>
                       )}
@@ -806,62 +930,80 @@ export function TopicLearningPage() {
                     </section>
                   )}
 
-                  {(whyLearnExplanation ||
+                  {(subContent.whyLearn?.importance ||
+                    subContent.whyLearn?.knowledgeProvided ||
                     subContent.whyLearn?.goalContribution ||
+                    subContent.whyLearn?.dependentFutureTopics?.length > 0 ||
                     subContent.realLifeApplications?.useCases?.length > 0 ||
                     subContent.realLifeApplications?.industryApplications ||
                     subContent.realLifeApplications?.projectExamples) && (
                     <section
-                      id="purpose"
+                      id={getLessonSectionId('purpose')}
+                      data-lesson-nav="Why learn this?"
                       className="lesson-section"
-                      aria-labelledby="lesson-purpose-heading"
+                      aria-labelledby={getLessonSectionId('purpose-heading')}
                     >
-                      <h3 id="lesson-purpose-heading" className="lesson-section-heading">
+                      <h2 id={getLessonSectionId('purpose-heading')} className="lesson-section-heading">
                         Why learn this?
-                      </h3>
-                      <div className="grid gap-7 md:grid-cols-2">
-                        {(whyLearnExplanation || subContent.whyLearn?.goalContribution) && (
-                          <div>
-                            <h4 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      </h2>
+                      <div className="lesson-purpose-grid">
+                        {subContent.whyLearn?.importance && (
+                          <div className="lesson-purpose-item">
+                            <h3>
                               What it helps you do
-                            </h4>
-                            {whyLearnExplanation && <p>{whyLearnExplanation}</p>}
-                            {subContent.whyLearn?.goalContribution && (
-                              <p className="mt-2 text-sm">
-                                <span className="font-medium text-slate-700 dark:text-slate-200">
-                                  For your goal:
-                                </span>{' '}
-                                {subContent.whyLearn.goalContribution}
-                              </p>
-                            )}
+                            </h3>
+                            <p>{subContent.whyLearn.importance}</p>
+                          </div>
+                        )}
+                        {subContent.whyLearn?.knowledgeProvided && (
+                          <div className="lesson-purpose-item">
+                            <h3>Knowledge provided</h3>
+                            <p>{subContent.whyLearn.knowledgeProvided}</p>
+                          </div>
+                        )}
+                        {subContent.whyLearn?.goalContribution && (
+                          <div className="lesson-purpose-personal">
+                            <h3>For your goal</h3>
+                            <p>{subContent.whyLearn.goalContribution}</p>
                           </div>
                         )}
                         {(subContent.realLifeApplications?.useCases || []).length > 0 && (
-                          <div>
-                            <h4 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          <div className="lesson-purpose-item">
+                            <h3>
                               Where you will see it
-                            </h4>
-                            <ul className="list-disc space-y-1 pl-5">
+                            </h3>
+                            <ul className="lesson-use-case-list">
                               {subContent.realLifeApplications.useCases.map((useCase, index) => (
                                 <li key={index}>{useCase}</li>
                               ))}
                             </ul>
                           </div>
                         )}
+                        {subContent.whyLearn?.dependentFutureTopics &&
+                          subContent.whyLearn.dependentFutureTopics.length > 0 && (
+                            <div className="lesson-purpose-item">
+                              <h3>Dependent future topics</h3>
+                              <ul className="lesson-use-case-list">
+                                {subContent.whyLearn.dependentFutureTopics.map((futureTopic, index) => (
+                                  <li key={index}>{futureTopic}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
                       </div>
                       {subContent.realLifeApplications?.industryApplications && (
-                        <div className="mt-6">
-                          <h4 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        <div className="lesson-purpose-card">
+                          <h3>
                             Industry applications
-                          </h4>
+                          </h3>
                           <p>{subContent.realLifeApplications.industryApplications}</p>
                         </div>
                       )}
                       {subContent.realLifeApplications?.projectExamples && (
-                        <div className="mt-6">
-                          <h4 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        <div className="lesson-purpose-card">
+                          <h3>
                             Real-world projects
-                          </h4>
+                          </h3>
                           <p>{subContent.realLifeApplications.projectExamples}</p>
                         </div>
                       )}
@@ -870,21 +1012,24 @@ export function TopicLearningPage() {
 
                   {subContent.practicalExamples?.examples?.length > 0 && (
                     <section
-                      id="examples"
+                      id={getLessonSectionId('examples')}
+                      data-lesson-nav={subContent.practicalExamples.isProgramming
+                        ? 'Practical and code examples'
+                        : 'Practical examples'}
                       className="lesson-section"
-                      aria-labelledby="lesson-examples-heading"
+                      aria-labelledby={getLessonSectionId('examples-heading')}
                     >
-                      <h3 id="lesson-examples-heading" className="lesson-section-heading">
+                      <h2 id={getLessonSectionId('examples-heading')} className="lesson-section-heading">
                         {subContent.practicalExamples.isProgramming
                           ? 'Practical and code examples'
                           : 'Practical examples'}
-                      </h3>
-                      <div className="space-y-7">
+                      </h2>
+                      <div className="space-y-6">
                         {subContent.practicalExamples.examples.map((example, index) => (
-                          <div key={index} className="space-y-3">
-                            <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          <article key={index} className="lesson-example">
+                            <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
                               {example.title}
-                            </h4>
+                            </h3>
                             <p>{example.explanation}</p>
                             {example.scenarioContext && (
                               <blockquote className="lesson-scenario">
@@ -902,14 +1047,12 @@ export function TopicLearningPage() {
                               />
                             )}
                             {example.expectedOutput && (
-                              <p className="text-sm">
-                                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                                  Expected output:
-                                </span>{' '}
-                                {example.expectedOutput}
-                              </p>
+                              <div className="lesson-expected-output">
+                                <span>Expected output:</span>
+                                <pre>{example.expectedOutput}</pre>
+                              </div>
                             )}
-                          </div>
+                          </article>
                         ))}
                       </div>
                     </section>
@@ -917,17 +1060,23 @@ export function TopicLearningPage() {
 
                   {subContent.practiceExercises?.length > 0 && (
                     <section
-                      id="practice"
+                      id={getLessonSectionId('practice')}
+                      data-lesson-nav="Quick practice"
                       className="lesson-section"
-                      aria-labelledby="lesson-practice-heading"
+                      aria-labelledby={getLessonSectionId('practice-heading')}
                     >
-                      <h3 id="lesson-practice-heading" className="lesson-section-heading">
+                      <h2 id={getLessonSectionId('practice-heading')} className="lesson-section-heading">
                         Quick practice
-                      </h3>
+                      </h2>
                       <div>
                         {subContent.practiceExercises.map((exercise, index) => (
-                          <div key={index} className="lesson-practice-item">
-                            <p className="font-medium text-slate-800 dark:text-slate-100">
+                          <article key={index} className="lesson-practice-item">
+                            {exercise.title && (
+                              <h3 className="mb-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                                {exercise.title}
+                              </h3>
+                            )}
+                            <p className="font-medium text-zinc-800 dark:text-zinc-100">
                               {exercise.prompt}
                             </p>
                             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
@@ -935,7 +1084,7 @@ export function TopicLearningPage() {
                                 type="button"
                                 aria-expanded={Boolean(openHints[index])}
                                 onClick={() => setOpenHints((prev) => ({ ...prev, [index]: !prev[index] }))}
-                                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
+                                className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-indigo-300"
                               >
                                 <HelpCircle aria-hidden="true" className="h-3.5 w-3.5" />
                                 {openHints[index] ? 'Hide hint' : 'Show hint'}
@@ -946,15 +1095,15 @@ export function TopicLearningPage() {
                                 onClick={() =>
                                   setOpenSolutions((prev) => ({ ...prev, [index]: !prev[index] }))
                                 }
-                                className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:underline dark:text-slate-300"
+                                className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-zinc-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-zinc-300"
                               >
                                 <BookOpen aria-hidden="true" className="h-3.5 w-3.5" />
                                 {openSolutions[index] ? 'Hide answer' : 'Show answer'}
                               </button>
                             </div>
                             {openHints[index] && (
-                              <p className="mt-3 text-sm">
-                                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              <p className="mt-3 whitespace-pre-line text-sm">
+                                <span className="font-semibold text-zinc-800 dark:text-zinc-200">
                                   Hint:
                                 </span>{' '}
                                 {exercise.hint}
@@ -962,40 +1111,55 @@ export function TopicLearningPage() {
                             )}
                             {openSolutions[index] && (
                               <p className="mt-3 whitespace-pre-line text-sm">
-                                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                <span className="font-semibold text-zinc-800 dark:text-zinc-200">
                                   Answer:
                                 </span>{' '}
                                 {exercise.sampleSolution}
                               </p>
                             )}
-                          </div>
+                          </article>
                         ))}
                       </div>
                     </section>
                   )}
 
                   {(topic.practicalTasks?.length || topic.suggestedProjects?.length) ? (
-                    <section className="lesson-section" aria-labelledby="lesson-projects-heading">
-                      <h3 id="lesson-projects-heading" className="lesson-section-heading">
+                    <section
+                      id={getLessonSectionId('projects')}
+                      data-lesson-nav="Practical tasks and projects"
+                      className="lesson-section"
+                      aria-labelledby={getLessonSectionId('projects-heading')}
+                    >
+                      <h2 id={getLessonSectionId('projects-heading')} className="lesson-section-heading">
                         Practical tasks and projects
-                      </h3>
+                      </h2>
                       {topic.practicalTasks && topic.practicalTasks.length > 0 && (
                         <div className="mb-6">
-                          <h4 className="mb-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          <h3 className="mb-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                             Practical tasks
-                          </h4>
-                          <ul className="list-disc space-y-2 pl-5">
-                            {topic.practicalTasks.map((task, index) => <li key={index}>{task}</li>)}
+                          </h3>
+                          <ul className="lesson-task-list">
+                            {topic.practicalTasks.map((task, index) => (
+                              <li key={index}>
+                                <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-indigo-500" aria-hidden="true" />
+                                <span>{task}</span>
+                              </li>
+                            ))}
                           </ul>
                         </div>
                       )}
                       {topic.suggestedProjects && topic.suggestedProjects.length > 0 && (
-                        <div>
-                          <h4 className="mb-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        <div className="lesson-project-grid">
+                          <h3 className="mb-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                             Suggested projects
-                          </h4>
-                          <ul className="list-disc space-y-2 pl-5">
-                            {topic.suggestedProjects.map((project, index) => <li key={index}>{project}</li>)}
+                          </h3>
+                          <ul className="lesson-project-list">
+                            {topic.suggestedProjects.map((project, index) => (
+                              <li key={index}>
+                                <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                                <span>{project}</span>
+                              </li>
+                            ))}
                           </ul>
                         </div>
                       )}
@@ -1004,17 +1168,27 @@ export function TopicLearningPage() {
 
                   {(subContent.studyMaterials?.topicNotes ||
                     subContent.studyMaterials?.revisionPoints?.length > 0) && (
-                    <section className="lesson-section" aria-labelledby="lesson-summary-heading">
-                      <h3 id="lesson-summary-heading" className="lesson-section-heading">
+                    <section
+                      id={getLessonSectionId('summary')}
+                      data-lesson-nav="Summary and revision"
+                      className="lesson-section"
+                      aria-labelledby={getLessonSectionId('summary-heading')}
+                    >
+                      <h2 id={getLessonSectionId('summary-heading')} className="lesson-section-heading">
                         Summary and revision
-                      </h3>
+                      </h2>
                       {subContent.studyMaterials.topicNotes && (
-                        <p className="whitespace-pre-line">{subContent.studyMaterials.topicNotes}</p>
+                        <div className="lesson-revision-panel">
+                          <p className="whitespace-pre-line">{subContent.studyMaterials.topicNotes}</p>
+                        </div>
                       )}
                       {subContent.studyMaterials.revisionPoints?.length > 0 && (
-                        <ul className="mt-4 list-disc space-y-2 pl-5">
+                        <ul className="lesson-revision-list">
                           {subContent.studyMaterials.revisionPoints.map((point, index) => (
-                            <li key={index}>{point}</li>
+                            <li key={index}>
+                              <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                              <span>{point}</span>
+                            </li>
                           ))}
                         </ul>
                       )}
@@ -1025,15 +1199,16 @@ export function TopicLearningPage() {
 
               {/* Study Resources (YouTube & Official Docs) */}
               <section
-                id="resources"
+                id={getLessonSectionId('resources')}
+                data-lesson-nav="Study videos and docs"
                 className="lesson-section lesson-resources"
-                aria-labelledby="lesson-resources-heading"
+                aria-labelledby={getLessonSectionId('resources-heading')}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h3 id="lesson-resources-heading" className="lesson-section-heading">
+                    <h2 id={getLessonSectionId('resources-heading')} className="lesson-section-heading">
                       Study Videos &amp; Docs
-                    </h3>
+                    </h2>
                     <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                       Topic-matched learning sites, official references, and trusted video lessons.
                     </p>
@@ -1075,7 +1250,17 @@ export function TopicLearningPage() {
                   </p>
                 ) : (
                   <div className="mt-3">
-                    {[...youtubeResources, ...docResources].map(renderResourceRow)}
+                    {visibleResources.map(renderResourceRow)}
+                    {orderedResources.length > 3 && (
+                      <button
+                        type="button"
+                        aria-expanded={showAllResources}
+                        onClick={() => setShowAllResources((showingAll) => !showingAll)}
+                        className="mt-3 inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-indigo-300 dark:hover:bg-indigo-950/40"
+                      >
+                        {showAllResources ? 'Show fewer resources' : `Show all ${orderedResources.length} resources`}
+                      </button>
+                    )}
                   </div>
                 )}
 

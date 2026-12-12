@@ -1,16 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  ArrowLeft,
-  BookOpen,
-  CheckCircle2,
-  ChevronDown,
-  Circle,
-  CircleDot,
   Compass,
   CirclePlus,
   LayoutDashboard,
-  Lock,
   Map as MapIcon,
   Menu,
   MessageSquare,
@@ -33,8 +26,6 @@ interface LearningSidebarContext {
   topic: Topic;
   subtopics: Subtopic[];
   activeSubtopicId: string | null;
-  navigationDisabled: boolean;
-  onSelectSubtopic: (subtopic: Subtopic) => void;
 }
 
 interface DashboardLayoutProps {
@@ -43,8 +34,20 @@ interface DashboardLayoutProps {
   hideTutorAction?: boolean;
   primaryAction?:
     | React.ReactNode
-    | ((actions: { openTutor: () => void; tutorOpen: boolean }) => React.ReactNode);
+    | ((
+        actions: {
+          openTutor: () => void;
+          tutorOpen: boolean;
+          focusMode: boolean;
+          toggleFocusMode: () => void;
+          learningPanelOpen: boolean;
+          toggleLearningPanel: () => void;
+        }
+      ) => React.ReactNode);
   learningContext?: LearningSidebarContext;
+  learningPanel?: React.ReactNode;
+  learningPanelOpen?: boolean;
+  onLearningPanelOpenChange?: (open: boolean) => void;
 }
 
 export function AppShell({
@@ -53,22 +56,34 @@ export function AppShell({
   hideTutorAction = false,
   primaryAction,
   learningContext,
+  learningPanel,
+  learningPanelOpen: controlledLearningPanelOpen,
+  onLearningPanelOpenChange,
 }: DashboardLayoutProps) {
   const { user, resendVerificationEmail, refreshProfile } = useAuth();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [learningOpen, setLearningOpen] = useState(true);
+  const [internalLearningPanelOpen, setInternalLearningPanelOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(location.pathname === '/assistant');
   const [verifMessage, setVerifMessage] = useState<string | null>(null);
+  const previousLayoutRef = useRef<{ collapsed: boolean; learningPanelOpen: boolean } | null>(null);
 
   const isLearningRoute = /^\/roadmaps\/[^/]+\/topics\/[^/]+(?:\/subtopics\/[^/]+)?$/.test(
     location.pathname
   );
+  const learningPanelOpen = controlledLearningPanelOpen ?? internalLearningPanelOpen;
+  const setLearningPanelOpen = (open: boolean) => {
+    if (onLearningPanelOpenChange) onLearningPanelOpenChange(open);
+    else setInternalLearningPanelOpen(open);
+  };
   const isDashboardPage = location.pathname === '/dashboard';
   const showRoadmapList =
     isDashboardPage && new URLSearchParams(location.search).get('view') === 'roadmaps';
   const showCurrentLearning = isLearningRoute && Boolean(learningContext);
+  const learningPanelVisible =
+    showCurrentLearning && Boolean(learningPanel) && learningPanelOpen && !focusMode && !tutorOpen;
   const showTutorTrigger =
     !isLearningRoute && location.pathname !== '/assistant' && !hideTutorAction;
   const activeSubtopicTitle =
@@ -88,6 +103,48 @@ export function AppShell({
   useEffect(() => {
     if (location.pathname === '/assistant') setTutorOpen(true);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!learningPanelVisible) return;
+    const handlePanelKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (onLearningPanelOpenChange) onLearningPanelOpenChange(false);
+      else setInternalLearningPanelOpen(false);
+    };
+    window.addEventListener('keydown', handlePanelKeyDown);
+    return () => window.removeEventListener('keydown', handlePanelKeyDown);
+  }, [learningPanelVisible, onLearningPanelOpenChange]);
+
+  useEffect(() => {
+    if (isLearningRoute || !focusMode) return;
+    setFocusMode(false);
+    const previousLayout = previousLayoutRef.current;
+    if (previousLayout) {
+      setCollapsed(previousLayout.collapsed);
+      setLearningPanelOpen(previousLayout.learningPanelOpen);
+      previousLayoutRef.current = null;
+    }
+  }, [focusMode, isLearningRoute]);
+
+  const toggleFocusMode = () => {
+    if (focusMode) {
+      setFocusMode(false);
+      const previousLayout = previousLayoutRef.current;
+      if (previousLayout) {
+        setCollapsed(previousLayout.collapsed);
+        setLearningPanelOpen(previousLayout.learningPanelOpen);
+        previousLayoutRef.current = null;
+      }
+      return;
+    }
+
+    previousLayoutRef.current = { collapsed, learningPanelOpen };
+    setFocusMode(true);
+    setCollapsed(true);
+    setLearningPanelOpen(false);
+  };
+
+  const toggleLearningPanel = () => setLearningPanelOpen(!learningPanelOpen);
 
   const studentNav = [
     { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
@@ -180,142 +237,6 @@ export function AppShell({
         })}
       </nav>
 
-      {showCurrentLearning && learningContext && (
-        <section className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-zinc-200 px-3 py-4 dark:border-zinc-800">
-          <button
-            type="button"
-            onClick={() => {
-              if (collapsed) {
-                setCollapsed(false);
-                setLearningOpen(true);
-              } else {
-                setLearningOpen((value) => !value);
-              }
-            }}
-            aria-expanded={learningOpen}
-            className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900 ${
-              collapsed ? 'lg:justify-center lg:px-2' : ''
-            }`}
-            title={collapsed ? 'Current Learning' : undefined}
-          >
-            <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className={collapsed ? 'lg:hidden' : ''}>Current Learning</span>
-            <ChevronDown
-              className={`ml-auto h-3.5 w-3.5 transition-transform ${
-                learningOpen ? '' : '-rotate-90'
-              } ${collapsed ? 'lg:hidden' : ''}`}
-            />
-          </button>
-          {learningOpen && (
-            <div className={collapsed ? 'lg:hidden' : ''}>
-              <Link
-                to={`/roadmaps/${learningContext.roadmap.id}`}
-                onClick={closeMobileNavigation}
-                className="mt-2 inline-flex items-center gap-2 px-3 py-2 text-xs font-medium text-zinc-500 hover:text-blue-700 dark:text-zinc-400 dark:hover:text-blue-300"
-              >
-                <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
-                Back to Roadmap
-              </Link>
-              <h2 className="px-3 pt-2 text-sm font-semibold leading-5 text-zinc-900 dark:text-zinc-100">
-                {learningContext.topic.title}
-              </h2>
-              <div className="px-3 pt-3">
-                <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  <span>Subtopics</span>
-                  <span>
-                    {learningContext.subtopics.filter((item) => item.status === 'completed').length}/
-                    {learningContext.subtopics.length} complete
-                  </span>
-                </div>
-                <div
-                  role="progressbar"
-                  aria-label="Subtopic completion"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={
-                    learningContext.subtopics.length
-                      ? Math.round(
-                          (learningContext.subtopics.filter((item) => item.status === 'completed')
-                            .length /
-                            learningContext.subtopics.length) *
-                            100
-                        )
-                      : 0
-                  }
-                  className="h-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
-                >
-                  <div
-                    className="h-full rounded-full bg-blue-600 transition-[width]"
-                    style={{
-                      width: `${
-                        learningContext.subtopics.length
-                          ? Math.round(
-                              (learningContext.subtopics.filter(
-                                (item) => item.status === 'completed'
-                              ).length /
-                                learningContext.subtopics.length) *
-                                100
-                            )
-                          : 0
-                      }%`,
-                    }}
-                  />
-                </div>
-              </div>
-              <nav className="mt-3 grid gap-0.5" aria-label="Subtopic navigation">
-                {learningContext.subtopics.map((subtopic) => {
-                  const isCurrent = subtopic.id === learningContext.activeSubtopicId;
-                  const isCompleted = subtopic.status === 'completed';
-                  const isLocked = learningContext.topic.status === 'locked';
-                  const StateIcon = isLocked
-                    ? Lock
-                    : isCompleted
-                      ? CheckCircle2
-                      : isCurrent
-                        ? CircleDot
-                        : Circle;
-                  return (
-                    <button
-                      key={subtopic.id}
-                      type="button"
-                      disabled={isLocked || learningContext.navigationDisabled}
-                      onClick={() => {
-                        learningContext.onSelectSubtopic(subtopic);
-                        closeMobileNavigation();
-                      }}
-                      aria-label={`${isLocked ? 'Locked' : isCompleted ? 'Completed' : isCurrent ? 'Current' : 'Available'} subtopic: ${subtopic.title}`}
-                      aria-current={isCurrent ? 'step' : undefined}
-                      title={collapsed ? subtopic.title : undefined}
-                      className={`flex min-w-0 items-start gap-2.5 rounded-lg px-3 py-2 text-left text-xs leading-5 transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                        collapsed ? 'lg:justify-center lg:px-2' : ''
-                      } ${
-                        isCurrent
-                          ? 'bg-blue-50 font-semibold text-blue-800 dark:bg-blue-950/40 dark:text-blue-200'
-                          : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100'
-                      }`}
-                    >
-                      <StateIcon
-                        aria-hidden="true"
-                        className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                          isCompleted
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : isCurrent
-                              ? 'text-blue-600 dark:text-blue-400'
-                              : 'text-zinc-400 dark:text-zinc-500'
-                        }`}
-                      />
-                      <span className={`min-w-0 whitespace-normal break-words ${collapsed ? 'lg:hidden' : ''}`}>
-                        {subtopic.title}
-                      </span>
-                    </button>
-                  );
-                })}
-              </nav>
-            </div>
-          )}
-        </section>
-      )}
-
       <div className="mt-auto shrink-0 space-y-3 border-t border-zinc-200/80 p-3.5 dark:border-zinc-800/80">
         <AppearanceControl collapsed={collapsed} />
         <div className="border-t border-zinc-200/80 pt-3 dark:border-zinc-800/80">
@@ -327,11 +248,22 @@ export function AppShell({
 
   const renderedPrimaryAction =
     typeof primaryAction === 'function'
-      ? primaryAction({ openTutor: () => setTutorOpen(true), tutorOpen })
+      ? primaryAction({
+          openTutor: () => setTutorOpen(true),
+          tutorOpen,
+          focusMode,
+          toggleFocusMode,
+          learningPanelOpen,
+          toggleLearningPanel,
+        })
       : primaryAction;
 
   return (
-    <div className="workspace-background flex h-dvh flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex-row">
+    <div
+      data-learning-panel-open={learningPanelVisible ? 'true' : 'false'}
+      data-focus-mode={focusMode ? 'true' : 'false'}
+      className="workspace-background flex h-dvh flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex-row"
+    >
       <a
         href="#main-content"
         className="sr-only fixed left-4 top-4 z-[100] rounded-lg bg-white px-4 py-2 text-sm font-semibold text-blue-700 shadow-lg focus:not-sr-only dark:bg-zinc-900 dark:text-blue-300"
@@ -444,10 +376,40 @@ export function AppShell({
           className={`mx-auto min-h-0 w-full max-w-[1440px] flex-1 overflow-y-auto overscroll-contain ${
             isDashboardPage
               ? 'px-4 py-4 sm:px-5 lg:px-6'
-              : `px-4 py-7 sm:px-6 lg:px-9 ${showCurrentLearning ? 'py-6 sm:py-7' : ''}`
+              : isLearningRoute
+                ? 'px-3 py-4 sm:px-4 sm:py-5 lg:px-5'
+                : 'px-4 py-7 sm:px-6 lg:px-9'
           }`}
         >
-          {children}
+          {isLearningRoute && learningPanel ? (
+            <div
+              className={`learning-workspace-grid ${
+                learningPanelVisible ? 'learning-workspace-grid-with-panel' : ''
+              }`}
+            >
+              <div className="learning-workspace-article">{children}</div>
+              <button
+                type="button"
+                aria-label="Close learning panel"
+                onClick={() => setLearningPanelOpen(false)}
+                className={`learning-context-backdrop ${
+                  learningPanelVisible ? 'learning-context-backdrop-visible' : ''
+                }`}
+              />
+              <aside
+                id="learning-context-panel"
+                aria-label="Learning context and lesson navigation"
+                aria-hidden={!learningPanelVisible}
+                className={`learning-context-panel ${
+                  learningPanelVisible ? 'learning-context-panel-visible' : ''
+                }`}
+              >
+                {learningPanel}
+              </aside>
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
 
