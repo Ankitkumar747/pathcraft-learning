@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
-  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   ClipboardCheck,
@@ -229,9 +228,9 @@ export function TopicAssessmentPage() {
       ) : !roadmap || !topic ? (
         <div className="p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center">
           <h1 className="text-xl font-bold mb-2">Topic not found</h1>
-          <Link to="/dashboard" className="text-sm font-medium text-blue-700 dark:text-blue-400 hover:underline">
-            Return to Dashboard
-          </Link>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Use the navigation above to return to the topic.
+          </p>
         </div>
       ) : topic.status === 'locked' ? (
         <div className="max-w-xl mx-auto p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-4">
@@ -240,12 +239,6 @@ export function TopicAssessmentPage() {
           <p className="text-sm text-slate-600 dark:text-slate-300">
             Complete the prerequisite topic assessments before taking the assessment for &ldquo;{topic.title}&rdquo;.
           </p>
-          <Link
-            to={`/roadmaps/${roadmap.id}`}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-blue-700 rounded-lg"
-          >
-            Back to Roadmap
-          </Link>
         </div>
       ) : topic.status !== 'completed' && subtopics.some((s) => s.status !== 'completed') ? (
         <div className="max-w-xl mx-auto p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
@@ -276,26 +269,12 @@ export function TopicAssessmentPage() {
                 </Link>
               ))}
           </div>
-          <Link
-            to={`/roadmaps/${roadmap.id}/topics/${topic.id}`}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Return to Subtopics</span>
-          </Link>
         </div>
       ) : (
         <div className="max-w-3xl mx-auto space-y-6">
           <div className="border-b border-slate-200 dark:border-slate-800 pb-6">
-            <Link
-              to={`/roadmaps/${roadmap.id}/topics/${topic.id}`}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white mb-4"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Study Material</span>
-            </Link>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-2">
-              Assessment: {topic.title}
+              Topic Assessment
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-300">
               Pass this server-graded assessment to verify comprehension and unlock the next topic in your roadmap.
@@ -349,6 +328,7 @@ export function TopicAssessmentPage() {
                   <div className="flex flex-wrap gap-3 shrink-0">
                     <Link
                       to={`/roadmaps/${roadmap.id}/topics/${topic.id}`}
+                      state={{ from: `/roadmaps/${roadmap.id}/topics/${topic.id}/assessment` }}
                       className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
                     >
                       Review Material
@@ -356,6 +336,7 @@ export function TopicAssessmentPage() {
                     {gradedResult.passed ? (
                       <Link
                         to={`/roadmaps/${roadmap.id}`}
+                        state={{ from: `/roadmaps/${roadmap.id}/topics/${topic.id}/assessment` }}
                         className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg"
                       >
                         <span>Continue Roadmap</span>

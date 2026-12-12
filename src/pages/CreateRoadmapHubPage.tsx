@@ -14,6 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
+import { PageContainer, PageHeader } from '../components/PagePrimitives';
 import { useAuth } from '../context/AuthContext';
 import { cloneTemplateToUserRoadmap, getRoadmapTemplates } from '../services/firestoreService';
 import type { RoadmapTemplate } from '../types/models';
@@ -66,7 +67,7 @@ export function CreateRoadmapHubPage() {
     setCloningId(template.id);
     try {
       const roadmapId = await cloneTemplateToUserRoadmap(user.uid, template);
-      navigate(`/roadmaps/${roadmapId}`);
+      navigate(`/roadmaps/${roadmapId}`, { state: { from: '/create-roadmap' } });
     } catch (err) {
       setError(formatFriendlyError(err, 'Unable to start pre-stored roadmap.'));
       setCloningId(null);
@@ -75,20 +76,17 @@ export function CreateRoadmapHubPage() {
 
   return (
     <DashboardLayout breadcrumb="Create Roadmap">
-      <div className="max-w-5xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white mb-2">
-            Start a new learning roadmap
-          </h1>
-          <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 leading-relaxed">
-            Pick a ready-made roadmap below to begin immediately, or build a custom one from your skill goal or course syllabus.
-          </p>
-        </div>
+      <PageContainer className="max-w-5xl space-y-6">
+        <PageHeader
+          title="Start a new learning roadmap"
+          description="Pick a ready-made roadmap below to begin immediately, or build a custom one from your skill goal or course syllabus."
+        />
 
         {/* Custom AI Roadmap Creation Modes */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <Link
             to="/create-roadmap/skill"
+            state={{ from: '/create-roadmap' }}
             className="group p-5 sm:p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-zinc-900/5 flex flex-col justify-between"
           >
             <div>
@@ -111,6 +109,7 @@ export function CreateRoadmapHubPage() {
 
           <Link
             to="/create-roadmap/syllabus"
+            state={{ from: '/create-roadmap' }}
             className="group p-5 sm:p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-zinc-900/5 flex flex-col justify-between"
           >
             <div>
@@ -298,7 +297,7 @@ export function CreateRoadmapHubPage() {
             </div>
           )}
         </section>
-      </div>
+      </PageContainer>
     </DashboardLayout>
   );
 }

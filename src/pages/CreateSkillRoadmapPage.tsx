@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, BookOpen, BookmarkPlus, CheckCircle2, Loader2, Search, Sparkles, Zap } from 'lucide-react';
+import { BookOpen, BookmarkPlus, CheckCircle2, Loader2, Search, Sparkles, Zap } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
+import { PageContainer, PageHeader } from '../components/PagePrimitives';
 import { useAuth } from '../context/AuthContext';
 import { apiClient, GeneratedSkillRoadmapResponse } from '../services/apiClient';
 import {
@@ -84,7 +85,7 @@ export function CreateSkillRoadmapPage() {
     setCloningId(tpl.id);
     try {
       const roadmapId = await cloneTemplateToUserRoadmap(user.uid, tpl);
-      navigate(`/roadmaps/${roadmapId}`);
+      navigate(`/roadmaps/${roadmapId}`, { state: { from: '/create-roadmap/skill' } });
     } catch (err) {
       setError(formatFriendlyError(err, 'Unable to start pre-stored roadmap.'));
       setCloningId(null);
@@ -151,7 +152,7 @@ export function CreateSkillRoadmapPage() {
         stagesOrUnits,
       });
 
-      navigate(`/roadmaps/${roadmapId}`);
+      navigate(`/roadmaps/${roadmapId}`, { state: { from: '/create-roadmap/skill' } });
     } catch (err) {
       setError(formatFriendlyError(err, 'Failed to save roadmap.'));
     } finally {
@@ -207,22 +208,11 @@ export function CreateSkillRoadmapPage() {
 
   return (
     <DashboardLayout breadcrumb="Create Roadmap / Skill-Based">
-      <div className="max-w-4xl mx-auto space-y-6">
-        <div>
-          <Link
-            to="/create-roadmap"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white mb-4"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Learning Modes</span>
-          </Link>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-2">
-            Create Skill-Based Roadmap
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Choose a ready-made skill roadmap or generate a new one. These are separate options, so you can browse without changing your generation settings.
-          </p>
-        </div>
+      <PageContainer className="max-w-4xl space-y-6">
+        <PageHeader
+          title="Create Skill-Based Roadmap"
+          description="Choose a ready-made skill roadmap or generate a new one. These are separate options, so you can browse without changing your generation settings."
+        />
 
         {error && (
           <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
@@ -542,7 +532,7 @@ export function CreateSkillRoadmapPage() {
         )}
         </section>
         )}
-      </div>
+      </PageContainer>
     </DashboardLayout>
   );
 }

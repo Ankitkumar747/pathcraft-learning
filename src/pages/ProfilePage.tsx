@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
+import { Button, PageContainer, PageHeader, StatusMessage } from '../components/PagePrimitives';
 import { useAuth } from '../context/AuthContext';
 import { updateUserProfileFields } from '../services/firestoreService';
 import { formatFriendlyError } from '../utils/errorFormat';
@@ -48,30 +49,26 @@ export function ProfilePage() {
 
   return (
     <DashboardLayout breadcrumb="Profile">
-      <div className="max-w-2xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-1">
-            Learner Profile
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Manage your account information and personalized learning preferences.
-          </p>
-        </div>
+      <PageContainer className="max-w-2xl space-y-6">
+        <PageHeader
+          title="Learner Profile"
+          description="Manage your account information and personalized learning preferences."
+        />
 
         {savedMsg && (
-          <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-sm text-emerald-800 dark:text-emerald-200">
+          <StatusMessage tone="success">
             {savedMsg}
-          </div>
+          </StatusMessage>
         )}
         {error && (
-          <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
+          <StatusMessage tone="error">
             {error}
-          </div>
+          </StatusMessage>
         )}
 
         <form
           onSubmit={handleSave}
-          className="p-5 sm:p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-5"
+          className="surface-card space-y-5 p-5 sm:p-6"
         >
           <div className="flex flex-wrap items-center gap-3 pb-4 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
             <span>Email: <strong className="text-slate-800 dark:text-slate-200">{user?.email}</strong></span>
@@ -140,17 +137,18 @@ export function ProfilePage() {
           </div>
 
           <div className="flex justify-end">
-            <button
+            <Button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg disabled:opacity-60 transition-colors"
+              variant="primary"
+              className="px-5"
+              leadingIcon={<Save className="h-4 w-4" />}
             >
-              <Save className="w-4 h-4" />
-              <span>{saving ? 'Saving...' : 'Save Preferences'}</span>
-            </button>
+              {saving ? 'Saving...' : 'Save Preferences'}
+            </Button>
           </div>
         </form>
-      </div>
+      </PageContainer>
     </DashboardLayout>
   );
 }

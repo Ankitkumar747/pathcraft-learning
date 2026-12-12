@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { AdminLayout } from '../../layouts/AdminLayout';
+import { PageHeader } from '../../components/PagePrimitives';
 import { useAuth } from '../../context/AuthContext';
 import {
   adminDeleteCatalogResource,
@@ -88,14 +89,10 @@ export function AdminResourcesPage() {
   return (
     <AdminLayout breadcrumb="Admin Console / Resources">
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-1">
-            Learning Resource Catalog
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Curate verified documentation, tutorials, and educational references.
-          </p>
-        </div>
+        <PageHeader
+          title="Learning Resource Catalog"
+          description="Curate verified documentation, tutorials, and educational references."
+        />
 
         {error && (
           <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">

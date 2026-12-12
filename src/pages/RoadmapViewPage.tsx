@@ -279,6 +279,7 @@ export function RoadmapViewPage() {
             ) : (
               <Link
                 to={`/roadmaps/${roadmap?.id}/topics/${topic.id}`}
+                state={{ from: `/roadmaps/${roadmap?.id}` }}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   isCompleted
                     ? 'border border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/30'
@@ -370,6 +371,7 @@ export function RoadmapViewPage() {
                       ) : (
                         <Link
                           to={`/roadmaps/${roadmap?.id}/topics/${topic.id}/subtopics/${subtopic.id}`}
+                          state={{ from: `/roadmaps/${roadmap?.id}` }}
                           className={itemClass}
                         >
                           {content}
@@ -392,6 +394,7 @@ export function RoadmapViewPage() {
             ) : isCompleted || allSubsDone ? (
               <Link
                 to={`/roadmaps/${roadmap?.id}/topics/${topic.id}/assessment`}
+                state={{ from: `/roadmaps/${roadmap?.id}/topics/${topic.id}` }}
                 className="flex items-center justify-between gap-3 border-t border-blue-100 pt-3 text-xs font-medium text-blue-700 hover:text-blue-800 dark:border-blue-900 dark:text-blue-300 dark:hover:text-blue-200"
               >
                 <span className="inline-flex items-center gap-2">
@@ -422,20 +425,13 @@ export function RoadmapViewPage() {
 
   return (
     <DashboardLayout
-      breadcrumb={
-        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1 truncate">
-          <Link to="/dashboard" className="shrink-0 hover:text-blue-600 dark:hover:text-blue-400">
-            Dashboard
-          </Link>
-          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
-          <span className="truncate">Roadmaps</span>
-        </nav>
-      }
+      breadcrumb="Dashboard / Roadmaps"
       hideTutorAction
       primaryAction={
         roadmap && (
           <Link
             to={`/assistant?roadmapId=${roadmap.id}`}
+            state={{ from: `/roadmaps/${roadmap.id}` }}
             className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800 sm:text-sm"
           >
             <MessageSquare className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
@@ -490,6 +486,7 @@ export function RoadmapViewPage() {
               {nextTopic && (
                 <Link
                   to={`/roadmaps/${roadmap.id}/topics/${nextTopic.id}`}
+                  state={{ from: `/roadmaps/${roadmap.id}` }}
                   className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:bg-blue-500 dark:hover:bg-blue-400 dark:focus-visible:ring-offset-zinc-950 sm:self-center"
                 >
                   Continue Learning

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { AdminLayout } from '../../layouts/AdminLayout';
+import { PageHeader } from '../../components/PagePrimitives';
 import {
   adminDeleteCatalogTopic,
   adminSaveCatalogTopic,
@@ -77,14 +78,10 @@ export function AdminTopicsPage() {
   return (
     <AdminLayout breadcrumb="Admin Console / Topic Catalog">
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-1">
-            Topic &amp; Prerequisite Catalog
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Maintain standard topics and prerequisite relationships across domains.
-          </p>
-        </div>
+        <PageHeader
+          title="Topic & Prerequisite Catalog"
+          description="Maintain standard topics and prerequisite relationships across domains."
+        />
 
         {error && (
           <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">

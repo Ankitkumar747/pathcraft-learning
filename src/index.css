@@ -162,6 +162,122 @@
     color: var(--app-text);
   }
 
+  .page-container {
+    width: 100%;
+    max-width: 80rem;
+    margin-inline: auto;
+  }
+
+  .page-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .page-title {
+    color: var(--app-text);
+    font-size: clamp(1.5rem, 2.2vw, 1.875rem);
+    font-weight: 650;
+    line-height: 1.2;
+    letter-spacing: -0.035em;
+    overflow-wrap: anywhere;
+  }
+
+  .page-description {
+    margin-top: 0.5rem;
+    max-width: 68ch;
+    color: var(--app-muted);
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+
+  .page-header-actions {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .section-title {
+    color: var(--app-text);
+    font-size: 1.125rem;
+    font-weight: 650;
+    line-height: 1.35;
+  }
+
+  .section-description {
+    margin-top: 0.25rem;
+    color: var(--app-muted);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+
+  .surface-card {
+    border: 1px solid var(--app-border);
+    border-radius: 0.875rem;
+    background-color: var(--app-surface);
+  }
+
+  .status-message {
+    border: 1px solid var(--app-border);
+    border-radius: 0.75rem;
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  .status-message-info {
+    border-color: color-mix(in srgb, var(--app-primary) 24%, var(--app-border));
+    background: color-mix(in srgb, var(--app-primary) 7%, var(--app-surface));
+    color: var(--app-text);
+  }
+
+  .status-message-success {
+    border-color: #a7f3d0;
+    background: #ecfdf5;
+    color: #065f46;
+  }
+
+  .status-message-warning {
+    border-color: #fde68a;
+    background: #fffbeb;
+    color: #92400e;
+  }
+
+  .status-message-error {
+    border-color: #fecaca;
+    background: #fef2f2;
+    color: #991b1b;
+  }
+
+  .dark .status-message-success {
+    border-color: #065f46;
+    background: rgb(6 78 59 / 0.35);
+    color: #a7f3d0;
+  }
+
+  .dark .status-message-warning {
+    border-color: #92400e;
+    background: rgb(120 53 15 / 0.3);
+    color: #fde68a;
+  }
+
+  .dark .status-message-error {
+    border-color: #991b1b;
+    background: rgb(127 29 29 / 0.3);
+    color: #fecaca;
+  }
+
   .workspace-background aside {
     background-color: var(--app-surface);
     border-color: var(--app-border);
@@ -190,6 +306,17 @@
 
   .dark .auth-panel {
     box-shadow: 0 24px 80px -44px rgba(0, 0, 0, 0.75);
+  }
+}
+
+@media (max-width: 639px) {
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .page-header-actions {
+    justify-content: flex-start;
   }
 }
 

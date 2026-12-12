@@ -1,11 +1,12 @@
 import { Bot, MessageSquare, Sparkles } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
+import { PageContainer, SurfaceCard } from '../components/PagePrimitives';
 
 export function AssistantPage() {
   return (
     <DashboardLayout breadcrumb="AI Learning Assistant">
-      <div className="mx-auto max-w-3xl">
-        <section className="rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-10">
+      <PageContainer className="max-w-3xl">
+        <SurfaceCard className="rounded-3xl p-6 text-center shadow-sm sm:p-10">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-white">
             <Bot className="h-8 w-8" />
           </div>
@@ -24,8 +25,8 @@ export function AssistantPage() {
             <MessageSquare className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
             <span>If you close the chat, reopen it with the floating bot button at the bottom-right.</span>
           </div>
-        </section>
-      </div>
+        </SurfaceCard>
+      </PageContainer>
     </DashboardLayout>
   );
 }

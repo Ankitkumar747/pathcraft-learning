@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { AdminLayout } from '../../layouts/AdminLayout';
+import { PageHeader } from '../../components/PagePrimitives';
 import { adminGetAllReports, adminUpdateReportStatus } from '../../services/firestoreService';
 import type { ReportStatus, ResourceReport } from '../../types/models';
 import { LoadingSkeleton } from '../../components/LoadingSkeleton';
@@ -46,14 +47,10 @@ export function AdminReportsPage() {
   return (
     <AdminLayout breadcrumb="Admin Console / Reported Issues">
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-1">
-            Reported Resource Issues
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Review broken links or quality reports submitted by learners.
-          </p>
-        </div>
+        <PageHeader
+          title="Reported Resource Issues"
+          description="Review broken links or quality reports submitted by learners."
+        />
 
         {error && (
           <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">

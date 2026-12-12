@@ -22,7 +22,9 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { AIAssistantWidget } from '../components/AIAssistantWidget';
+import { GlobalNavbar } from '../components/GlobalNavbar';
 import type { Roadmap, Subtopic, Topic } from '../types/models';
+import { resolveRouteNavigation } from '../utils/routeNavigation';
 
 interface LearningSidebarContext {
   roadmap: Roadmap;
@@ -43,7 +45,7 @@ interface DashboardLayoutProps {
   learningContext?: LearningSidebarContext;
 }
 
-export function DashboardLayout({
+export function AppShell({
   children,
   breadcrumb,
   hideTutorAction = false,
@@ -66,6 +68,19 @@ export function DashboardLayout({
   const showCurrentLearning = isLearningRoute && Boolean(learningContext);
   const showTutorTrigger =
     !isLearningRoute && location.pathname !== '/assistant' && !hideTutorAction;
+  const activeSubtopicTitle =
+    learningContext?.subtopics.find((item) => item.id === learningContext.activeSubtopicId)?.title || null;
+  const routeNavigation = resolveRouteNavigation(
+    location,
+    breadcrumb,
+    learningContext
+      ? {
+          roadmap: learningContext.roadmap,
+          topic: learningContext.topic,
+          activeSubtopicTitle,
+        }
+      : undefined
+  );
 
   useEffect(() => {
     if (location.pathname === '/assistant') setTutorOpen(true);
@@ -407,8 +422,11 @@ export function DashboardLayout({
       </aside>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 bg-white/90 px-3 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90 sm:px-5 lg:px-7">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <GlobalNavbar
+          backTo={routeNavigation.backTo}
+          backLabel={routeNavigation.backLabel}
+          breadcrumbs={routeNavigation.breadcrumbs}
+          navigationControl={
             <button
               type="button"
               onClick={() => setMobileOpen((value) => !value)}
@@ -418,54 +436,25 @@ export function DashboardLayout({
             >
               <Menu className="h-5 w-5" />
             </button>
-            {showCurrentLearning && learningContext ? (
-              <>
-                <Link
-                  to={`/roadmaps/${learningContext.roadmap.id}`}
-                  className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-blue-700 dark:text-zinc-400 dark:hover:text-blue-300"
+          }
+          actions={
+            <>
+              {renderedPrimaryAction}
+              {showTutorTrigger && user && (
+                <button
+                  type="button"
+                  onClick={() => setTutorOpen(true)}
+                  aria-label="Ask the AI Tutor"
+                  aria-expanded={tutorOpen}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Back to Roadmap</span>
-                  <span className="sm:hidden">Roadmap</span>
-                </Link>
-                <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">/</span>
-                <nav aria-label="Breadcrumb" className="min-w-0 truncate text-xs font-medium text-zinc-600 dark:text-zinc-300 sm:text-sm">
-                  <span className="hidden md:inline">{learningContext.roadmap.title} / </span>
-                  <span>{learningContext.topic.title}</span>
-                  {learningContext.activeSubtopicId && (
-                    <>
-                      <span className="mx-1 text-zinc-400">/</span>
-                      <span className="text-zinc-500 dark:text-zinc-400">
-                        {learningContext.subtopics.find(
-                          (item) => item.id === learningContext.activeSubtopicId
-                        )?.title}
-                      </span>
-                    </>
-                  )}
-                </nav>
-              </>
-            ) : (
-              <div className="min-w-0 truncate text-xs font-semibold text-zinc-600 dark:text-zinc-300 sm:text-sm">
-                {breadcrumb || 'Student Workspace'}
-              </div>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-            {renderedPrimaryAction}
-            {showTutorTrigger && user && (
-              <button
-                type="button"
-                onClick={() => setTutorOpen(true)}
-                aria-label="Ask the AI Tutor"
-                aria-expanded={tutorOpen}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
-              >
-                <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Ask AI Tutor</span>
-              </button>
-            )}
-          </div>
-        </header>
+                  <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">Ask AI Tutor</span>
+                </button>
+              )}
+            </>
+          }
+        />
 
         {user && !user.emailVerified && (
           <div className="border-b border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-800 dark:bg-amber-950/40 sm:px-8">
@@ -528,3 +517,5 @@ export function DashboardLayout({
     </div>
   );
 }
+
+export const DashboardLayout = AppShell;

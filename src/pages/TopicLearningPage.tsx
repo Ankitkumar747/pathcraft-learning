@@ -600,6 +600,7 @@ export function TopicLearningPage() {
             {assessmentUnlocked ? (
               <Link
                 to={`/roadmaps/${roadmap.id}/topics/${topic.id}/assessment`}
+                state={{ from: `/roadmaps/${roadmap.id}/topics/${topic.id}` }}
                 aria-label="Topic quiz available. Take the topic assessment."
                 title="Topic quiz available"
                 className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
@@ -630,9 +631,9 @@ export function TopicLearningPage() {
       ) : !roadmap || !topic ? (
         <div className="p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center">
           <h1 className="text-xl font-bold mb-2">Topic not found</h1>
-          <Link to="/dashboard" className="text-sm font-medium text-blue-700 dark:text-blue-400 hover:underline">
-            Back to Dashboard
-          </Link>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Use the navigation above to return to your roadmap.
+          </p>
         </div>
       ) : topic.status === 'locked' ? (
         <div className="max-w-xl mx-auto p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-4">
@@ -643,13 +644,6 @@ export function TopicLearningPage() {
           <p className="text-sm text-slate-600 dark:text-slate-300">
             Pass the previous topic quiz first to unlock &ldquo;{topic.title}&rdquo;.
           </p>
-          <Link
-            to={`/roadmaps/${roadmap.id}`}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Roadmap</span>
-          </Link>
         </div>
       ) : (
         <div className="mx-auto max-w-[900px]">
@@ -1213,6 +1207,7 @@ export function TopicLearningPage() {
                 ) : assessmentUnlocked ? (
                   <Link
                     to={`/roadmaps/${roadmap.id}/topics/${topic.id}/assessment`}
+                    state={{ from: `/roadmaps/${roadmap.id}/topics/${topic.id}` }}
                     className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
                   >
                     Take Topic Quiz
@@ -1255,6 +1250,7 @@ export function TopicLearningPage() {
             {assessmentUnlocked ? (
               <Link
                 to={`/roadmaps/${roadmap.id}/topics/${topic.id}/assessment`}
+                state={{ from: `/roadmaps/${roadmap.id}/topics/${topic.id}` }}
                 className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
               >
                 <span>Start assessment</span>

@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft,
   BookOpen,
   CheckCircle2,
   FileUp,
@@ -13,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
+import { PageContainer, PageHeader } from '../components/PagePrimitives';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../services/apiClient';
 import {
@@ -59,7 +59,7 @@ export function CreateSyllabusRoadmapPage() {
     setCloningId(tpl.id);
     try {
       const roadmapId = await cloneTemplateToUserRoadmap(user.uid, tpl);
-      navigate(`/roadmaps/${roadmapId}`);
+      navigate(`/roadmaps/${roadmapId}`, { state: { from: '/create-roadmap/syllabus' } });
     } catch (err) {
       setError(formatFriendlyError(err, 'Unable to start pre-stored syllabus roadmap.'));
       setCloningId(null);
@@ -385,7 +385,7 @@ export function CreateSyllabusRoadmapPage() {
         stagesOrUnits,
       });
 
-      navigate(`/roadmaps/${roadmapId}`);
+      navigate(`/roadmaps/${roadmapId}`, { state: { from: '/create-roadmap/syllabus' } });
     } catch (err) {
       setError(formatFriendlyError(err, 'Unable to save academic roadmap.'));
     } finally {
@@ -395,22 +395,11 @@ export function CreateSyllabusRoadmapPage() {
 
   return (
     <DashboardLayout breadcrumb="Create Roadmap / Academic Syllabus">
-      <div className="max-w-4xl mx-auto space-y-6">
-        <div>
-          <Link
-            to="/create-roadmap"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white mb-4"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Learning Modes</span>
-          </Link>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-2">
-            Academic Syllabus-Based Roadmap
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            Choose an existing university syllabus or upload a PDF/paste syllabus text to generate a custom academic roadmap.
-          </p>
-        </div>
+      <PageContainer className="max-w-4xl space-y-6">
+        <PageHeader
+          title="Academic Syllabus-Based Roadmap"
+          description="Choose an existing university syllabus or upload a PDF/paste syllabus text to generate a custom academic roadmap."
+        />
 
         {error && (
           <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
@@ -810,7 +799,7 @@ export function CreateSyllabusRoadmapPage() {
         )}
         </section>
         )}
-      </div>
+      </PageContainer>
     </DashboardLayout>
   );
 }
