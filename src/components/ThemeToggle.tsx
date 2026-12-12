@@ -1,7 +1,13 @@
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
-export function ThemeToggle({ className = '' }: { className?: string }) {
+export function ThemeToggle({
+  className = '',
+  compact = false,
+}: {
+  className?: string;
+  compact?: boolean;
+}) {
   const { theme, toggleTheme } = useTheme();
   return (
     <button
@@ -13,12 +19,12 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
       {theme === 'dark' ? (
         <>
           <Sun className="w-3.5 h-3.5 text-amber-400" />
-          <span>Light</span>
+          <span className={compact ? 'sr-only' : ''}>Light</span>
         </>
       ) : (
         <>
           <Moon className="w-3.5 h-3.5 text-zinc-500" />
-          <span>Dark</span>
+          <span className={compact ? 'sr-only' : ''}>Dark</span>
         </>
       )}
     </button>

@@ -6,6 +6,7 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
+  CircleDot,
   ExternalLink,
   FileText,
   Flag,
@@ -18,7 +19,6 @@ import {
   Youtube,
 } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
-import { QUICK_PROMPTS } from '../components/AIAssistantWidget';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../services/apiClient';
 import { TOPIC_CONTENT_VERSION } from '../constants/studyContent';
@@ -198,13 +198,6 @@ export function TopicLearningPage() {
   const assessmentUnlocked = Boolean(
     topic && topic.status !== 'locked' && (topic.status === 'completed' || allSubtopicsCompleted)
   );
-
-  const getTutorHref = (prompt?: string) => {
-    if (!roadmap || !topic) return '/assistant';
-    const params = new URLSearchParams({ roadmapId: roadmap.id, topicId: topic.id });
-    if (prompt) params.set('prompt', prompt);
-    return `/assistant?${params.toString()}`;
-  };
 
   useEffect(() => {
     if (!user || !roadmap || !topic || !activeSubtopic || topic.status === 'locked') return;
@@ -556,103 +549,6 @@ export function TopicLearningPage() {
   ]
     .filter(Boolean)
     .join(' ');
-  const roadmapProgress = Math.max(0, Math.min(100, roadmap?.progressPercent || 0));
-  const subtopicProgress =
-    subtopics.length > 0 ? Math.round((completedSubtopicsCount / subtopics.length) * 100) : 0;
-  const activeStepProgress =
-    subtopics.length > 0 && activeSubtopicIndex >= 0
-      ? Math.round(((activeSubtopicIndex + 1) / subtopics.length) * 100)
-      : 0;
-  const lessonSections = [
-    {
-      id: 'overview',
-      title: 'Overview',
-      visible: Boolean(subContent?.overview?.introduction || subContent?.overview?.curiosityHook),
-    },
-    {
-      id: 'why-it-matters',
-      title: 'Why it matters',
-      visible: Boolean(
-        subContent?.whyLearn?.problemItSolves ||
-          subContent?.whyLearn?.whyItWasNeeded ||
-          subContent?.whyLearn?.whatIfMissing
-      ),
-    },
-    {
-      id: 'explanation',
-      title: 'Simple explanation',
-      visible: Boolean(
-        subContent?.overview?.detailedExplanation ||
-          subContent?.overview?.importantConcepts?.length
-      ),
-    },
-    {
-      id: 'purpose',
-      title: 'Uses',
-      visible: Boolean(
-        whyLearnExplanation ||
-          subContent?.whyLearn?.goalContribution ||
-          subContent?.realLifeApplications?.useCases?.length
-      ),
-    },
-    {
-      id: 'examples',
-      title: 'Examples',
-      visible: Boolean(subContent?.practicalExamples?.examples?.length),
-    },
-    {
-      id: 'practice',
-      title: 'Practice',
-      visible: Boolean(subContent?.practiceExercises?.length),
-    },
-    { id: 'tutor', title: 'Ask the tutor', visible: Boolean(activeSubtopic && subContent) },
-    { id: 'resources', title: 'Study resources', visible: Boolean(activeSubtopic) },
-  ].filter((section) => section.visible);
-
-  const renderSubtopicNavigation = (label: string) => (
-    <nav aria-label={label} className="lesson-subtopic-list">
-      {subtopics.map((subtopic) => {
-        const isCurrent = subtopic.id === activeSubtopic?.id;
-        const isCompleted = subtopic.status === 'completed';
-        return (
-          <button
-            key={subtopic.id}
-            type="button"
-            disabled={generatingContent || markingComplete}
-            onClick={() => void handleSelectSubtopic(subtopic)}
-            aria-label={`Go to subtopic: ${subtopic.title}`}
-            aria-current={isCurrent ? 'step' : undefined}
-            className="lesson-subtopic-link disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isCompleted ? (
-              <CheckCircle2
-                aria-hidden="true"
-                className="text-emerald-700 dark:text-emerald-400"
-              />
-            ) : (
-              <span
-                aria-hidden="true"
-                className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
-                  isCurrent ? 'bg-blue-600 dark:bg-blue-400' : 'bg-slate-300 dark:bg-slate-600'
-                }`}
-              />
-            )}
-            <span className="line-clamp-2 min-w-0">{subtopic.title}</span>
-          </button>
-        );
-      })}
-    </nav>
-  );
-
-  const renderLessonSectionNavigation = (label: string) => (
-    <nav aria-label={label} className="lesson-section-list">
-      {lessonSections.map((section) => (
-        <a key={section.id} href={`#${section.id}`} className="lesson-section-link">
-          {section.title}
-        </a>
-      ))}
-    </nav>
-  );
 
   return (
     <DashboardLayout
@@ -663,8 +559,20 @@ export function TopicLearningPage() {
             : `${roadmap.title} / ${topic.title}`
           : 'Study'
       }
+      learningContext={
+        roadmap && topic
+          ? {
+              roadmap,
+              topic,
+              subtopics,
+              activeSubtopicId: activeSubtopic?.id || null,
+              navigationDisabled: generatingContent || markingComplete,
+              onSelectSubtopic: (subtopic) => void handleSelectSubtopic(subtopic),
+            }
+          : undefined
+      }
       primaryAction={
-        roadmap && topic && topic.status !== 'locked' ? (
+        roadmap && topic && topic.status !== 'locked' ? ({ openTutor, tutorOpen }) => (
           <div className="flex items-center gap-1.5 sm:gap-2">
             {activeSubtopic && (
               <button
@@ -676,18 +584,19 @@ export function TopicLearningPage() {
                 className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${generatingContent ? 'animate-spin' : ''}`} />
-                <span className="hidden lg:inline">Rewrite</span>
+                <span className="hidden lg:inline">Rewrite Content</span>
               </button>
             )}
-            <Link
-              to={getTutorHref()}
-              aria-label="Ask the AI Tutor about this topic"
-              title="Ask Tutor"
+            <button
+              type="button"
+              onClick={openTutor}
+              aria-label="Ask the AI Tutor about this lesson"
+              aria-expanded={tutorOpen}
               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
             >
               <MessageSquare className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Ask Tutor</span>
-            </Link>
+              <span className="hidden sm:inline">Ask AI Tutor</span>
+            </button>
             {assessmentUnlocked ? (
               <Link
                 to={`/roadmaps/${roadmap.id}/topics/${topic.id}/assessment`}
@@ -707,7 +616,9 @@ export function TopicLearningPage() {
               >
                 <Lock className="h-3.5 w-3.5 text-slate-500" />
                 <span className="hidden md:inline">Quiz Locked</span>
-                <span>({completedSubtopicsCount}/{subtopics.length})</span>
+                <span className="hidden sm:inline">
+                  ({completedSubtopicsCount}/{subtopics.length})
+                </span>
               </span>
             )}
           </div>
@@ -741,60 +652,7 @@ export function TopicLearningPage() {
           </Link>
         </div>
       ) : (
-        <div className="mx-auto max-w-[1320px] space-y-4">
-          <div className="border-b border-slate-200 pb-4 dark:border-slate-800">
-            <div className="mb-2">
-              <Link
-                to={`/roadmaps/${roadmap.id}`}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Roadmap</span>
-              </Link>
-            </div>
-
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950 dark:text-slate-50 sm:text-3xl">
-              {topic.title}
-            </h1>
-            {topic.description && (
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600 dark:text-slate-300 sm:text-base">
-                {topic.description}
-              </p>
-            )}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-              <p className="min-w-0 truncate text-xs text-slate-500 dark:text-slate-400">
-                {roadmap.subjectOrSkill} · {topic.stageOrUnitTitle}
-              </p>
-              <div className="flex shrink-0 items-center gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
-                  {topic.status === 'completed' ? 'Topic completed' : 'Current topic'}
-                </span>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  Topic {topic.orderIndex + 1} of {roadmap.totalTopics}
-                </span>
-              </div>
-            </div>
-            <div className="mt-3 flex max-w-3xl items-center gap-3">
-              <div
-                role="progressbar"
-                aria-label="Overall roadmap progress"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={roadmapProgress}
-                className="lesson-progress-track flex-1"
-              >
-                <div
-                  className="lesson-progress-fill"
-                  style={{ width: `${roadmapProgress}%` }}
-                />
-              </div>
-              <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">
-                {roadmapProgress}% roadmap
-              </span>
-            </div>
-          </div>
-
+        <div className="mx-auto max-w-[900px]">
           {error && (
             <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
               {error}
@@ -816,126 +674,54 @@ export function TopicLearningPage() {
             </div>
           )}
 
-          <details className="lesson-mobile-navigation">
-            <summary>
-              <span>Lesson contents</span>
-              <span>
-                {activeSubtopic
-                  ? `Subtopic ${activeSubtopicIndex + 1} of ${subtopics.length}`
-                  : 'No subtopics'}
-              </span>
-            </summary>
-            <div className="grid gap-5 sm:grid-cols-2">
-              <div>
-                <p className="lesson-side-heading">Subtopics</p>
-                {renderSubtopicNavigation('Subtopic navigation')}
-              </div>
-              <div>
-                <p className="lesson-side-heading">On this lesson</p>
-                {renderLessonSectionNavigation('Lesson contents')}
-              </div>
-            </div>
-          </details>
-
           <div className="lesson-layout">
-            <aside className="lesson-sidebar" aria-label="Lesson navigation">
-              <div className="lesson-sidebar-inner">
-                <section className="mb-7">
-                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Current topic
-                  </p>
-                  <h2 className="line-clamp-2 text-sm font-semibold leading-5 text-slate-900 dark:text-slate-100">
-                    {topic.title}
-                  </h2>
-                  <div className="lesson-side-heading mt-4">
-                    <span>Subtopics</span>
-                    <span className="tabular-nums text-slate-500 dark:text-slate-400">
-                      {completedSubtopicsCount}/{subtopics.length}
-                    </span>
-                  </div>
-                  <div
-                    role="progressbar"
-                    aria-label="Subtopic completion"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={subtopicProgress}
-                    className="lesson-progress-track mb-3"
-                  >
-                    <div className="lesson-progress-fill" style={{ width: `${subtopicProgress}%` }} />
-                  </div>
-                  {renderSubtopicNavigation('Subtopic navigation')}
-                </section>
-                <section>
-                  <p className="lesson-side-heading">On this lesson</p>
-                  {renderLessonSectionNavigation('Lesson contents')}
-                </section>
-              </div>
-            </aside>
-
             <div className="lesson-main-column">
-              <nav className="lesson-stepper" aria-label="Previous and next subtopic">
-                <button
-                  type="button"
-                  disabled={!previousSubtopic || generatingContent || markingComplete}
-                  onClick={() => previousSubtopic && void handleSelectSubtopic(previousSubtopic)}
-                  aria-label={previousSubtopic ? `Previous: ${previousSubtopic.title}` : 'No previous subtopic'}
-                  title={previousSubtopic?.title || 'No previous subtopic'}
-                  className="lesson-stepper-button"
-                >
-                  <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-                </button>
-                <div className="min-w-0">
-                  <div className="lesson-stepper-meta">
-                    <span>
-                      SUBTOPIC {activeSubtopic ? activeSubtopicIndex + 1 : 0} / {subtopics.length}
-                    </span>
-                    <span>{completedSubtopicsCount} completed</span>
-                  </div>
-                  <div
-                    role="progressbar"
-                    aria-label="Subtopic progress"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={activeStepProgress}
-                    className="lesson-progress-track"
-                  >
-                    <div className="lesson-progress-fill" style={{ width: `${activeStepProgress}%` }} />
-                  </div>
-                  <p className="mt-1 truncate text-xs font-medium text-slate-700 dark:text-slate-200">
-                    {activeSubtopic?.title || 'Select a subtopic'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={!nextSubtopic || generatingContent || markingComplete}
-                  onClick={() => nextSubtopic && void handleSelectSubtopic(nextSubtopic)}
-                  aria-label={nextSubtopic ? `Next: ${nextSubtopic.title}` : 'No next subtopic'}
-                  title={nextSubtopic?.title || 'No next subtopic'}
-                  className="lesson-stepper-button"
-                >
-                  <ArrowRight aria-hidden="true" className="h-4 w-4" />
-                </button>
-              </nav>
-
-          {/* Active Subtopic Lesson */}
+          {/* Active subtopic lesson */}
           {activeSubtopic && (
             <div className="min-w-0">
-              <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+              <div className="mb-7">
                 <div>
                   <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                    Lesson {activeSubtopic.orderIndex + 1}
+                    Lesson {activeSubtopicIndex + 1} of {subtopics.length}
                   </p>
-                  <h2 className="text-2xl font-semibold tracking-tight text-slate-950 dark:text-slate-50 sm:text-3xl">
+                  <h1 className="text-[30px] font-semibold leading-tight tracking-tight text-slate-950 dark:text-slate-50 sm:text-[34px]">
                     {activeSubtopic.title}
-                  </h2>
+                  </h1>
+                  {topic.description && (
+                    <p className="mt-3 max-w-3xl text-base leading-7 text-slate-600 dark:text-slate-300">
+                      {topic.description}
+                    </p>
+                  )}
                 </div>
-                {activeSubtopic.status === 'completed' && (
-                  <span className="inline-flex items-center gap-1.5 pb-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                    <CheckCircle2 className="h-4 w-4" />
-                    Completed
-                  </span>
-                )}
+                <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  {activeSubtopic.status === 'completed' ? (
+                    <>
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                      Lesson completed
+                    </>
+                  ) : (
+                    <>
+                      <CircleDot className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                      In progress
+                    </>
+                  )}
+                  <span aria-hidden="true">·</span>
+                  {completedSubtopicsCount} of {subtopics.length} lessons complete
+                </p>
               </div>
+
+              {topic.learningObjectives?.length > 0 && (
+                <section className="lesson-section" aria-labelledby="lesson-objectives-heading">
+                  <h2 id="lesson-objectives-heading" className="lesson-section-heading">
+                    Learning objectives
+                  </h2>
+                  <ul className="list-disc space-y-2 pl-5">
+                    {topic.learningObjectives.map((objective, index) => (
+                      <li key={index}>{objective}</li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
               {generatingContent ? (
                 <div role="status" className="flex items-center gap-3 py-8 text-sm text-slate-600 dark:text-slate-300">
@@ -1018,7 +804,7 @@ export function TopicLearningPage() {
                       )}
                       {(subContent.overview?.importantConcepts || []).length > 0 && (
                         <ul className="lesson-concept-list">
-                          {subContent.overview.importantConcepts.slice(0, 4).map((concept, index) => (
+                      {subContent.overview.importantConcepts.map((concept, index) => (
                             <li key={index}>{concept}</li>
                           ))}
                         </ul>
@@ -1028,7 +814,9 @@ export function TopicLearningPage() {
 
                   {(whyLearnExplanation ||
                     subContent.whyLearn?.goalContribution ||
-                    subContent.realLifeApplications?.useCases?.length > 0) && (
+                    subContent.realLifeApplications?.useCases?.length > 0 ||
+                    subContent.realLifeApplications?.industryApplications ||
+                    subContent.realLifeApplications?.projectExamples) && (
                     <section
                       id="purpose"
                       className="lesson-section"
@@ -1060,13 +848,29 @@ export function TopicLearningPage() {
                               Where you will see it
                             </h4>
                             <ul className="list-disc space-y-1 pl-5">
-                              {subContent.realLifeApplications.useCases.slice(0, 3).map((useCase, index) => (
+                              {subContent.realLifeApplications.useCases.map((useCase, index) => (
                                 <li key={index}>{useCase}</li>
                               ))}
                             </ul>
                           </div>
                         )}
                       </div>
+                      {subContent.realLifeApplications?.industryApplications && (
+                        <div className="mt-6">
+                          <h4 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            Industry applications
+                          </h4>
+                          <p>{subContent.realLifeApplications.industryApplications}</p>
+                        </div>
+                      )}
+                      {subContent.realLifeApplications?.projectExamples && (
+                        <div className="mt-6">
+                          <h4 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            Real-world projects
+                          </h4>
+                          <p>{subContent.realLifeApplications.projectExamples}</p>
+                        </div>
+                      )}
                     </section>
                   )}
 
@@ -1082,7 +886,7 @@ export function TopicLearningPage() {
                           : 'Practical examples'}
                       </h3>
                       <div className="space-y-7">
-                        {subContent.practicalExamples.examples.slice(0, 2).map((example, index) => (
+                        {subContent.practicalExamples.examples.map((example, index) => (
                           <div key={index} className="space-y-3">
                             <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                               {example.title}
@@ -1117,30 +921,6 @@ export function TopicLearningPage() {
                     </section>
                   )}
 
-                  {activeSubtopic && (
-                    <section id="tutor" className="lesson-tutor-prompt">
-                      <MessageSquare
-                        aria-hidden="true"
-                        className="h-5 w-5 shrink-0 text-blue-700 dark:text-blue-300"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          Want another explanation?
-                        </p>
-                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                          Ask the tutor about {activeSubtopic.title}.
-                        </p>
-                      </div>
-                      <Link
-                        to={getTutorHref()}
-                        className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300"
-                      >
-                        Ask tutor
-                        <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
-                      </Link>
-                    </section>
-                  )}
-
                   {subContent.practiceExercises?.length > 0 && (
                     <section
                       id="practice"
@@ -1151,7 +931,7 @@ export function TopicLearningPage() {
                         Quick practice
                       </h3>
                       <div>
-                        {subContent.practiceExercises.slice(0, 2).map((exercise, index) => (
+                        {subContent.practiceExercises.map((exercise, index) => (
                           <div key={index} className="lesson-practice-item">
                             <p className="font-medium text-slate-800 dark:text-slate-100">
                               {exercise.prompt}
@@ -1197,6 +977,53 @@ export function TopicLearningPage() {
                           </div>
                         ))}
                       </div>
+                    </section>
+                  )}
+
+                  {(topic.practicalTasks?.length || topic.suggestedProjects?.length) ? (
+                    <section className="lesson-section" aria-labelledby="lesson-projects-heading">
+                      <h3 id="lesson-projects-heading" className="lesson-section-heading">
+                        Practical tasks and projects
+                      </h3>
+                      {topic.practicalTasks && topic.practicalTasks.length > 0 && (
+                        <div className="mb-6">
+                          <h4 className="mb-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            Practical tasks
+                          </h4>
+                          <ul className="list-disc space-y-2 pl-5">
+                            {topic.practicalTasks.map((task, index) => <li key={index}>{task}</li>)}
+                          </ul>
+                        </div>
+                      )}
+                      {topic.suggestedProjects && topic.suggestedProjects.length > 0 && (
+                        <div>
+                          <h4 className="mb-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            Suggested projects
+                          </h4>
+                          <ul className="list-disc space-y-2 pl-5">
+                            {topic.suggestedProjects.map((project, index) => <li key={index}>{project}</li>)}
+                          </ul>
+                        </div>
+                      )}
+                    </section>
+                  ) : null}
+
+                  {(subContent.studyMaterials?.topicNotes ||
+                    subContent.studyMaterials?.revisionPoints?.length > 0) && (
+                    <section className="lesson-section" aria-labelledby="lesson-summary-heading">
+                      <h3 id="lesson-summary-heading" className="lesson-section-heading">
+                        Summary and revision
+                      </h3>
+                      {subContent.studyMaterials.topicNotes && (
+                        <p className="whitespace-pre-line">{subContent.studyMaterials.topicNotes}</p>
+                      )}
+                      {subContent.studyMaterials.revisionPoints?.length > 0 && (
+                        <ul className="mt-4 list-disc space-y-2 pl-5">
+                          {subContent.studyMaterials.revisionPoints.map((point, index) => (
+                            <li key={index}>{point}</li>
+                          ))}
+                        </ul>
+                      )}
                     </section>
                   )}
                 </article>
@@ -1357,6 +1184,51 @@ export function TopicLearningPage() {
                   </span>
                 )}
               </div>
+
+              <nav
+                className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5 dark:border-slate-800"
+                aria-label="Lesson navigation"
+              >
+                <button
+                  type="button"
+                  disabled={!previousSubtopic || generatingContent || markingComplete}
+                  onClick={() => previousSubtopic && void handleSelectSubtopic(previousSubtopic)}
+                  aria-label={previousSubtopic ? `Previous lesson: ${previousSubtopic.title}` : 'No previous lesson'}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  Previous lesson
+                </button>
+                {nextSubtopic ? (
+                  <button
+                    type="button"
+                    disabled={generatingContent || markingComplete}
+                    onClick={() => void handleSelectSubtopic(nextSubtopic)}
+                    aria-label={`Next lesson: ${nextSubtopic.title}`}
+                    className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Next lesson
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                ) : assessmentUnlocked ? (
+                  <Link
+                    to={`/roadmaps/${roadmap.id}/topics/${topic.id}/assessment`}
+                    className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+                  >
+                    Take Topic Quiz
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    className="inline-flex cursor-not-allowed items-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-500 disabled:opacity-70 dark:border-slate-700 dark:text-slate-400"
+                  >
+                    <Lock className="h-4 w-4" />
+                    Complete lesson to continue
+                  </button>
+                )}
+              </nav>
             </div>
           )}
 
@@ -1400,46 +1272,6 @@ export function TopicLearningPage() {
             )}
           </section>
             </div>
-
-            <aside className="lesson-tutor-sidebar" aria-label="Contextual AI Tutor">
-              <div className="lesson-tutor-sidebar-inner">
-                <p className="lesson-tutor-eyebrow">
-                  <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
-                  PathCraft AI Tutor
-                </p>
-                <h2 className="mt-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Questions about this lesson?
-                </h2>
-                <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                  Get explanations and examples for <span className="font-medium">{activeSubtopic?.title || topic.title}</span>.
-                </p>
-                <Link to={getTutorHref()} className="lesson-tutor-open">
-                  <MessageSquare aria-hidden="true" className="h-3.5 w-3.5" />
-                  Open AI Tutor
-                  <ArrowRight aria-hidden="true" className="ml-auto h-3.5 w-3.5" />
-                </Link>
-                <div className="mt-5">
-                  <p className="lesson-tutor-suggestions-label">Try asking</p>
-                  <nav aria-label="Suggested tutor questions">
-                    {QUICK_PROMPTS.slice(0, 3).map((prompt) => {
-                      const contextualPrompt = activeSubtopic
-                        ? `${prompt} Focus on the subtopic "${activeSubtopic.title}".`
-                        : prompt;
-                      return (
-                        <Link
-                          key={prompt}
-                          to={getTutorHref(contextualPrompt)}
-                          className="lesson-tutor-suggestion"
-                        >
-                          <span>{prompt}</span>
-                          <ArrowRight aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0" />
-                        </Link>
-                      );
-                    })}
-                  </nav>
-                </div>
-              </div>
-            </aside>
           </div>
         </div>
       )}

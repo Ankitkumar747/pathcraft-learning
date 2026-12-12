@@ -12,6 +12,17 @@ import {
 import type { ChatMessage, Conversation, Roadmap, Topic } from '../types/models';
 import { formatFriendlyError } from '../utils/errorFormat';
 
+interface AIAssistantWidgetProps {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  context?: {
+    roadmapId: string;
+    topicId: string;
+    topicTitle: string;
+    subtopicTitle: string;
+  };
+}
+
 export const QUICK_PROMPTS = [
   'Explain this topic in simpler terms with a real-life analogy.',
   'Walk me through a practical example step by step.',
@@ -38,15 +49,25 @@ function renderAssistantText(text: string) {
   });
 }
 
-export function AIAssistantWidget() {
+export function AIAssistantWidget({
+  open: controlledOpen,
+  onOpenChange,
+  context,
+}: AIAssistantWidgetProps) {
   const { user } = useAuth();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const initialRoadmapId = searchParams.get('roadmapId') || '';
-  const initialTopicId = searchParams.get('topicId') || '';
+  const initialRoadmapId = context?.roadmapId || searchParams.get('roadmapId') || '';
+  const initialTopicId = context?.topicId || searchParams.get('topicId') || '';
   const initialPrompt = (searchParams.get('prompt') || '').slice(0, 500);
 
-  const [open, setOpen] = useState(location.pathname === '/assistant');
+  const [internalOpen, setInternalOpen] = useState(location.pathname === '/assistant');
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (next: boolean | ((current: boolean) => boolean)) => {
+    const value = typeof next === 'function' ? next(open) : next;
+    if (controlledOpen === undefined) setInternalOpen(value);
+    onOpenChange?.(value);
+  };
   const [roadmaps, setRoadmaps] = useState<Roadmap[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [selectedRoadmapId, setSelectedRoadmapId] = useState(initialRoadmapId);
@@ -61,10 +82,50 @@ export function AIAssistantWidget() {
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const seededPromptRef = useRef<string | null>(null);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (location.pathname === '/assistant') setOpen(true);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!context) return;
+    setSelectedRoadmapId(context.roadmapId);
+    setSelectedTopicId(context.topicId);
+  }, [context?.roadmapId, context?.topicId]);
+
+  useEffect(() => {
+    if (!open) return;
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButtonRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab' || !drawerRef.current) return;
+      const focusable = drawerRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), textarea:not(:disabled), select:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])'
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      if (previousFocusRef.current?.isConnected) previousFocusRef.current.focus();
+    };
+  }, [open]);
 
   useEffect(() => {
     if (location.pathname !== '/assistant') {
@@ -193,7 +254,9 @@ export function AIAssistantWidget() {
         roadmapMode: activeRoadmap.mode,
         topicTitle: activeTopic.title,
         subtopics: activeTopic.subtopics,
-        topicContext,
+        topicContext: context?.subtopicTitle
+          ? `${topicContext}\n\nThe learner is currently studying the subtopic "${context.subtopicTitle}". Keep the explanation focused on this lesson.`
+          : topicContext,
         message: userMessage.text,
         history: messages.map((message) => ({ role: message.role, text: message.text })),
       });
@@ -231,10 +294,21 @@ export function AIAssistantWidget() {
   return (
     <>
       {open && (
-        <section
-          aria-label="PathCraft AI Tutor chat"
-          className="fixed right-3 bottom-20 z-[70] flex h-[min(660px,calc(100dvh-7rem))] min-h-[420px] w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xl shadow-slate-950/20 dark:border-slate-700 dark:bg-slate-900 sm:right-6 sm:bottom-24 sm:w-[400px]"
-        >
+        <div className="fixed inset-0 z-[70] flex justify-end bg-slate-950/35">
+          <button
+            type="button"
+            className="absolute inset-0 cursor-default"
+            onClick={() => setOpen(false)}
+            aria-label="Close AI Tutor drawer"
+          />
+          <section
+            aria-label="PathCraft AI Tutor chat"
+            aria-modal="true"
+            role="dialog"
+            tabIndex={-1}
+            ref={drawerRef}
+            className="relative flex h-dvh w-full flex-col overflow-hidden border-l border-slate-200 bg-white shadow-2xl shadow-slate-950/20 dark:border-slate-700 dark:bg-slate-900 sm:max-w-[430px]"
+          >
           <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-950/60">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
@@ -243,13 +317,18 @@ export function AIAssistantWidget() {
               <div className="min-w-0">
                 <p className="text-sm font-bold text-slate-900 dark:text-slate-100">PathCraft AI Tutor</p>
                 <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                  {activeTopic ? `Learning: ${activeTopic.title}` : 'Your personal learning assistant'}
+                  {context?.subtopicTitle
+                    ? `Lesson: ${context.subtopicTitle}`
+                    : activeTopic
+                      ? `Learning: ${activeTopic.title}`
+                      : 'Your personal learning assistant'}
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
+              ref={closeButtonRef}
               aria-label="Close AI Tutor"
               className="rounded-lg p-2 text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
             >
@@ -452,19 +531,10 @@ export function AIAssistantWidget() {
               )}
             </>
           )}
-        </section>
+          </section>
+        </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        aria-label={open ? 'Close AI Tutor' : 'Open AI Tutor'}
-        aria-expanded={open}
-        className="fixed bottom-4 right-4 z-[70] flex h-14 w-14 items-center justify-center rounded-full bg-blue-600 text-white shadow-xl shadow-blue-900/25 transition-transform hover:bg-blue-700 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-blue-500/30 sm:bottom-6 sm:right-6"
-      >
-        {open ? <X className="h-6 w-6" /> : <Bot className="h-6 w-6" />}
-      </button>
-      {!open && <span className="sr-only">Open the PathCraft AI Tutor chat widget.</span>}
     </>
   );
 }
