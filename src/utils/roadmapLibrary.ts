@@ -21,13 +21,33 @@ export function getTimestampMillis(value: unknown): number {
     timestamp = value.getTime();
   } else if (typeof value === 'string' || typeof value === 'number') {
     timestamp = new Date(value).getTime();
-  } else if (
-    typeof value === 'object' &&
-    value !== null &&
-    'seconds' in value &&
-    typeof value.seconds === 'number'
-  ) {
-    timestamp = value.seconds * 1000;
+  } else if (typeof value === 'object' && value !== null) {
+    if ('toMillis' in value && typeof value.toMillis === 'function') {
+      const millis: unknown = value.toMillis();
+      if (typeof millis === 'number' && Number.isFinite(millis)) timestamp = millis;
+    }
+
+    if (timestamp === null && 'toDate' in value && typeof value.toDate === 'function') {
+      const date: unknown = value.toDate();
+      if (date instanceof Date) timestamp = date.getTime();
+    }
+
+    if (timestamp === null) {
+      const seconds = 'seconds' in value ? value.seconds : '_seconds' in value ? value._seconds : null;
+      const nanoseconds =
+        'nanoseconds' in value
+          ? value.nanoseconds
+          : '_nanoseconds' in value
+            ? value._nanoseconds
+            : 0;
+      if (typeof seconds === 'number' && Number.isFinite(seconds)) {
+        timestamp =
+          seconds * 1000 +
+          (typeof nanoseconds === 'number' && Number.isFinite(nanoseconds)
+            ? nanoseconds / 1_000_000
+            : 0);
+      }
+    }
   }
   return timestamp !== null && Number.isFinite(timestamp) ? timestamp : 0;
 }
@@ -137,6 +157,25 @@ function compareByCreation(a: Roadmap, b: Roadmap, direction: 'newest' | 'oldest
   return direction === 'newest'
     ? bCreated - aCreated || a.title.localeCompare(b.title)
     : aCreated - bCreated || a.title.localeCompare(b.title);
+}
+
+export function sortRoadmapsByRecentActivity(
+  roadmaps: Roadmap[],
+  activityByRoadmap: Map<string, number>
+): Roadmap[] {
+  return [...roadmaps].sort((a, b) => {
+    const aCreated = getCreatedAt(a);
+    const bCreated = getCreatedAt(b);
+    const aRecentActivity = Math.max(aCreated, activityByRoadmap.get(a.id) || 0);
+    const bRecentActivity = Math.max(bCreated, activityByRoadmap.get(b.id) || 0);
+
+    return (
+      bRecentActivity - aRecentActivity ||
+      bCreated - aCreated ||
+      a.title.localeCompare(b.title) ||
+      a.id.localeCompare(b.id)
+    );
+  });
 }
 
 export function sortRoadmaps(

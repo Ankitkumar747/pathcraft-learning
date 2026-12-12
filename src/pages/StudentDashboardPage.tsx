@@ -44,6 +44,7 @@ import {
   getTimestampMillis,
   selectContinueRoadmap,
   sortRoadmaps,
+  sortRoadmapsByRecentActivity,
   type RoadmapSortOption,
 } from '../utils/roadmapLibrary';
 
@@ -379,18 +380,16 @@ export function StudentDashboardPage() {
     : null;
   const recentSkillRoadmaps = useMemo(
     () =>
-      sortRoadmaps(
+      sortRoadmapsByRecentActivity(
         roadmaps.filter((roadmap) => roadmap.mode === 'skill'),
-        'recent',
         activityByRoadmap
       ).slice(0, 2),
     [roadmaps, activityByRoadmap]
   );
   const recentAcademicRoadmaps = useMemo(
     () =>
-      sortRoadmaps(
+      sortRoadmapsByRecentActivity(
         roadmaps.filter((roadmap) => roadmap.mode === 'academic'),
-        'recent',
         activityByRoadmap
       ).slice(0, 2),
     [roadmaps, activityByRoadmap]
