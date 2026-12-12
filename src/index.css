@@ -350,27 +350,6 @@ textarea:focus-visible {
   outline-offset: 3px;
 }
 
-:is(button, a)[class*='bg-blue-600'],
-:is(button, a)[class*='bg-blue-700'],
-:is(button, a)[class*='bg-indigo-600'],
-:is(button, a)[class*='bg-indigo-700'],
-:is(button, a)[class*='bg-emerald-700'],
-:is(button, a)[class*='bg-green-700'],
-:is(button, a)[class*='bg-amber-700'] {
-  background-color: var(--app-primary);
-  color: #fff;
-}
-
-:is(button, a)[class*='bg-blue-600']:hover:not(:disabled),
-:is(button, a)[class*='bg-blue-700']:hover:not(:disabled),
-:is(button, a)[class*='bg-indigo-600']:hover:not(:disabled),
-:is(button, a)[class*='bg-indigo-700']:hover:not(:disabled),
-:is(button, a)[class*='bg-emerald-700']:hover:not(:disabled),
-:is(button, a)[class*='bg-green-700']:hover:not(:disabled),
-:is(button, a)[class*='bg-amber-700']:hover:not(:disabled) {
-  background-color: var(--app-primary-hover);
-}
-
 .bg-dot-grid {
   background-image:
     linear-gradient(rgba(100, 116, 139, 0.06) 1px, transparent 1px),

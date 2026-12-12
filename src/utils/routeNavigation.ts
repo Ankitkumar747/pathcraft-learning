@@ -22,6 +22,23 @@ export interface RouteNavigation {
   breadcrumbs: BreadcrumbItem[];
 }
 
+export function resolveSafeReturnRoute(value: unknown, fallback: string): string {
+  if (
+    typeof value !== 'string' ||
+    !value.startsWith('/') ||
+    value.startsWith('//') ||
+    value.includes('\\')
+  ) {
+    return fallback;
+  }
+  return value;
+}
+
+export function isRouteWithinPath(route: string, basePath: string): boolean {
+  const pathname = route.split(/[?#]/, 1)[0];
+  return pathname === basePath || pathname.startsWith(`${basePath}/`);
+}
+
 function getReturnRoute(state: unknown, currentPath: string): string | null {
   if (!state || typeof state !== 'object' || !('from' in state)) return null;
   const from = state.from;
@@ -69,7 +86,7 @@ export function resolveRouteNavigation(
     return {
       backTo: '/dashboard',
       backLabel: 'Dashboard',
-      breadcrumbs: [dashboardCrumb, { label: 'Create Roadmap' }],
+      breadcrumbs: [{ label: 'Create Roadmap' }],
     };
   }
   if (pathname === '/create-roadmap/skill' || pathname === '/create-roadmap/syllabus') {
@@ -84,7 +101,7 @@ export function resolveRouteNavigation(
     return {
       backTo: '/dashboard',
       backLabel: 'Dashboard',
-      breadcrumbs: [dashboardCrumb, { label: 'Profile' }],
+      breadcrumbs: [{ label: 'Profile' }],
     };
   }
   if (pathname === '/assistant') {

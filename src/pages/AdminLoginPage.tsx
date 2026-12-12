@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Compass, LogIn, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { formatFriendlyError } from '../utils/errorFormat';
+import { isRouteWithinPath, resolveSafeReturnRoute } from '../utils/routeNavigation';
 
 export function AdminLoginPage() {
   const {
@@ -18,6 +19,10 @@ export function AdminLoginPage() {
     logout,
   } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const locationState = location.state as { from?: unknown } | null;
+  const requestedRoute = resolveSafeReturnRoute(locationState?.from, '/admin');
+  const returnTo = isRouteWithinPath(requestedRoute, '/admin') ? requestedRoute : '/admin';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,9 +31,9 @@ export function AdminLoginPage() {
 
   useEffect(() => {
     if (!authLoading && user && isAdmin) {
-      navigate('/admin', { replace: true });
+      navigate(returnTo, { replace: true });
     }
-  }, [authLoading, isAdmin, navigate, user]);
+  }, [authLoading, isAdmin, navigate, returnTo, user]);
 
   useEffect(() => {
     if (googleSignInError) {
@@ -55,7 +60,7 @@ export function AdminLoginPage() {
     setSubmitting(true);
     try {
       await signInWithEmail(email.trim(), password);
-      navigate('/admin', { replace: true });
+      navigate(returnTo, { replace: true });
     } catch (err) {
       setError(formatFriendlyError(err, 'Admin sign-in failed.'));
     } finally {

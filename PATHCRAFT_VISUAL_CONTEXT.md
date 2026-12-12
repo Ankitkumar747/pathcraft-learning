@@ -2,6 +2,8 @@
 
 This is a source-derived supplement to `PATHCRAFT_COMPLETE_UI_UX_CONTEXT.md`. It records the current visual system, layout JSX patterns, responsive behavior, page compositions, and visible states only; product architecture, route authorization, data schemas, and feature explanations belong in the existing context document.
 
+> **Phase 1 update:** This file records the visual baseline before the Phase 1 shell refinements. The learner navigation, explicit workspace logo destinations, account menu, System appearance option, semantic color behavior, and tutor reopen control have since changed. See `PHASE_1_IMPLEMENTATION_REPORT.md` for the current implementation and its verification status before using baseline-specific descriptions below.
+
 ## Evidence and screenshot status
 
 - Reviewed the actual source for the pages and shared components inventoried below.

@@ -293,6 +293,17 @@ export function AIAssistantWidget({
 
   return (
     <>
+      {!open && location.pathname === '/assistant' && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Open AI Tutor"
+          aria-haspopup="dialog"
+          className="fixed bottom-5 right-5 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-700 text-white shadow-lg transition-colors hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+        >
+          <Bot aria-hidden="true" className="h-5 w-5" />
+        </button>
+      )}
       {open && (
         <div className="fixed inset-0 z-[70] flex justify-end bg-slate-950/35">
           <button

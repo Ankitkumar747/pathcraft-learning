@@ -54,6 +54,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-[4.5rem] shrink-0 items-center border-b border-zinc-200 px-5 dark:border-zinc-800">
         <BrandHomeLink
+          to="/admin"
           onClick={() => setMobileOpen(false)}
           className="flex items-center gap-3 whitespace-nowrap text-base font-bold tracking-tight text-zinc-950 dark:text-white"
         >

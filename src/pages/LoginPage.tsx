@@ -4,6 +4,7 @@ import { Compass, LogIn } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { formatFriendlyError } from '../utils/errorFormat';
+import { isRouteWithinPath, resolveSafeReturnRoute } from '../utils/routeNavigation';
 
 export function LoginPage() {
   const {
@@ -17,7 +18,8 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const locationState = location.state as { from?: string; email?: string; message?: string } | null;
-  const from = locationState?.from || '/dashboard';
+  const requestedRoute = resolveSafeReturnRoute(locationState?.from, '/dashboard');
+  const from = isRouteWithinPath(requestedRoute, '/admin') ? '/dashboard' : requestedRoute;
 
   const [email, setEmail] = useState(locationState?.email || '');
   const [password, setPassword] = useState('');

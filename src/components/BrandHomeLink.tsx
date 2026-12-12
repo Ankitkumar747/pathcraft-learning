@@ -1,29 +1,27 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
 
 interface BrandHomeLinkProps {
   children: ReactNode;
   className: string;
+  to: string;
   onClick?: () => void;
   title?: string;
 }
 
-export function BrandHomeLink({ children, className, onClick, title }: BrandHomeLinkProps) {
-  const { user, isAdmin } = useAuth();
+export function BrandHomeLink({ children, className, to, onClick, title }: BrandHomeLinkProps) {
   const location = useLocation();
-  const homePath = user ? (isAdmin ? '/admin' : '/dashboard') : '/';
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     onClick?.();
-    if (location.pathname === homePath && !location.search && !location.hash) {
+    if (location.pathname === to && !location.search && !location.hash) {
       event.preventDefault();
     }
   };
 
   return (
     <Link
-      to={homePath}
+      to={to}
       onClick={handleClick}
       aria-label="PathCraft Home"
       title={title}

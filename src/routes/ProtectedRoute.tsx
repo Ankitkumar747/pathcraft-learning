@@ -22,7 +22,8 @@ export function ProtectedRoute({
   }
 
   if (!user) {
-    return <Navigate to={requireAdmin ? '/admin/login' : '/login'} state={{ from: location.pathname }} replace />;
+    const from = `${location.pathname}${location.search}${location.hash}`;
+    return <Navigate to={requireAdmin ? '/admin/login' : '/login'} state={{ from }} replace />;
   }
 
   if (requireAdmin && !isAdmin) {
