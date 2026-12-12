@@ -1,139 +1,168 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  BookOpen,
+  ArrowLeft,
+  ArrowRight,
   CheckCircle2,
+  ChevronDown,
   FileUp,
-  Loader2,
+  LoaderCircle,
   Plus,
-  SlidersHorizontal,
   Sparkles,
   Trash2,
-  Zap,
+  X,
 } from 'lucide-react';
+import { Button, PageContainer, PageHeader, StatusMessage } from '../components/PagePrimitives';
+import { CreationStepIndicator } from '../components/CreationStepIndicator';
 import { DashboardLayout } from '../layouts/DashboardLayout';
-import { PageContainer, PageHeader } from '../components/PagePrimitives';
 import { useAuth } from '../context/AuthContext';
-import { apiClient } from '../services/apiClient';
 import {
-  cloneTemplateToUserRoadmap,
-  createRoadmapWithTopics,
-  getRoadmapTemplates,
-  uploadSyllabusFile,
-} from '../services/firestoreService';
+  createInitialSyllabusRoadmapDraft,
+  useRoadmapCreationDrafts,
+} from '../context/RoadmapCreationDraftContext';
+import { apiClient } from '../services/apiClient';
+import { createRoadmapWithTopics, uploadSyllabusFile } from '../services/firestoreService';
 import { generateSafeId } from '../firebase/schemaConstants';
-import type { ExtractedSyllabus, RoadmapTemplate } from '../types/models';
+import type { ExtractedSyllabus } from '../types/models';
 import { formatFriendlyError } from '../utils/errorFormat';
+import { mapAcademicTemplateToSyllabus } from '../utils/roadmapTemplates';
+
+const MAX_PDF_SIZE = 10 * 1024 * 1024;
+
+function formatFileSize(bytes: number): string {
+  return bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getTopicCount(syllabus: ExtractedSyllabus): number {
+  return syllabus.units.reduce((total, unit) => total + unit.topics.length, 0);
+}
+
+function getSubtopicCount(syllabus: ExtractedSyllabus): number {
+  return syllabus.units.reduce(
+    (total, unit) =>
+      total + unit.topics.reduce((topicTotal, topic) => topicTotal + topic.subtopics.length, 0),
+    0
+  );
+}
 
 export function CreateSyllabusRoadmapPage() {
   const { user } = useAuth();
+  const { syllabusDraft, setSyllabusDraft } = useRoadmapCreationDrafts();
   const navigate = useNavigate();
-
-  const [activeSection, setActiveSection] = useState<'existing' | 'generate'>('existing');
-  const [subjectName, setSubjectName] = useState('');
-  const [inputMode, setInputMode] = useState<'pdf' | 'text'>('pdf');
-  const [syllabusText, setSyllabusText] = useState('');
-  const [pdfFile, setPdfFile] = useState<File | null>(null);
-  const [pdfBase64, setPdfBase64] = useState<string | null>(null);
-
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [cacheNotice, setCacheNotice] = useState<string | null>(null);
+  const [expandedUnitIds, setExpandedUnitIds] = useState<Set<string>>(new Set());
 
-  const [academicTemplates, setAcademicTemplates] = useState<RoadmapTemplate[]>([]);
-  const [loadingTemplates, setLoadingTemplates] = useState(true);
-  const [cloningId, setCloningId] = useState<string | null>(null);
-  const [reviewed, setReviewed] = useState<ExtractedSyllabus | null>(null);
+  const {
+    subjectName,
+    inputMode,
+    syllabusText,
+    pdfFile,
+    pdfBase64,
+    reviewed,
+    cacheNotice,
+    step,
+    templateToLoad,
+  } = syllabusDraft;
 
   useEffect(() => {
-    getRoadmapTemplates()
-      .then((all) => setAcademicTemplates(all.filter((t) => t.mode === 'academic')))
-      .catch((err) => setError(formatFriendlyError(err, 'Unable to load existing academic roadmaps.')))
-      .finally(() => setLoadingTemplates(false));
-  }, []);
-
-  const handleStartTemplate = async (tpl: RoadmapTemplate) => {
-    if (!user || cloningId) return;
+    if (!templateToLoad || templateToLoad.mode !== 'academic') return;
+    const mappedSyllabus = mapAcademicTemplateToSyllabus(templateToLoad);
+    setSyllabusDraft((current) => ({
+      ...current,
+      subjectName: templateToLoad.subjectOrSkill,
+      inputMode: 'pdf',
+      syllabusText: '',
+      pdfFile: null,
+      pdfBase64: null,
+      reviewed: mappedSyllabus,
+      cacheNotice: null,
+      step: 'review',
+      templateToLoad: null,
+    }));
+    setExpandedUnitIds(new Set(mappedSyllabus.units[0] ? [mappedSyllabus.units[0].id] : []));
     setError(null);
-    setCloningId(tpl.id);
-    try {
-      const roadmapId = await cloneTemplateToUserRoadmap(user.uid, tpl);
-      navigate(`/roadmaps/${roadmapId}`, { state: { from: '/create-roadmap/syllabus' } });
-    } catch (err) {
-      setError(formatFriendlyError(err, 'Unable to start pre-stored syllabus roadmap.'));
-      setCloningId(null);
+  }, [setSyllabusDraft, templateToLoad]);
+
+  const hasUnsavedSyllabus =
+    Boolean(subjectName.trim()) ||
+    Boolean(syllabusText.trim()) ||
+    Boolean(pdfFile) ||
+    Boolean(reviewed);
+
+  useEffect(() => {
+    if (!hasUnsavedSyllabus) return;
+    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeLeaving);
+    return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
+  }, [hasUnsavedSyllabus]);
+
+  useEffect(() => {
+    const firstUnitId = reviewed?.units[0]?.id;
+    if (firstUnitId) {
+      setExpandedUnitIds((current) => (current.size ? current : new Set([firstUnitId])));
     }
+  }, [reviewed?.units[0]?.id]);
+
+  const updateSubjectName = (value: string) => {
+    setSyllabusDraft((current) => ({
+      ...current,
+      subjectName: value,
+      reviewed: current.reviewed
+        ? { ...current.reviewed, subjectName: value }
+        : current.reviewed,
+    }));
   };
 
-  const handleLoadIntoEditor = (tpl: RoadmapTemplate) => {
-    setError(null);
-    setActiveSection('generate');
-    setSubjectName(tpl.subjectOrSkill);
-    const prereqTopics = tpl.stagesOrUnits
-      .flatMap((s) => s.topics.filter((t) => t.isPrerequisiteBridge))
-      .map((t) => ({
-        id: generateSafeId('pre'),
-        title: t.title,
-        description: t.description || '',
-        subtopics: t.subtopics || [],
-        learningObjectives: t.learningObjectives || [],
-        included: true,
-      }));
-    const regularUnits = tpl.stagesOrUnits
-      .map((s, idx) => ({
-        id: generateSafeId(`unit${idx}`),
-        title: s.title,
-        topics: s.topics
-          .filter((t) => !t.isPrerequisiteBridge)
-          .map((t) => ({
-            id: generateSafeId('top'),
-            title: t.title,
-            description: t.description || '',
-            subtopics: t.subtopics || [],
-            learningObjectives: t.learningObjectives || [],
-          })),
-      }))
-      .filter((u) => u.topics.length > 0);
-
-    setReviewed({
-      subjectName: tpl.subjectOrSkill,
-      units: regularUnits,
-      prerequisiteConcepts: prereqTopics,
-    });
-  };
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
     if (!file) return;
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
       setError('Please select a valid PDF file.');
+      event.target.value = '';
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
+    if (file.size > MAX_PDF_SIZE) {
       setError('PDF size must be under 10 MB.');
+      event.target.value = '';
       return;
     }
-    setError(null);
-    setPdfFile(file);
 
+    setError(null);
+    setSyllabusDraft((current) => ({ ...current, pdfFile: file, pdfBase64: null }));
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = String(reader.result || '');
       const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
-      setPdfBase64(base64);
+      setSyllabusDraft((current) =>
+        current.pdfFile === file ? { ...current, pdfBase64: base64 } : current
+      );
     };
+    reader.onerror = () => setError('Unable to read the selected PDF file.');
     reader.readAsDataURL(file);
   };
 
-  const handleExtract = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const removePdf = () => {
+    setSyllabusDraft((current) => ({ ...current, pdfFile: null, pdfBase64: null }));
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleExtract = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     if (!subjectName.trim()) {
       setError('Please enter the subject name.');
       return;
     }
     if (inputMode === 'pdf' && !pdfBase64) {
-      setError('Please upload a syllabus PDF or switch to Paste Text.');
+      setError('Please upload a syllabus PDF or switch to Paste syllabus text.');
       return;
     }
     if (inputMode === 'text' && syllabusText.trim().length < 20) {
@@ -142,7 +171,7 @@ export function CreateSyllabusRoadmapPage() {
     }
 
     setError(null);
-    setCacheNotice(null);
+    setSyllabusDraft((current) => ({ ...current, cacheNotice: null }));
     setExtracting(true);
     try {
       const result = await apiClient.extractSyllabus({
@@ -151,78 +180,112 @@ export function CreateSyllabusRoadmapPage() {
         pdfBase64: inputMode === 'pdf' ? pdfBase64 || undefined : undefined,
         pdfMimeType: 'application/pdf',
       });
-      const res = result.value;
-      setCacheNotice(
-        result.cacheWarning ||
-          (result.cacheHit ? 'Loaded your saved syllabus extraction; no AI regeneration was needed.' : null)
-      );
-
-      setReviewed({
-        subjectName: res.subjectName || subjectName.trim(),
-        units: (res.units || []).map((u, idx) => ({
-          id: generateSafeId(`unit${idx}`),
-          title: u.title,
-          topics: (u.topics || []).map((t) => ({
+      const response = result.value;
+      const nextReview: ExtractedSyllabus = {
+        subjectName: response.subjectName || subjectName.trim(),
+        units: (response.units || []).map((unit, unitIndex) => ({
+          id: generateSafeId(`unit${unitIndex}`),
+          title: unit.title,
+          description: '',
+          order: unitIndex,
+          topics: (unit.topics || []).map((topic) => ({
             id: generateSafeId('top'),
-            title: t.title,
-            description: t.description || '',
-            subtopics: t.subtopics || [],
-            learningObjectives: t.learningObjectives || [],
+            title: topic.title,
+            description: topic.description || '',
+            subtopics: topic.subtopics || [],
+            learningObjectives: topic.learningObjectives || [],
           })),
         })),
-        prerequisiteConcepts: (res.prerequisiteConcepts || []).map((p) => ({
+        prerequisiteConcepts: (response.prerequisiteConcepts || []).map((prerequisite) => ({
           id: generateSafeId('pre'),
-          title: p.title,
-          description: p.description || '',
-          subtopics: p.subtopics || [],
-          learningObjectives: p.learningObjectives || [],
+          title: prerequisite.title,
+          description: prerequisite.description || '',
+          subtopics: prerequisite.subtopics || [],
+          learningObjectives: prerequisite.learningObjectives || [],
           included: true,
         })),
-      });
-    } catch (err) {
-      setError(formatFriendlyError(err, 'Unable to extract syllabus.'));
+      };
+      setSyllabusDraft((current) => ({
+        ...current,
+        subjectName: nextReview.subjectName,
+        reviewed: nextReview,
+        cacheNotice:
+          result.cacheWarning ||
+          (result.cacheHit
+            ? 'Loaded your saved syllabus extraction; no AI regeneration was needed.'
+            : null),
+        step: 'review',
+      }));
+      setExpandedUnitIds(new Set(nextReview.units[0] ? [nextReview.units[0].id] : []));
+    } catch (cause) {
+      setError(formatFriendlyError(cause, 'Unable to analyze the syllabus.'));
     } finally {
       setExtracting(false);
     }
   };
 
-  // Editing handlers on the extracted syllabus before confirmation
   const updateUnitTitle = (unitId: string, title: string) => {
-    if (!reviewed) return;
-    setReviewed({
-      ...reviewed,
-      units: reviewed.units.map((u) => (u.id === unitId ? { ...u, title } : u)),
+    setSyllabusDraft((current) => {
+      if (!current.reviewed) return current;
+      return {
+        ...current,
+        reviewed: {
+          ...current.reviewed,
+          units: current.reviewed.units.map((unit) =>
+            unit.id === unitId ? { ...unit, title } : unit
+          ),
+        },
+      };
     });
   };
 
   const addUnit = () => {
-    if (!reviewed) return;
-    setReviewed({
-      ...reviewed,
-      units: [
-        ...reviewed.units,
-        {
-          id: generateSafeId('unit'),
-          title: `Unit ${reviewed.units.length + 1}: New Unit`,
-          topics: [
+    const unitId = generateSafeId('unit');
+    setSyllabusDraft((current) => {
+      if (!current.reviewed) return current;
+      return {
+        ...current,
+        reviewed: {
+          ...current.reviewed,
+          units: [
+            ...current.reviewed.units,
             {
-              id: generateSafeId('top'),
-              title: 'New Topic',
+              id: unitId,
+              title: `Unit ${current.reviewed.units.length + 1}: New Unit`,
               description: '',
-              subtopics: ['Core Concept'],
-              learningObjectives: ['Understand core principles'],
+              order: current.reviewed.units.length,
+              topics: [
+                {
+                  id: generateSafeId('top'),
+                  title: 'New Topic',
+                  description: '',
+                  subtopics: ['Core Concept'],
+                  learningObjectives: ['Understand core principles'],
+                },
+              ],
             },
           ],
         },
-      ],
+      };
     });
+    setExpandedUnitIds((current) => new Set([...current, unitId]));
   };
 
   const removeUnit = (unitId: string) => {
-    if (!reviewed || reviewed.units.length <= 1) return;
-    setReviewed({
-      ...reviewed,
-      units: reviewed.units.filter((u) => u.id !== unitId),
+    setSyllabusDraft((current) => {
+      if (!current.reviewed || current.reviewed.units.length <= 1) return current;
+      return {
+        ...current,
+        reviewed: {
+          ...current.reviewed,
+          units: current.reviewed.units.filter((unit) => unit.id !== unitId),
+        },
+      };
+    });
+    setExpandedUnitIds((current) => {
+      const next = new Set(current);
+      next.delete(unitId);
+      return next;
     });
   };
 
@@ -231,83 +294,107 @@ export function CreateSyllabusRoadmapPage() {
     topicId: string,
     patch: Partial<{ title: string; description: string; subtopicsText: string }>
   ) => {
-    if (!reviewed) return;
-    setReviewed({
-      ...reviewed,
-      units: reviewed.units.map((u) => {
-        if (u.id !== unitId) return u;
-        return {
-          ...u,
-          topics: u.topics.map((t) => {
-            if (t.id !== topicId) return t;
+    setSyllabusDraft((current) => {
+      if (!current.reviewed) return current;
+      return {
+        ...current,
+        reviewed: {
+          ...current.reviewed,
+          units: current.reviewed.units.map((unit) => {
+            if (unit.id !== unitId) return unit;
             return {
-              ...t,
-              ...(patch.title !== undefined ? { title: patch.title } : {}),
-              ...(patch.description !== undefined ? { description: patch.description } : {}),
-              ...(patch.subtopicsText !== undefined
-                ? {
-                    subtopics: patch.subtopicsText
-                      .split(',')
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                  }
-                : {}),
+              ...unit,
+              topics: unit.topics.map((topic) => {
+                if (topic.id !== topicId) return topic;
+                return {
+                  ...topic,
+                  ...(patch.title !== undefined ? { title: patch.title } : {}),
+                  ...(patch.description !== undefined ? { description: patch.description } : {}),
+                  ...(patch.subtopicsText !== undefined
+                    ? {
+                        subtopics: patch.subtopicsText
+                          .split(',')
+                          .map((subtopic) => subtopic.trim())
+                          .filter(Boolean),
+                      }
+                    : {}),
+                };
+              }),
             };
           }),
-        };
-      }),
+        },
+      };
     });
   };
 
   const addTopicToUnit = (unitId: string) => {
-    if (!reviewed) return;
-    setReviewed({
-      ...reviewed,
-      units: reviewed.units.map((u) =>
-        u.id === unitId
-          ? {
-              ...u,
-              topics: [
-                ...u.topics,
-                {
-                  id: generateSafeId('top'),
-                  title: 'New Syllabus Topic',
-                  description: '',
-                  subtopics: ['Key concept'],
-                  learningObjectives: ['Master topic fundamentals'],
-                },
-              ],
-            }
-          : u
-      ),
+    setSyllabusDraft((current) => {
+      if (!current.reviewed) return current;
+      return {
+        ...current,
+        reviewed: {
+          ...current.reviewed,
+          units: current.reviewed.units.map((unit) =>
+            unit.id === unitId
+              ? {
+                  ...unit,
+                  topics: [
+                    ...unit.topics,
+                    {
+                      id: generateSafeId('top'),
+                      title: 'New Syllabus Topic',
+                      description: '',
+                      subtopics: ['Key concept'],
+                      learningObjectives: ['Master topic fundamentals'],
+                    },
+                  ],
+                }
+              : unit
+          ),
+        },
+      };
     });
   };
 
   const removeTopicFromUnit = (unitId: string, topicId: string) => {
-    if (!reviewed) return;
-    setReviewed({
-      ...reviewed,
-      units: reviewed.units.map((u) =>
-        u.id === unitId
-          ? { ...u, topics: u.topics.filter((t) => t.id !== topicId) }
-          : u
-      ),
+    setSyllabusDraft((current) => {
+      if (!current.reviewed) return current;
+      return {
+        ...current,
+        reviewed: {
+          ...current.reviewed,
+          units: current.reviewed.units.map((unit) =>
+            unit.id === unitId
+              ? { ...unit, topics: unit.topics.filter((topic) => topic.id !== topicId) }
+              : unit
+          ),
+        },
+      };
     });
   };
 
-  const togglePrerequisite = (preId: string) => {
-    if (!reviewed) return;
-    setReviewed({
-      ...reviewed,
-      prerequisiteConcepts: reviewed.prerequisiteConcepts.map((p) =>
-        p.id === preId ? { ...p, included: !p.included } : p
-      ),
+  const togglePrerequisite = (prerequisiteId: string) => {
+    setSyllabusDraft((current) => {
+      if (!current.reviewed) return current;
+      return {
+        ...current,
+        reviewed: {
+          ...current.reviewed,
+          prerequisiteConcepts: current.reviewed.prerequisiteConcepts.map((prerequisite) =>
+            prerequisite.id === prerequisiteId
+              ? { ...prerequisite, included: !prerequisite.included }
+              : prerequisite
+          ),
+        },
+      };
     });
   };
 
   const handleConfirmAndCreate = async () => {
-    if (!user || !reviewed) return;
-    const validUnits = reviewed.units.filter((u) => u.title.trim() && u.topics.length > 0);
+    if (!user || !reviewed || saving) return;
+    const validUnits = reviewed.units.filter(
+      (unit) => unit.title.trim() && unit.topics.length > 0
+    );
     if (validUnits.length === 0) {
       setError('Your syllabus must have at least one unit containing at least one topic.');
       return;
@@ -322,7 +409,9 @@ export function CreateSyllabusRoadmapPage() {
         if (uploaded) storageUrl = uploaded;
       }
 
-      const includedPrereqs = reviewed.prerequisiteConcepts.filter((p) => p.included);
+      const includedPrerequisites = reviewed.prerequisiteConcepts.filter(
+        (prerequisite) => prerequisite.included
+      );
       const stagesOrUnits: Array<{
         id: string;
         title: string;
@@ -336,40 +425,50 @@ export function CreateSyllabusRoadmapPage() {
           prerequisiteTitles?: string[];
           isPrerequisiteBridge: boolean;
           learningObjectives: string[];
+          practicalTasks?: string[];
+          suggestedProjects?: string[];
         }>;
       }> = [];
 
-      if (includedPrereqs.length > 0) {
+      if (includedPrerequisites.length > 0) {
         stagesOrUnits.push({
           id: generateSafeId('prereq'),
           title: 'AI-Suggested Prerequisite Concepts (Bridge)',
           description: 'Foundational concepts recommended prior to starting syllabus units.',
           order: 0,
-          topics: includedPrereqs.map((p) => ({
-            id: p.id,
-            title: p.title,
-            description: p.description,
-            subtopics: p.subtopics,
+          topics: includedPrerequisites.map((prerequisite) => ({
+            id: prerequisite.id,
+            title: prerequisite.title,
+            description: prerequisite.description,
+            subtopics: prerequisite.subtopics,
+            prerequisiteTitles: prerequisite.prerequisiteTitles || [],
             isPrerequisiteBridge: true,
-            learningObjectives: p.learningObjectives,
+            learningObjectives: prerequisite.learningObjectives,
+            practicalTasks: prerequisite.practicalTasks || [],
+            suggestedProjects: prerequisite.suggestedProjects || [],
           })),
         });
       }
 
-      validUnits.forEach((u) => {
+      validUnits.forEach((unit) => {
         stagesOrUnits.push({
-          id: u.id,
-          title: u.title.trim(),
-          description: 'Extracted syllabus unit',
+          id: unit.id,
+          title: unit.title.trim(),
+          description: unit.description || 'Extracted syllabus unit',
           order: stagesOrUnits.length,
-          topics: u.topics.map((t) => ({
-            id: t.id,
-            title: t.title.trim() || 'Untitled Topic',
-            description: t.description,
-            subtopics: t.subtopics.length > 0 ? t.subtopics : [t.title.trim()],
+          topics: unit.topics.map((topic) => ({
+            id: topic.id,
+            title: topic.title.trim() || 'Untitled Topic',
+            description: topic.description,
+            subtopics: topic.subtopics.length > 0 ? topic.subtopics : [topic.title.trim()],
+            prerequisiteTitles: topic.prerequisiteTitles || [],
             isPrerequisiteBridge: false,
             learningObjectives:
-              t.learningObjectives.length > 0 ? t.learningObjectives : [`Understand ${t.title.trim()}`],
+              topic.learningObjectives.length > 0
+                ? topic.learningObjectives
+                : [`Understand ${topic.title.trim()}`],
+            practicalTasks: topic.practicalTasks || [],
+            suggestedProjects: topic.suggestedProjects || [],
           })),
         });
       });
@@ -384,420 +483,454 @@ export function CreateSyllabusRoadmapPage() {
         syllabusStorageUrl: storageUrl,
         stagesOrUnits,
       });
-
+      setSyllabusDraft(createInitialSyllabusRoadmapDraft());
       navigate(`/roadmaps/${roadmapId}`, { state: { from: '/create-roadmap/syllabus' } });
-    } catch (err) {
-      setError(formatFriendlyError(err, 'Unable to save academic roadmap.'));
+    } catch (cause) {
+      setError(formatFriendlyError(cause, 'Unable to save academic roadmap.'));
     } finally {
       setSaving(false);
     }
   };
 
+  const topicCount = reviewed ? getTopicCount(reviewed) : 0;
+  const subtopicCount = reviewed ? getSubtopicCount(reviewed) : 0;
+
   return (
-    <DashboardLayout breadcrumb="Create Roadmap / Academic Syllabus">
-      <PageContainer className="max-w-4xl space-y-6">
+    <DashboardLayout>
+      <PageContainer className="max-w-5xl space-y-4 sm:space-y-5">
         <PageHeader
-          title="Academic Syllabus-Based Roadmap"
-          description="Choose an existing university syllabus or upload a PDF/paste syllabus text to generate a custom academic roadmap."
+          title="Create academic roadmap"
+          description="Transform your syllabus into a structured learning journey."
         />
 
-        {error && (
-          <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
-            {error}
-          </div>
-        )}
-        {cacheNotice && (
-          <div className={`p-3 rounded-lg border text-sm ${
-            cacheNotice.startsWith('Loaded')
-              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
-              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
-          }`}>
-            {cacheNotice}
-          </div>
-        )}
+        <CreationStepIndicator
+          steps={[
+            { label: 'Add syllabus' },
+            { label: 'Review & edit' },
+            { label: 'Start learning' },
+          ]}
+          currentStep={step === 'review' && reviewed ? 1 : 0}
+        />
 
-        <div
-          role="group"
-          aria-label="Choose an academic roadmap option"
-          className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800"
-        >
-          <button
-            type="button"
-            aria-pressed={activeSection === 'existing'}
-            onClick={() => setActiveSection('existing')}
-            className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-lg transition-colors ${
-              activeSection === 'existing'
-                ? 'bg-white dark:bg-slate-950 text-emerald-700 dark:text-emerald-400 shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <BookOpen className="w-4 h-4" />
-            <span>Existing Roadmaps</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={activeSection === 'generate'}
-            onClick={() => setActiveSection('generate')}
-            className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-lg transition-colors ${
-              activeSection === 'generate'
-                ? 'bg-white dark:bg-slate-950 text-blue-700 dark:text-blue-400 shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>Generate Roadmap</span>
-          </button>
-        </div>
+        {error && <StatusMessage tone="error">{error}</StatusMessage>}
+        {cacheNotice && <StatusMessage>{cacheNotice}</StatusMessage>}
 
-        {/* Existing University Syllabus Roadmaps */}
-        {activeSection === 'existing' && (
-          <section className="p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-1 flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5" />
-                <span>Ready to start</span>
-              </p>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                Existing Academic Roadmaps
-                {!loadingTemplates && (
-                  <span className="ml-2 text-sm font-medium text-slate-500">
-                    ({academicTemplates.length})
-                  </span>
-                )}
-              </h2>
-              <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-                Start a pre-built syllabus now, or load it into the editor to customize it first.
-              </p>
-            </div>
-
-            {loadingTemplates ? (
-              <div className="py-5 text-center text-sm text-slate-500 dark:text-slate-400">
-                Loading existing academic roadmaps...
+        {step === 'review' && reviewed ? (
+          <section aria-labelledby="syllabus-review-title" className="space-y-4">
+            <header className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                    Review &amp; edit extracted curriculum
+                  </p>
+                  <h2 id="syllabus-review-title" className="mt-1 break-words text-xl font-semibold text-zinc-950 dark:text-white">
+                    {reviewed.subjectName}
+                  </h2>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setSyllabusDraft((current) => ({ ...current, step: 'configure' }))}
+                  leadingIcon={<ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />}
+                >
+                  Back to syllabus
+                </Button>
               </div>
-            ) : academicTemplates.length === 0 ? (
-              <div className="py-5 text-center text-sm text-slate-500 dark:text-slate-400">
-                No existing academic roadmaps are available right now.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {academicTemplates.map((tpl) => (
-                  <div
-                    key={tpl.id}
-                    className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col justify-between gap-3"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1">
-                        <span>{tpl.category}</span>
-                        <span className="inline-flex items-center gap-1 tabular-nums">
-                          <BookOpen className="w-3 h-3" />
-                          {tpl.topicsCount} topics
-                        </span>
-                      </div>
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-1">
-                        {tpl.subjectOrSkill}
-                      </h3>
-                      <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">
-                        {tpl.description}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={Boolean(cloningId)}
-                        onClick={() => void handleStartTemplate(tpl)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md transition-colors disabled:opacity-60"
-                      >
-                        {cloningId === tpl.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Zap className="w-3 h-3" />}
-                        <span>{cloningId === tpl.id ? 'Creating...' : 'Start Immediately'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleLoadIntoEditor(tpl)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors"
-                      >
-                        <SlidersHorizontal className="w-3 h-3" />
-                        <span>Load into Editor</span>
-                      </button>
-                    </div>
+              <dl className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { label: 'Syllabus units', value: reviewed.units.length },
+                  { label: 'Syllabus topics', value: topicCount },
+                  { label: 'Subtopics', value: subtopicCount },
+                  { label: 'Prerequisite topics', value: reviewed.prerequisiteConcepts.length },
+                ].map((item) => (
+                  <div key={item.label} className="rounded-lg bg-zinc-50 px-3 py-2 dark:bg-zinc-800/60">
+                    <dt className="text-[11px] text-zinc-500 dark:text-zinc-400">{item.label}</dt>
+                    <dd className="mt-0.5 text-sm font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                      {item.value}
+                    </dd>
                   </div>
                 ))}
-              </div>
-            )}
-          </section>
-        )}
+              </dl>
+            </header>
 
-        {activeSection === 'generate' && (
-        <section aria-labelledby="generate-syllabus-heading" className="space-y-4">
-          <div>
-            <p className="text-xs font-semibold text-blue-700 dark:text-blue-400 mb-1">Create something new</p>
-            <h2 id="generate-syllabus-heading" className="text-lg font-bold text-slate-900 dark:text-slate-100">
-              Generate from Your Syllabus
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-              Upload a PDF or paste syllabus text. Review and edit the extracted units and topics before creating your roadmap.
-            </p>
-          </div>
-
-        {/* Step 1: Upload / Paste Syllabus */}
-        <form
-          onSubmit={handleExtract}
-          className="p-5 sm:p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-5"
-        >
-          <div>
-            <label htmlFor="subject-name" className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-2">
-              Academic Subject Name
-            </label>
-            <input
-              id="subject-name"
-              type="text"
-              required
-              maxLength={160}
-              value={subjectName}
-              onChange={(e) => setSubjectName(e.target.value)}
-              placeholder="e.g., Data Structures & Algorithms, Operating Systems, Microeconomics"
-              className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-2">
-              Syllabus Input Method
-            </label>
-            <div className="inline-flex p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
-              <button
-                type="button"
-                onClick={() => setInputMode('pdf')}
-                className={`px-4 py-2 text-xs font-medium rounded-md transition-colors ${
-                  inputMode === 'pdf'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Upload PDF Document
-              </button>
-              <button
-                type="button"
-                onClick={() => setInputMode('text')}
-                className={`px-4 py-2 text-xs font-medium rounded-md transition-colors ${
-                  inputMode === 'text'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Paste Syllabus Text
-              </button>
-            </div>
-          </div>
-
-          {inputMode === 'pdf' ? (
-            <div>
-              <label
-                htmlFor="pdf-upload"
-                className="flex flex-col items-center justify-center p-6 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-blue-600 transition-colors cursor-pointer"
-              >
-                <FileUp className="w-8 h-8 text-blue-700 dark:text-blue-400 mb-2" />
-                <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                  {pdfFile ? pdfFile.name : 'Choose a syllabus PDF file (max 10 MB)'}
-                </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Uploaded PDFs are stored in Firebase Storage and parsed directly by Gemini
-                </span>
-                <input
-                  id="pdf-upload"
-                  type="file"
-                  accept="application/pdf"
-                  onChange={(e) => void handleFileChange(e)}
-                  className="sr-only"
-                />
-              </label>
-            </div>
-          ) : (
-            <div>
-              <label htmlFor="syllabus-text" className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-2">
-                Paste Syllabus Content
-              </label>
-              <textarea
-                id="syllabus-text"
-                rows={7}
-                value={syllabusText}
-                onChange={(e) => setSyllabusText(e.target.value)}
-                placeholder="Unit 1: Introduction to Operating Systems — Process management, threads, CPU scheduling..."
-                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
-              />
-            </div>
-          )}
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={extracting}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors disabled:opacity-60"
-            >
-              {extracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-              <span>{extracting ? 'Extracting Syllabus Structure...' : 'Extract Syllabus for Review'}</span>
-            </button>
-          </div>
-        </form>
-
-        {/* Step 2: Mandatory Learner Review & Editing */}
-        {reviewed && (
-          <section className="p-5 sm:p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-6">
-            <div className="border-b border-slate-200 dark:border-slate-800 pb-5">
-              <p className="text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">
-                Step 2 · Review &amp; Confirm Extracted Syllabus
-              </p>
-              <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-2">
-                {reviewed.subjectName}
-              </h2>
-              <p className="text-sm text-slate-600 dark:text-slate-300">
-                Edit, add, or remove extracted units and topics below. Your roadmap will only be generated after you confirm this structure.
-              </p>
-            </div>
-
-            {/* AI-Suggested Prerequisite Concepts (Explicitly Separated) */}
             {reviewed.prerequisiteConcepts.length > 0 && (
-              <div className="space-y-3">
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                    AI-Suggested Prerequisite Concepts
+              <section className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 dark:border-indigo-900 dark:bg-indigo-950/20 sm:p-5">
+                <div className="mb-3">
+                  <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                    Optional prerequisite bridge
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    These bridge topics are NOT part of your syllabus units. Uncheck any you already know.
+                  <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                    These topics are separate from the original syllabus units and are not included in the unit or topic counts above.
                   </p>
                 </div>
-                <div className="space-y-2.5">
-                  {reviewed.prerequisiteConcepts.map((pre) => (
-                    <label
-                      key={pre.id}
-                      className="flex items-start gap-3 p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={pre.included}
-                        onChange={() => togglePrerequisite(pre.id)}
-                        className="mt-1 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {pre.title}
-                        </p>
-                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                          {pre.description}
-                        </p>
-                      </div>
-                    </label>
+                <ul className="divide-y divide-indigo-100 dark:divide-indigo-900/70">
+                  {reviewed.prerequisiteConcepts.map((prerequisite) => (
+                    <li key={prerequisite.id} className="py-2 first:pt-0 last:pb-0">
+                      <label className="flex items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={prerequisite.included}
+                          onChange={() => togglePrerequisite(prerequisite.id)}
+                          className="mt-1 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            {prerequisite.title}
+                          </span>
+                          {prerequisite.description && (
+                            <span className="mt-0.5 block text-xs text-zinc-600 dark:text-zinc-400">
+                              {prerequisite.description}
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    </li>
                   ))}
-                </div>
-              </div>
+                </ul>
+              </section>
             )}
 
-            {/* Extracted Units -> Topics -> Subtopics */}
-            <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Extracted Syllabus Units ({reviewed.units.length})
-                </h3>
-                <button
-                  type="button"
+            <section aria-labelledby="syllabus-units-title" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 id="syllabus-units-title" className="text-sm font-semibold text-zinc-950 dark:text-white">
+                    Original syllabus units
+                  </h3>
+                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                    Expand a unit to edit its title, topics, and subtopics.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
                   onClick={addUnit}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  leadingIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add Unit</span>
-                </button>
+                  Add unit
+                </Button>
               </div>
 
-              {reviewed.units.map((unit, uIdx) => (
-                <div
-                  key={unit.id}
-                  className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-4"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-mono font-semibold text-slate-500 shrink-0">
-                      Unit {uIdx + 1}
-                    </span>
-                    <input
-                      type="text"
-                      value={unit.title}
-                      onChange={(e) => updateUnitTitle(unit.id, e.target.value)}
-                      className="flex-1 px-3 py-1.5 text-sm font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                    />
-                    {reviewed.units.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removeUnit(unit.id)}
-                        aria-label="Remove unit"
-                        className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="space-y-3">
-                    {unit.topics.map((topic) => (
-                      <div
-                        key={topic.id}
-                        className="p-4 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5"
-                      >
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={topic.title}
-                            onChange={(e) => updateTopic(unit.id, topic.id, { title: e.target.value })}
-                            placeholder="Topic title"
-                            className="flex-1 px-3 py-1.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
-                          />
+              {reviewed.units.length === 0 ? (
+                <StatusMessage tone="warning">
+                  No syllabus units were extracted. Add a unit before continuing.
+                </StatusMessage>
+              ) : (
+                <ol className="divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+                  {reviewed.units.map((unit, unitIndex) => {
+                    const isExpanded = expandedUnitIds.has(unit.id);
+                    return (
+                      <li key={unit.id} className="py-2">
+                        <div className="flex min-w-0 items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => removeTopicFromUnit(unit.id, topic.id)}
-                            aria-label="Remove topic"
-                            className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
+                            aria-expanded={isExpanded}
+                            aria-controls={`syllabus-unit-${unit.id}`}
+                            onClick={() =>
+                              setExpandedUnitIds((current) => {
+                                const next = new Set(current);
+                                if (next.has(unit.id)) next.delete(unit.id);
+                                else next.add(unit.id);
+                                return next;
+                              })
+                            }
+                            className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:hover:bg-zinc-900"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <ChevronDown
+                              className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                              aria-hidden="true"
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="block break-words text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                                {unit.title || `Unit ${unitIndex + 1}`}
+                              </span>
+                              <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                {unit.topics.length} {unit.topics.length === 1 ? 'topic' : 'topics'}
+                              </span>
+                            </span>
                           </button>
+                          {reviewed.units.length > 1 && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`Remove ${unit.title || `unit ${unitIndex + 1}`}`}
+                              onClick={() => removeUnit(unit.id)}
+                              leadingIcon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+                            />
+                          )}
                         </div>
-                        <div>
-                          <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
-                            Subtopics (comma-separated)
-                          </label>
-                          <input
-                            type="text"
-                            value={topic.subtopics.join(', ')}
-                            onChange={(e) => updateTopic(unit.id, topic.id, { subtopicsText: e.target.value })}
-                            className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
-                          />
+
+                        <div id={`syllabus-unit-${unit.id}`} hidden={!isExpanded} className="mt-2 space-y-3 px-2 pb-2">
+                          <div>
+                            <label htmlFor={`unit-title-${unit.id}`} className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                              Original unit title and numbering
+                            </label>
+                            <input
+                              id={`unit-title-${unit.id}`}
+                              type="text"
+                              value={unit.title}
+                              onChange={(event) => updateUnitTitle(unit.id, event.target.value)}
+                              className="min-h-9 w-full rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                            />
+                          </div>
+
+                          <ol className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                            {unit.topics.map((topic, topicIndex) => (
+                              <li key={topic.id} className="space-y-2 py-3 first:pt-1">
+                                <div className="flex items-center gap-2">
+                                  <span className="w-6 shrink-0 text-[10px] tabular-nums text-zinc-400">
+                                    {topicIndex + 1}.
+                                  </span>
+                                  <label htmlFor={`topic-title-${topic.id}`} className="sr-only">
+                                    Topic title
+                                  </label>
+                                  <input
+                                    id={`topic-title-${topic.id}`}
+                                    type="text"
+                                    value={topic.title}
+                                    onChange={(event) =>
+                                      updateTopic(unit.id, topic.id, { title: event.target.value })
+                                    }
+                                    placeholder="Topic title"
+                                    className="min-h-9 min-w-0 flex-1 rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                  />
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    aria-label={`Remove topic ${topic.title}`}
+                                    onClick={() => removeTopicFromUnit(unit.id, topic.id)}
+                                    leadingIcon={<X className="h-4 w-4" aria-hidden="true" />}
+                                  />
+                                </div>
+                                <label htmlFor={`topic-description-${topic.id}`} className="sr-only">
+                                  Topic description
+                                </label>
+                                <input
+                                  id={`topic-description-${topic.id}`}
+                                  type="text"
+                                  value={topic.description}
+                                  onChange={(event) =>
+                                    updateTopic(unit.id, topic.id, { description: event.target.value })
+                                  }
+                                  placeholder="Short topic description (optional)"
+                                  className="min-h-8 w-full rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 text-xs text-zinc-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300"
+                                />
+                                <div>
+                                  <label htmlFor={`topic-subtopics-${topic.id}`} className="mb-1 block text-[11px] text-zinc-500 dark:text-zinc-400">
+                                    Subtopics, separated by commas
+                                  </label>
+                                  <textarea
+                                    id={`topic-subtopics-${topic.id}`}
+                                    rows={2}
+                                    value={topic.subtopics.join(', ')}
+                                    onChange={(event) =>
+                                      updateTopic(unit.id, topic.id, {
+                                        subtopicsText: event.target.value,
+                                      })
+                                    }
+                                    className="w-full rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
+                                  />
+                                </div>
+                              </li>
+                            ))}
+                          </ol>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => addTopicToUnit(unit.id)}
+                            leadingIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                          >
+                            Add topic to unit
+                          </Button>
                         </div>
-                      </div>
-                    ))}
-                  </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </section>
 
-                  <button
-                    type="button"
-                    onClick={() => addTopicToUnit(unit.id)}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Topic to Unit</span>
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex items-center justify-end gap-4 pt-4 border-t border-slate-200 dark:border-slate-800">
-              <button
-                type="button"
-                disabled={saving}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Review the original units and optional prerequisite bridge before saving.
+              </p>
+              <Button
+                size="md"
+                variant="primary"
+                disabled={saving || extracting}
                 onClick={() => void handleConfirmAndCreate()}
-                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors disabled:opacity-60"
+                leadingIcon={
+                  saving ? (
+                    <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  )
+                }
               >
-                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                <span>{saving ? 'Generating Academic Roadmap...' : 'Confirm Syllabus & Generate Roadmap'}</span>
-              </button>
+                {saving ? 'Saving roadmap…' : 'Save & start learning'}
+              </Button>
             </div>
           </section>
-        )}
-        </section>
+        ) : (
+          <section aria-labelledby="syllabus-configuration-title" className="space-y-4">
+            <form
+              onSubmit={handleExtract}
+              className="space-y-4 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5"
+            >
+              <div>
+                <h2 id="syllabus-configuration-title" className="mb-3 text-sm font-semibold text-zinc-950 dark:text-white">
+                  Add your syllabus
+                </h2>
+                <label htmlFor="subject-name" className="mb-1.5 block text-sm font-medium text-zinc-800 dark:text-zinc-200">
+                  Academic Subject Name
+                </label>
+                <input
+                  id="subject-name"
+                  type="text"
+                  required
+                  maxLength={160}
+                  value={subjectName}
+                  onChange={(event) => updateSubjectName(event.target.value)}
+                  placeholder="Operating Systems"
+                  className="min-h-10 w-full rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                />
+              </div>
+
+              <fieldset>
+                <legend className="mb-1.5 text-sm font-medium text-zinc-800 dark:text-zinc-200">
+                  Syllabus Input Method
+                </legend>
+                <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-1 dark:border-zinc-700 dark:bg-zinc-800">
+                  {([
+                    { mode: 'pdf', label: 'Upload PDF' },
+                    { mode: 'text', label: 'Paste syllabus text' },
+                  ] as const).map((option) => (
+                    <button
+                      key={option.mode}
+                      type="button"
+                      aria-pressed={inputMode === option.mode}
+                      onClick={() =>
+                        setSyllabusDraft((current) => ({ ...current, inputMode: option.mode }))
+                      }
+                      className={`min-h-8 rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                        inputMode === option.mode
+                          ? 'bg-white text-indigo-700 shadow-sm dark:bg-zinc-950 dark:text-indigo-300'
+                          : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              {inputMode === 'pdf' ? (
+                <div className="rounded-lg border border-dashed border-zinc-300 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-950 sm:p-5">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                      <FileUp className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                        {pdfFile ? pdfFile.name : 'Choose a syllabus PDF'}
+                      </p>
+                      <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                        PDF only · Maximum file size 10 MB
+                      </p>
+                      {pdfFile && (
+                        <p className="mt-1 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                          {formatFileSize(pdfFile.size)}
+                        </p>
+                      )}
+                    </div>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      aria-label="Choose syllabus PDF file"
+                      onChange={handleFileChange}
+                      className="sr-only"
+                    />
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => fileInputRef.current?.click()}
+                      leadingIcon={<FileUp className="h-3.5 w-3.5" aria-hidden="true" />}
+                    >
+                      {pdfFile ? 'Replace PDF' : 'Choose PDF'}
+                    </Button>
+                    {pdfFile && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={removePdf}
+                        aria-label="Remove selected PDF"
+                        leadingIcon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                  <p className="mt-3 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    The selected PDF is analyzed using the existing Gemini workflow and uploaded to your learning workspace when you save.
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <label htmlFor="syllabus-text" className="mb-1.5 block text-sm font-medium text-zinc-800 dark:text-zinc-200">
+                    Paste Syllabus Text
+                  </label>
+                  <textarea
+                    id="syllabus-text"
+                    rows={8}
+                    value={syllabusText}
+                    onChange={(event) =>
+                      setSyllabusDraft((current) => ({ ...current, syllabusText: event.target.value }))
+                    }
+                    placeholder="Unit 1: Introduction to Operating Systems — Process management, threads, CPU scheduling..."
+                    className="w-full rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  />
+                  <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    Enter at least 20 characters to analyze the syllabus.
+                  </p>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+                <Link
+                  to="/create-roadmap/templates?mode=academic"
+                  className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-indigo-300"
+                >
+                  Looking for a standard syllabus? Browse academic templates
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={extracting}
+                  leadingIcon={
+                    extracting ? (
+                      <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    )
+                  }
+                >
+                  {extracting ? 'Analyzing syllabus…' : 'Analyze syllabus'}
+                </Button>
+              </div>
+            </form>
+
+            {step === 'configure' && reviewed && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setSyllabusDraft((current) => ({ ...current, step: 'review' }))}
+                trailingIcon={<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+              >
+                Return to current review
+              </Button>
+            )}
+          </section>
         )}
       </PageContainer>
     </DashboardLayout>

@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { RoadmapCreationDraftProvider } from './context/RoadmapCreationDraftContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ProtectedRoute } from './routes/ProtectedRoute';
 
@@ -12,6 +13,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 
 import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { CreateRoadmapHubPage } from './pages/CreateRoadmapHubPage';
+import { RoadmapTemplateLibraryPage } from './pages/RoadmapTemplateLibraryPage';
 import { CreateSkillRoadmapPage } from './pages/CreateSkillRoadmapPage';
 import { CreateSyllabusRoadmapPage } from './pages/CreateSyllabusRoadmapPage';
 import { RoadmapViewPage } from './pages/RoadmapViewPage';
@@ -31,8 +33,9 @@ export default function App() {
     <ErrorBoundary>
       <ThemeProvider>
         <AuthProvider>
-          <BrowserRouter>
-            <Routes>
+          <RoadmapCreationDraftProvider>
+            <BrowserRouter>
+              <Routes>
               {/* Public Routes */}
               <Route path="/" element={<LandingPage />} />
               <Route path="/login" element={<LoginPage />} />
@@ -54,6 +57,14 @@ export default function App() {
                 element={
                   <ProtectedRoute>
                     <CreateRoadmapHubPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/create-roadmap/templates"
+                element={
+                  <ProtectedRoute>
+                    <RoadmapTemplateLibraryPage />
                   </ProtectedRoute>
                 }
               />
@@ -165,8 +176,9 @@ export default function App() {
               />
 
               <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </BrowserRouter>
+              </Routes>
+            </BrowserRouter>
+          </RoadmapCreationDraftProvider>
         </AuthProvider>
       </ThemeProvider>
     </ErrorBoundary>

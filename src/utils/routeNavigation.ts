@@ -86,15 +86,33 @@ export function resolveRouteNavigation(
     return {
       backTo: '/dashboard',
       backLabel: 'Dashboard',
-      breadcrumbs: [{ label: 'Create Roadmap' }],
+      backIconOnly: true,
+      breadcrumbs: [dashboardCrumb, { label: 'Create Roadmap' }],
     };
   }
   if (pathname === '/create-roadmap/skill' || pathname === '/create-roadmap/syllabus') {
-    const label = pathname.endsWith('/skill') ? 'Skill-Based Roadmap' : 'Academic Syllabus';
+    const label = pathname.endsWith('/skill') ? 'Skill Roadmap' : 'Academic Roadmap';
     return {
       backTo: '/create-roadmap',
-      backLabel: 'Learning Modes',
-      breadcrumbs: [dashboardCrumb, { label: 'Create Roadmap', to: '/create-roadmap' }, { label }],
+      backLabel: 'Create Roadmap',
+      backIconOnly: true,
+      breadcrumbs: [
+        dashboardCrumb,
+        { label: 'Create Roadmap', to: '/create-roadmap' },
+        { label },
+      ],
+    };
+  }
+  if (pathname === '/create-roadmap/templates') {
+    return {
+      backTo: '/create-roadmap',
+      backLabel: 'Create Roadmap',
+      backIconOnly: true,
+      breadcrumbs: [
+        dashboardCrumb,
+        { label: 'Create Roadmap', to: '/create-roadmap' },
+        { label: 'Template Library' },
+      ],
     };
   }
   if (pathname === '/profile') {

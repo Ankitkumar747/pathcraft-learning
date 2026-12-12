@@ -1,300 +1,170 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import {
-  ArrowRight,
-  BookOpen,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  Compass,
-  FileText,
-  Layers,
-  Loader2,
-  Search,
-  Zap,
-} from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, BookOpen, Code2, GraduationCap, Layers3 } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
-import { PageContainer, PageHeader } from '../components/PagePrimitives';
-import { useAuth } from '../context/AuthContext';
-import { cloneTemplateToUserRoadmap, getRoadmapTemplates } from '../services/firestoreService';
+import { PageContainer, PageHeader, StatusMessage } from '../components/PagePrimitives';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { getRoadmapTemplates } from '../services/firestoreService';
 import type { RoadmapTemplate } from '../types/models';
 import { formatFriendlyError } from '../utils/errorFormat';
+import { getTemplateTopicCount } from '../utils/roadmapTemplates';
 
 export function CreateRoadmapHubPage() {
-  const { user } = useAuth();
-  const navigate = useNavigate();
-
   const [templates, setTemplates] = useState<RoadmapTemplate[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(true);
-  const [modeFilter, setModeFilter] = useState<'all' | 'skill' | 'academic'>('all');
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [cloningId, setCloningId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     getRoadmapTemplates()
-      .then(setTemplates)
-      .catch((err) => setError(formatFriendlyError(err, 'Unable to load pre-stored roadmaps.')))
-      .finally(() => setLoadingTemplates(false));
+      .then((items) => {
+        if (active) setTemplates(items);
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setError(formatFriendlyError(cause, 'Unable to load roadmap templates.'));
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingTemplates(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const categories = useMemo(() => {
-    const set = new Set<string>();
-    templates.forEach((t) => {
-      if (modeFilter === 'all' || t.mode === modeFilter) {
-        if (t.category) set.add(t.category);
-      }
-    });
-    return Array.from(set).sort();
-  }, [templates, modeFilter]);
-
-  const filteredTemplates = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return templates.filter((tpl) => {
-      if (modeFilter !== 'all' && tpl.mode !== modeFilter) return false;
-      if (categoryFilter !== 'all' && tpl.category !== categoryFilter) return false;
-      if (!q) return true;
-      const hay = `${tpl.title} ${tpl.subjectOrSkill} ${tpl.category} ${tpl.description}`.toLowerCase();
-      return hay.includes(q);
-    });
-  }, [templates, modeFilter, categoryFilter, searchQuery]);
-
-  const handleStartTemplate = async (template: RoadmapTemplate) => {
-    if (!user || cloningId) return;
-    setError(null);
-    setCloningId(template.id);
-    try {
-      const roadmapId = await cloneTemplateToUserRoadmap(user.uid, template);
-      navigate(`/roadmaps/${roadmapId}`, { state: { from: '/create-roadmap' } });
-    } catch (err) {
-      setError(formatFriendlyError(err, 'Unable to start pre-stored roadmap.'));
-      setCloningId(null);
-    }
-  };
+  const orderedTemplates = useMemo(
+    () =>
+      [...templates].sort(
+        (a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id)
+      ),
+    [templates]
+  );
+  const previews = orderedTemplates.slice(0, 3);
+  const skillCount = templates.filter((template) => template.mode === 'skill').length;
+  const academicCount = templates.filter((template) => template.mode === 'academic').length;
 
   return (
-    <DashboardLayout breadcrumb="Create Roadmap">
-      <PageContainer className="max-w-5xl space-y-6">
+    <DashboardLayout>
+      <PageContainer className="max-w-6xl space-y-4 sm:space-y-5">
         <PageHeader
-          title="Start a new learning roadmap"
-          description="Pick a ready-made roadmap below to begin immediately, or build a custom one from your skill goal or course syllabus."
+          title="Create a roadmap"
+          description="What would you like to learn today?"
         />
 
-        {/* Custom AI Roadmap Creation Modes */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <Link
-            to="/create-roadmap/skill"
-            state={{ from: '/create-roadmap' }}
-            className="group p-5 sm:p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-zinc-900/5 flex flex-col justify-between"
-          >
-            <div>
-              <span className="w-10 h-10 rounded-xl bg-blue-600 text-white inline-flex items-center justify-center mb-4">
-                <Compass className="w-5 h-5" />
-              </span>
-              <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Custom Skill Track</p>
-              <h2 className="text-xl font-bold text-zinc-950 dark:text-white mb-2.5">
-                Skill-Based Roadmap
-              </h2>
-              <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed mb-6">
-                Enter any target skill (like Frontend Development, Python, Java, or Android) and your current level to generate an ordered path.
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-950 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-              <span>Create Skill Roadmap</span>
-              <ArrowRight className="w-4 h-4" />
+        <section aria-label="Roadmap creation options" className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <article className="flex min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+            <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+              <Code2 className="h-5 w-5" aria-hidden="true" />
             </span>
-          </Link>
+            <h2 className="text-base font-semibold text-zinc-950 dark:text-white">Skill Roadmap</h2>
+            <p className="mt-1 text-sm leading-5 text-zinc-600 dark:text-zinc-400">
+              Master any skill with a personalized AI-generated learning path.
+            </p>
+            <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+              Skill <span aria-hidden="true">·</span> Level <span aria-hidden="true">·</span> Learning goal
+            </p>
+            <Link
+              to="/create-roadmap/skill"
+              state={{ from: '/create-roadmap' }}
+              className="mt-4 inline-flex min-h-9 w-fit items-center gap-2 rounded-[var(--app-control-radius)] bg-indigo-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              Create skill roadmap
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </article>
 
-          <Link
-            to="/create-roadmap/syllabus"
-            state={{ from: '/create-roadmap' }}
-            className="group p-5 sm:p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-zinc-900/5 flex flex-col justify-between"
-          >
-            <div>
-              <span className="w-10 h-10 rounded-full bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 inline-flex items-center justify-center mb-4">
-                <FileText className="w-5 h-5" />
-              </span>
-              <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Course &amp; Exam Prep</p>
-              <h2 className="text-xl font-bold text-zinc-950 dark:text-white mb-2.5">
-                Academic Syllabus Roadmap
-              </h2>
-              <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed mb-6">
-                Upload a syllabus PDF or paste syllabus text. Review and adjust the Unit, Topic, and Subtopic list before saving.
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-950 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-              <span>Analyze Syllabus</span>
-              <ArrowRight className="w-4 h-4" />
+          <article className="flex min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+            <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+              <GraduationCap className="h-5 w-5" aria-hidden="true" />
             </span>
-          </Link>
-        </div>
+            <h2 className="text-base font-semibold text-zinc-950 dark:text-white">Academic Roadmap</h2>
+            <p className="mt-1 text-sm leading-5 text-zinc-600 dark:text-zinc-400">
+              Turn your university syllabus into a structured study plan.
+            </p>
+            <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+              PDF <span aria-hidden="true">·</span> Units <span aria-hidden="true">·</span> Exam preparation
+            </p>
+            <Link
+              to="/create-roadmap/syllabus"
+              state={{ from: '/create-roadmap' }}
+              className="mt-4 inline-flex min-h-9 w-fit items-center gap-2 rounded-[var(--app-control-radius)] bg-indigo-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              Create academic roadmap
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </article>
+        </section>
 
-        {/* Pre-Stored Ready-Made Roadmaps Library */}
-        <section className="space-y-5 pt-6 border-t border-zinc-200/80 dark:border-zinc-800/80">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div>
-              <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 mb-1 flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5" />
-                <span>Instant Start</span>
-              </p>
-              <h2 className="text-xl font-bold text-zinc-950 dark:text-white">
-                Ready-Made Roadmap Library ({templates.length})
-              </h2>
-              <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
-                Start right away with pre-built stages, subtopics, study materials, and quizzes.
+        <section aria-labelledby="ready-made-roadmaps-title" className="space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h2 id="ready-made-roadmaps-title" className="text-base font-semibold text-zinc-950 dark:text-white">
+                  Ready-made roadmaps
+                </h2>
+                <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                  {loadingTemplates ? 'Loading…' : `${templates.length} templates`}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                {loadingTemplates
+                  ? 'Loading the available Skill and Academic paths.'
+                  : `Skill ${skillCount} · Academic ${academicCount}`}
               </p>
             </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative">
-                <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search skill or subject..."
-                  className="pl-9 pr-3 py-2 text-sm rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
-                />
-              </div>
-              <select
-                aria-label="Filter by category"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="px-3 py-2 text-xs font-medium rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-blue-600"
-              >
-                <option value="all">All Categories</option>
-                {categories.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-              <div className="inline-flex p-1 bg-zinc-100 dark:bg-zinc-800 rounded-xl">
-                {(
-                  [
-                    { key: 'all', label: 'All' },
-                    { key: 'skill', label: 'Skill' },
-                    { key: 'academic', label: 'Academic' },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => {
-                      setModeFilter(tab.key);
-                      setCategoryFilter('all');
-                    }}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
-                      modeFilter === tab.key
-                        ? 'bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white shadow-xs'
-                        : 'text-zinc-600 dark:text-zinc-400'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <Link
+              to="/create-roadmap/templates"
+              state={{ from: '/create-roadmap' }}
+              className="inline-flex min-h-9 w-fit shrink-0 items-center gap-1.5 rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-indigo-300 dark:hover:bg-zinc-800"
+            >
+              Browse all
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
           </div>
 
-          {error && (
-            <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
-              {error}
-            </div>
-          )}
-
+          {error && <StatusMessage tone="error">{error}</StatusMessage>}
           {loadingTemplates ? (
-            <div className="py-6 text-center text-sm text-zinc-500">Loading ready-made roadmaps...</div>
-          ) : filteredTemplates.length === 0 ? (
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-zinc-800 text-center text-sm text-zinc-600 dark:text-zinc-400">
-              No ready-made roadmaps match "{searchQuery}". Try creating a custom roadmap above.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filteredTemplates.map((tpl) => {
-                const isExpanded = expandedId === tpl.id;
-                const isCloning = cloningId === tpl.id;
+            <LoadingSkeleton rows={2} />
+          ) : previews.length > 0 ? (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {previews.map((template) => {
+                const isAcademic = template.mode === 'academic';
                 return (
-                  <div
-                    key={tpl.id}
-                    className="p-6 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors flex flex-col justify-between gap-4"
+                  <article
+                    key={template.id}
+                    className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-900"
                   >
-                    <div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                        <span className="text-xs font-medium text-blue-600 dark:text-blue-400">
-                          {tpl.mode === 'academic' ? 'Academic' : 'Skill'} · {tpl.category}
-                        </span>
-                        <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                          {tpl.skillLevel}
-                        </span>
-                      </div>
-
-                      <h3 className="text-base font-bold text-zinc-950 dark:text-white mb-1.5">
-                        {tpl.title}
-                      </h3>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed mb-3">
-                        {tpl.description}
+                    <div className="min-w-0">
+                      <p className="truncate text-[10px] font-medium text-indigo-700 dark:text-indigo-300">
+                        {isAcademic ? 'Academic' : 'Skill'} · {template.category}
                       </p>
-
-                      <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
-                        <span className="inline-flex items-center gap-1">
-                          <Layers className="w-3.5 h-3.5" />
-                          {tpl.stagesOrUnits.length} {tpl.mode === 'academic' ? 'units' : 'stages'}
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <BookOpen className="w-3.5 h-3.5" />
-                          {tpl.topicsCount} topics
-                        </span>
-                        {tpl.estimatedHours && (
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5" />
-                            ~{tpl.estimatedHours} hrs
-                          </span>
-                        )}
-                      </div>
-
-                      {isExpanded && (
-                        <div className="mt-4 pt-3 border-t border-zinc-200/80 dark:border-zinc-800 space-y-2.5">
-                          {tpl.stagesOrUnits.map((stg, idx) => (
-                            <div key={stg.id || idx} className="text-xs">
-                              <p className="font-semibold text-zinc-800 dark:text-zinc-200">
-                                {stg.title}
-                              </p>
-                              <p className="text-zinc-500 dark:text-zinc-400 mt-0.5">
-                                {stg.topics.map((t) => t.title).join(' · ')}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      <h3 className="mt-0.5 line-clamp-2 text-xs font-semibold leading-4 text-zinc-900 dark:text-zinc-100">
+                        {template.title}
+                      </h3>
+                      <p className="mt-1 inline-flex items-center gap-1 text-[10px] text-zinc-500 dark:text-zinc-400">
+                        <Layers3 className="h-3 w-3" aria-hidden="true" />
+                        {template.stagesOrUnits.length} {isAcademic ? 'units' : 'stages'}
+                        <BookOpen className="ml-1 h-3 w-3" aria-hidden="true" />
+                        {getTemplateTopicCount(template)} topics
+                      </p>
                     </div>
-
-                    <div className="flex items-center justify-between gap-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedId(isExpanded ? null : tpl.id)}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
-                      >
-                        {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                        <span>{isExpanded ? 'Hide Outline' : 'Preview Outline'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={Boolean(cloningId)}
-                        onClick={() => void handleStartTemplate(tpl)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 rounded-xl transition-colors disabled:opacity-60 cursor-pointer"
-                      >
-                        {isCloning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
-                        <span>{isCloning ? 'Creating...' : 'Start Now'}</span>
-                      </button>
-                    </div>
-                  </div>
+                    <Link
+                      to={`/create-roadmap/templates?mode=${template.mode}&template=${encodeURIComponent(template.id)}`}
+                      aria-label={`Preview ${template.title}`}
+                      className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-indigo-300 dark:hover:bg-indigo-950/50"
+                    >
+                      Preview
+                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                    </Link>
+                  </article>
                 );
               })}
             </div>
+          ) : (
+            <StatusMessage>
+              No ready-made roadmaps are available. You can still create a personalized path above.
+            </StatusMessage>
           )}
         </section>
       </PageContainer>

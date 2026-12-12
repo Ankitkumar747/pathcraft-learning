@@ -260,12 +260,17 @@ export interface ExtractedSyllabus {
   units: Array<{
     id: string;
     title: string;
+    description?: string;
+    order?: number;
     topics: Array<{
       id: string;
       title: string;
       description: string;
       subtopics: string[];
       learningObjectives: string[];
+      prerequisiteTitles?: string[];
+      practicalTasks?: string[];
+      suggestedProjects?: string[];
     }>;
   }>;
   prerequisiteConcepts: Array<{
@@ -275,6 +280,9 @@ export interface ExtractedSyllabus {
     subtopics: string[];
     learningObjectives: string[];
     included: boolean;
+    prerequisiteTitles?: string[];
+    practicalTasks?: string[];
+    suggestedProjects?: string[];
   }>;
 }
 
