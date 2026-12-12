@@ -1,0 +1,3599 @@
+**CHAPTER 8 - CODING AND IMPLEMENTATION**
+
+This chapter presents the implemented source-level components of PathCraft Learning. The snippets are reproduced from the project files without changing variable names, logic, or formatting.
+
+---
+
+**8.1 INTRODUCTION**
+
+PathCraft Learning is implemented as a React and TypeScript single-page application backed by an Express server, Firebase Authentication and Cloud Firestore, and Google Gemini AI services.
+
+---
+
+8.2 BACKEND IMPLEMENTATION
+
+**8.2.1 SERVER CONFIGURATION**
+
+**Source File:** server.ts
+
+**Description:** The Express server loads environment configuration, initializes CORS and JSON request handling, exposes a health endpoint, and serves the Vite application or production build.
+
+**Code:**
+
+async function startServer() {
+  const app = express();
+  const allowedOrigins = new Set(
+    (process.env.CORS_ORIGINS || '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+  );
+
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    }
+
+    if (req.method === 'OPTIONS') {
+      if (origin && !allowedOrigins.has(origin)) {
+        res.sendStatus(403);
+        return;
+      }
+      res.sendStatus(204);
+      return;
+    }
+
+    next();
+  });
+  app.use(express.json({ limit: '15mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, timestamp: new Date().toISOString() });
+  });
+
+  // 1. Skill-Based Roadmap Generation
+  app.post('/api/ai/skill-roadmap', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { skill, skillLevel = 'Beginner', learningGoal = '', preferredLanguage = 'English' } = req.body || {};
+      if (!skill || typeof skill !== 'string' || skill.trim().length < 2 || skill.length > 160) {
+        res.status(400).json({ error: 'Please provide a valid skill name (2–160 characters).' });
+        return;
+      }
+
+      const ai = getAiClient();
+      const prompt = `Design a practical, dependency-aware skill learning roadmap for "${skill.trim()}". Treat the learner's goal as the intended outcome, not as extra topics to append.
+Learner current level: ${String(skillLevel).slice(0, 40)}.
+Specific learning goal: ${String(learningGoal || 'Master core concepts and build practical projects').slice(0, 300)}.
+Preferred language/context: ${String(preferredLanguage).slice(0, 60)}.
+
+Curriculum design:
+- Follow the clear progression used by strong skill roadmaps such as roadmap.sh: essential foundations -> core skills -> relevant tools and workflow -> applied practice -> quality/production skills -> specialization. Include only phases that genuinely fit this skill and goal; this is a guide, not a mandatory checklist.
+- Calibrate the starting point to the learner: for Beginner, teach only the prerequisites needed before core skills; for Intermediate, bridge specific gaps briefly and avoid repeating basics; for Advanced, focus on advanced application and specialization rather than a beginner course.
+- Create 4 to 7 stages, using fewer for a narrow skill or tightly scoped goal and more only for a broad skill. Give each stage 2 to 4 distinct topics. Keep the overall path achievable and avoid padding.
+- Order topics so learners can apply each concept before later topics depend on it. Use established, currently relevant practices and tools; keep the path coherent instead of listing competing technologies without a reason.
+
+For each topic:
+- Give 3 to 6 concrete, non-overlapping subtopics and 2 to 4 learning objectives that use observable action verbs (for example, build, compare, debug, or explain with evidence).
+- Include at least 1 hands-on practical task with a checkable deliverable or success criterion, plus 1 focused project or implementation appropriate to the learner's level.
+- Make projects build on earlier work. The final topic in each stage should define a milestone that combines that stage's learning; the final stage milestone should demonstrate the stated learning goal.
+- Set prerequisiteTopicTitles only to exact titles of earlier topics in this roadmap when mastery is genuinely required. Leave it empty for optional or independent topics.
+
+Keep stage and topic titles specific and easy to scan. Avoid duplicate concepts, vague filler, unrelated basics, and assuming that every skill is software development. Respond in the preferred language/context where practical.`;
+
+      const result = await callGeminiWithRetry(async () => {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a senior curriculum architect. Build level-appropriate, outcome-focused learning paths with a clear progression from prerequisites to practical mastery. Return clean, structured JSON that follows the requested schema.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                stages: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      description: { type: Type.STRING },
+                      topics: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            title: { type: Type.STRING },
+                            description: { type: Type.STRING },
+                            subtopics: { type: Type.ARRAY, items: { type: Type.STRING } },
+                            learningObjectives: { type: Type.ARRAY, items: { type: Type.STRING } },
+                            practicalTasks: { type: Type.ARRAY, items: { type: Type.STRING } },
+                            suggestedProjects: { type: Type.ARRAY, items: { type: Type.STRING } },
+                            prerequisiteTopicTitles: { type: Type.ARRAY, items: { type: Type.STRING } },
+                          },
+                          required: ['title', 'description', 'subtopics', 'learningObjectives', 'practicalTasks', 'suggestedProjects', 'prerequisiteTopicTitles'],
+                        },
+                      },
+                    },
+                    required: ['title', 'description', 'topics'],
+                  },
+                },
+              },
+              required: ['title', 'stages'],
+            },
+          },
+        });
+        return safeJsonParse<{
+          title: string;
+          stages: Array<{
+            title: string;
+            description: string;
+            topics: Array<{
+              title: string;
+              description: string;
+              subtopics: string[];
+              learningObjectives: string[];
+              practicalTasks: string[];
+              suggestedProjects: string[];
+              prerequisiteTopicTitles: string[];
+            }>;
+          }>;
+        }>(response.text);
+      });
+
+      if (!result?.stages?.length) {
+        res.status(502).json({ error: 'AI returned an incomplete roadmap. Please try again.' });
+        return;
+      }
+
+      res.json(result);
+    } catch (err) {
+      const { status, message } = formatGeminiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // 2. Academic Syllabus Extraction & Analysis (PDF or pasted text)
+  app.post('/api/ai/extract-syllabus', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { subjectName, syllabusText, pdfBase64, pdfMimeType } = req.body || {};
+      if (!subjectName || typeof subjectName !== 'string' || subjectName.trim().length < 2) {
+        res.status(400).json({ error: 'Please provide the academic subject name.' });
+        return;
+      }
+      if (!syllabusText && !pdfBase64) {
+        res.status(400).json({ error: 'Please upload a syllabus PDF or paste syllabus text.' });
+        return;
+      }
+
+      const ai = getAiClient();
+      const instructions = `Analyze the provided academic syllabus for the subject "${subjectName.trim()}".
+STRICT EXTRACTION RULES:
+1. Preserve the original Unit names and Topic names from the syllabus wherever possible.
+2. Maintain the exact hierarchy: Unit -> Topic -> Subtopic.
+3. Do NOT silently invent or insert extra syllabus topics inside the units that are not in the supplied syllabus.
+4. Identify learning objectives only where reasonably identifiable from the syllabus.
+5. Separately, in "prerequisiteConcepts", list 1 to 3 foundational bridge concepts that a student might need BEFORE studying the syllabus units (explicitly separate from the syllabus units!).`;
+
+      const contents = pdfBase64
+        ? {
+            parts: [
+              {
+                inlineData: {
+                  mimeType: typeof pdfMimeType === 'string' && pdfMimeType === 'application/pdf' ? 'application/pdf' : 'application/pdf',
+                  data: String(pdfBase64),
+                },
+              },
+              { text: instructions },
+            ],
+          }
+        : `${instructions}\n\nSYLLABUS TEXT:\n${String(syllabusText).slice(0, 35000)}`;
+
+      const extracted = await callGeminiWithRetry(async () => {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents,
+          config: {
+            systemInstruction:
+              'You are an academic syllabus parser. Extract exact units, topics, and subtopics without inventing syllabus items. Separate AI-suggested prerequisite concepts cleanly.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                subjectName: { type: Type.STRING },
+                units: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      topics: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            title: { type: Type.STRING },
+                            description: { type: Type.STRING },
+                            subtopics: { type: Type.ARRAY, items: { type: Type.STRING } },
+                            learningObjectives: { type: Type.ARRAY, items: { type: Type.STRING } },
+                          },
+                          required: ['title', 'description', 'subtopics', 'learningObjectives'],
+                        },
+                      },
+                    },
+                    required: ['title', 'topics'],
+                  },
+                },
+                prerequisiteConcepts: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      description: { type: Type.STRING },
+                      subtopics: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      learningObjectives: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    },
+                    required: ['title', 'description', 'subtopics', 'learningObjectives'],
+                  },
+                },
+              },
+              required: ['subjectName', 'units', 'prerequisiteConcepts'],
+            },
+          },
+        });
+        return safeJsonParse<{
+          subjectName: string;
+          units: Array<{
+            title: string;
+            topics: Array<{
+              title: string;
+              description: string;
+              subtopics: string[];
+              learningObjectives: string[];
+            }>;
+          }>;
+          prerequisiteConcepts: Array<{
+            title: string;
+            description: string;
+            subtopics: string[];
+            learningObjectives: string[];
+          }>;
+        }>(response.text);
+      });
+
+      if (!extracted?.units?.length) {
+        res.status(422).json({ error: 'Could not detect syllabus units from the input. Please check the syllabus text or PDF.' });
+        return;
+      }
+
+      res.json(extracted);
+    } catch (err) {
+      const { status, message } = formatGeminiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // 3. Topic / Subtopic Learning Content Generation (Overview, Why Learn, Real-Life, Detailed Explanation, Practical/Code, Notes, Practice)
+  app.post('/api/ai/topic-content', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const {
+        roadmapMode,
+        subjectOrSkill,
+        topicTitle,
+        subtopicTitle,
+        subtopics = [],
+        learningObjectives = [],
+      } = req.body || {};
+      if (!topicTitle || typeof topicTitle !== 'string') {
+        res.status(400).json({ error: 'Topic title is required.' });
+        return;
+      }
+
+      const cleanSubtopic = typeof subtopicTitle === 'string' && subtopicTitle.trim() ? subtopicTitle.trim().slice(0, 180) : '';
+      const targetSubject = cleanSubtopic || topicTitle;
+
+      const ai = getAiClient();
+      const prompt = cleanSubtopic
+        ? `Teach the subtopic "${cleanSubtopic}" (part of "${topicTitle}") in very basic English for a beginner.
+Course: ${String(subjectOrSkill || '').slice(0, 160)} (${roadmapMode === 'academic' ? 'Academic' : 'Skill'} track).
+Other subtopics in this topic: ${Array.isArray(subtopics) ? subtopics.slice(0, 12).join(', ') : ''}.
+
+English rules — follow these for every explanation, note, example, hint, and answer:
+- Use common words a young student already knows. Write short sentences with one idea each (about 8–12 words).
+- Use active voice. Avoid formal words, idioms, long sentences, and unexplained acronyms.
+- Keep the correct technical term, then explain it in easy words the first time.
+- Be clear and accurate; do not remove an important idea just to make it shorter.
+
+Content rules — keep it short and easy to follow:
+- overview.curiosityHook: one engaging, topic-specific question that connects "${cleanSubtopic}" to a real problem or familiar experience; no clickbait.
+- overview.introduction: 1–2 simple sentences that answer the curiosity hook and explain what "${cleanSubtopic}" is.
+- overview.detailedExplanation: 3–5 short sentences; explain each step in basic words.
+- overview.importantConcepts: 3–4 short points, one simple idea each.
+- whyLearn.importance: one positive, practical reason to learn "${cleanSubtopic}"—what useful task it enables or how it helps in real work. Do not say that skipping it makes later topics harder.
+- whyLearn.knowledgeProvided: 1 simple sentence describing a capability the learner gains; goalContribution: 1 sentence; dependentFutureTopics: 1–2 items.
+- whyLearn.problemItSolves: state the specific need or problem this concept addresses, using a concrete example when possible.
+- whyLearn.whyItWasNeeded: explain the practical need or motivation behind the concept. Include historical origin only when it is well-established; otherwise describe its purpose. Never invent dates, people, or origin stories.
+- whyLearn.whatIfMissing: describe a realistic consequence of not having this concept; avoid exaggeration.
+- realLifeApplications: 2 simple everyday examples in useCases; use short, clear sentences elsewhere.
+- practicalExamples: 1–2 easy examples showing "${cleanSubtopic}" in action. For code topics, use a short codeSnippet (under 15 lines) and explain every new term simply. For other topics, use a familiar real-life example.
+- studyMaterials: 1–2 short recap sentences in topicNotes + 3 easy revisionPoints.
+- practiceExercises: 1–2 short questions for "${cleanSubtopic}" with an easy hint and a short sampleSolution.`
+        : `Teach "${targetSubject}" in very basic English for a beginner.
+Course: ${String(subjectOrSkill || '').slice(0, 160)}.
+Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 12).join(', ') : ''}.
+
+English rules — follow these for every explanation, note, example, hint, and answer:
+- Use common words a young student already knows. Write short sentences with one idea each (about 8–12 words).
+- Use active voice. Avoid formal words, idioms, long sentences, and unexplained acronyms.
+- Keep the correct technical term, then explain it in easy words the first time.
+- Be clear and accurate; do not remove an important idea just to make it shorter.
+
+Content rules — keep it short and easy to follow:
+- overview.curiosityHook: one engaging, topic-specific question that connects the concept to a real problem or familiar experience; no clickbait.
+- overview.introduction: 1–2 simple sentences that answer the curiosity hook and explain the concept.
+- overview.detailedExplanation: 3–4 short sentences; explain each step in basic words.
+- overview.importantConcepts: 3–4 short points, one simple idea each.
+- whyLearn.importance: one positive, practical reason to learn the concept—what useful task it enables or how it helps in real work. Do not frame it as a warning about skipping the topic.
+- whyLearn.knowledgeProvided: 1 simple sentence describing a capability the learner gains; goalContribution: 1 sentence; dependentFutureTopics: 1–2 items.
+- whyLearn.problemItSolves: name the concrete need or problem this concept addresses.
+- whyLearn.whyItWasNeeded: explain its practical need or motivation; include historical origin only when well-established and never invent dates or people.
+- whyLearn.whatIfMissing: explain one realistic consequence if it were unavailable.
+- realLifeApplications: 2 simple real-life examples; use short, clear sentences elsewhere.
+- practicalExamples: 1–2 easy examples. For code topics, use a short codeSnippet and explain every new term simply; otherwise use a familiar real-life example.
+- studyMaterials: 2 short recap sentences + 3 easy revisionPoints.
+- practiceExercises: 1–2 short questions with an easy hint and a short sampleSolution.`;
+
+      const content = await callGeminiWithRetry(async () => {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a clear, fact-conscious teacher for a beginner. Use very basic English, common words, and short sentences with one idea each. Explain technical terms in easy words the first time. Begin with a useful curiosity question and connect the idea to real use. Give a positive, practical reason to learn it; never warn about skipping it. Never invent historical origins.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                overview: {
+                  type: Type.OBJECT,
+                  properties: {
+                    curiosityHook: { type: Type.STRING },
+                    introduction: { type: Type.STRING },
+                    detailedExplanation: { type: Type.STRING },
+                    importantConcepts: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  },
+                  required: ['curiosityHook', 'introduction', 'detailedExplanation', 'importantConcepts'],
+                },
+                whyLearn: {
+                  type: Type.OBJECT,
+                  properties: {
+                    importance: { type: Type.STRING },
+                    knowledgeProvided: { type: Type.STRING },
+                    goalContribution: { type: Type.STRING },
+                    dependentFutureTopics: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    problemItSolves: { type: Type.STRING },
+                    whyItWasNeeded: { type: Type.STRING },
+                    whatIfMissing: { type: Type.STRING },
+                  },
+                  required: [
+                    'importance',
+                    'knowledgeProvided',
+                    'goalContribution',
+                    'dependentFutureTopics',
+                    'problemItSolves',
+                    'whyItWasNeeded',
+                    'whatIfMissing',
+                  ],
+                },
+                realLifeApplications: {
+                  type: Type.OBJECT,
+                  properties: {
+                    useCases: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    industryApplications: { type: Type.STRING },
+                    projectExamples: { type: Type.STRING },
+                  },
+                  required: ['useCases', 'industryApplications', 'projectExamples'],
+                },
+                practicalExamples: {
+                  type: Type.OBJECT,
+                  properties: {
+                    isProgramming: { type: Type.BOOLEAN },
+                    examples: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          title: { type: Type.STRING },
+                          explanation: { type: Type.STRING },
+                          codeSnippet: { type: Type.STRING },
+                          expectedOutput: { type: Type.STRING },
+                          scenarioContext: { type: Type.STRING },
+                        },
+                        required: ['title', 'explanation'],
+                      },
+                    },
+                  },
+                  required: ['isProgramming', 'examples'],
+                },
+                studyMaterials: {
+                  type: Type.OBJECT,
+                  properties: {
+                    topicNotes: { type: Type.STRING },
+                    revisionPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  },
+                  required: ['topicNotes', 'revisionPoints'],
+                },
+                practiceExercises: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      prompt: { type: Type.STRING },
+                      hint: { type: Type.STRING },
+                      sampleSolution: { type: Type.STRING },
+                    },
+                    required: ['title', 'prompt', 'hint', 'sampleSolution'],
+                  },
+                },
+              },
+              required: [
+                'overview',
+                'whyLearn',
+                'realLifeApplications',
+                'practicalExamples',
+                'studyMaterials',
+                'practiceExercises',
+              ],
+            },
+          },
+        });
+        return safeJsonParse(response.text);
+      });
+
+      res.json(content);
+    } catch (err) {
+      const { status, message } = formatGeminiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // 4. Learning Resource Recommendations tailored to the topic and learner feedback
+  app.post('/api/ai/topic-resources', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const {
+        subjectOrSkill,
+        topicTitle,
+        subtopicTitle,
+        subtopics = [],
+        weakConcepts = [],
+        feedbackNote = '',
+        lastScore,
+      } = req.body || {};
+      if (!topicTitle || typeof topicTitle !== 'string') {
+        res.status(400).json({ error: 'Topic title is required.' });
+        return;
+      }
+
+      const cleanSubtopic = typeof subtopicTitle === 'string' && subtopicTitle.trim() ? subtopicTitle.trim().slice(0, 180) : '';
+      const targetFocus = cleanSubtopic ? `${cleanSubtopic} (within ${topicTitle})` : topicTitle;
+
+      const cleanWeak = Array.isArray(weakConcepts)
+        ? weakConcepts.map((c) => String(c).trim()).filter(Boolean).slice(0, 6)
+        : [];
+      const cleanFeedback = typeof feedbackNote === 'string' ? feedbackNote.trim().slice(0, 300) : '';
+      const scoreContext = typeof lastScore === 'number' ? `Latest assessment score: ${lastScore}%.` : '';
+
+      const ai = getAiClient();
+      const prompt = `Recommend exactly 4 concise, high-value study resources for "${targetFocus}" (${String(subjectOrSkill || '').slice(0, 140)}):
+- 2 targeted YouTube video tutorials/walkthroughs (resourceType: "youtube")
+- 2 written learning resources (resourceType: "documentation", "article", "tutorial", or "reference")
+
+${cleanSubtopic ? `Target Subtopic: ${cleanSubtopic} | Parent Topic: ${topicTitle}` : `Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 8).join(', ') : ''}.`}
+${cleanWeak.length > 0 ? `Assessment Weak Concepts to address directly: ${cleanWeak.join(', ')}.` : ''}
+${scoreContext}
+${cleanFeedback ? `Learner Feedback / Request: "${cleanFeedback}". Tailor the recommendations directly to this feedback!` : ''}
+
+IMPORTANT SOURCE, URL & QUALITY RULES:
+- Make both written resources directly useful for the exact subtopic. When relevant, include at least one established educational site (such as GeeksforGeeks, W3Schools, freeCodeCamp, MDN, Cisco Networking Academy, or Cloudflare Learning Center) and use the other slot for an official documentation, standards, or university reference when available.
+- Choose sources by subject, not by quota: for computer science and networking, prefer relevant GeeksforGeeks articles and sources such as Cisco Networking Academy or Cloudflare Learning Center; for HTML/CSS/JavaScript, prefer MDN, W3Schools, web.dev, or freeCodeCamp; for a technology with strong official docs, include those docs. W3Schools is primarily for web fundamentals—do not force it onto networking or unrelated topics.
+- Recommend a page that teaches the target subtopic, not a broad landing page or unrelated framework docs. Never invent deep links; prefer a verified section URL over a generic homepage.
+- For videos, use targeted YouTube search URLs (https://www.youtube.com/results?search_query=...) with the exact subtopic and a reputable educator/channel such as freeCodeCamp, MIT OpenCourseWare, Traversy Media, Fireship, Abdul Bari, or Kevin Powell when relevant. Do not invent direct video URLs or imply a search link is a single verified video.
+- Keep each description to 1–2 short sentences explaining why the material is useful and how it relates to the learner's feedback or missed concepts.
+- Never recommend React material for HTML/CSS/JavaScript basics, or documentation for a technology unrelated to the target.
+- Allowed resourceType values: youtube, documentation, article, tutorial, reference.`;
+
+      const raw = await callGeminiWithRetry(async () => {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You curate topic-specific study resources: reputable educational sites, official or authoritative references, and trusted educator video searches. Match every resource to the exact topic, never invent a URL, and never force an irrelevant provider.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                resources: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      resourceType: { type: Type.STRING },
+                      platform: { type: Type.STRING },
+                      url: { type: Type.STRING },
+                      relevantTopic: { type: Type.STRING },
+                      description: { type: Type.STRING },
+                    },
+                    required: ['title', 'resourceType', 'platform', 'url', 'relevantTopic', 'description'],
+                  },
+                },
+              },
+              required: ['resources'],
+            },
+          },
+        });
+        return safeJsonParse<{
+          resources: Array<{
+            title: string;
+            resourceType: string;
+            platform: string;
+            url: string;
+            relevantTopic: string;
+            description: string;
+          }>;
+        }>(response.text);
+      });
+
+      const allowedTypes = new Set(['youtube', 'documentation', 'article', 'tutorial', 'reference']);
+      const checkedResources = await Promise.all(
+        (raw.resources || []).slice(0, 6).map(async (item) => {
+          const cleanType = allowedTypes.has(item.resourceType) ? item.resourceType : 'reference';
+          const cleanUrl = isSafePublicHttpUrl(item.url) ? item.url : '';
+          let verificationStatus: 'verified' | 'ai_suggested' | 'unable_to_verify' = 'unable_to_verify';
+          if (cleanUrl) {
+            if (cleanUrl.includes('youtube.com/results')) {
+              verificationStatus = 'ai_suggested';
+            } else {
+              verificationStatus = await checkResourceReachability(cleanUrl);
+            }
+          }
+          return {
+            title: String(item.title || 'Learning Reference').slice(0, 190),
+            resourceType: cleanType,
+            platform: String(item.platform || 'Web').slice(0, 90),
+            url: cleanUrl,
+            relevantTopic: String(item.relevantTopic || topicTitle).slice(0, 190),
+            description: String(item.description || '').slice(0, 580),
+            verificationStatus,
+          };
+        })
+      );
+
+      res.json({ resources: checkedResources });
+    } catch (err) {
+      const { status, message } = formatGeminiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // 5. Generate Topic Assessment (returns questions WITHOUT answer key + HMAC-signed answerToken)
+  app.post('/api/ai/generate-assessment', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { topicId, topicTitle, subtopics = [], learningObjectives = [], passingScore = 70, questionCount = 5 } = req.body || {};
+      if (!topicId || !topicTitle) {
+        res.status(400).json({ error: 'Topic ID and title are required.' });
+        return;
+      }
+
+      const boundedCount = Math.min(Math.max(Number(questionCount) || 5, 4), 10);
+      const boundedPassing = Math.min(Math.max(Number(passingScore) || 70, 50), 100);
+      const ai = getAiClient();
+
+      const prompt = `Create a rigorous ${boundedCount}-question assessment for the topic "${String(topicTitle).slice(0, 180)}".
+Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 10).join(', ') : ''}.
+Learning Objectives: ${Array.isArray(learningObjectives) ? learningObjectives.slice(0, 8).join('; ') : ''}.
+
+Include a balanced mix of:
+- multiple_choice (conceptual understanding)
+- scenario (real-world problem solving)
+- practical (code or applied problem analysis, matching the subject domain)
+
+Each question must have exactly 4 distinct options, a valid 0-based correctIndex (0..3), a clear explanation of why the correct answer is right, and a concise conceptTag (2–4 words) identifying the specific concept tested.`;
+
+      const generated = await callGeminiWithRetry(async () => {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are an academic assessment designer. Return unambiguous 4-option multiple-choice questions with exact 0-based correctIndex and clear pedagogical explanations.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                questions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      prompt: { type: Type.STRING },
+                      questionType: { type: Type.STRING },
+                      options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      correctIndex: { type: Type.INTEGER },
+                      explanation: { type: Type.STRING },
+                      conceptTag: { type: Type.STRING },
+                    },
+                    required: ['prompt', 'questionType', 'options', 'correctIndex', 'explanation', 'conceptTag'],
+                  },
+                },
+              },
+              required: ['questions'],
+            },
+          },
+        });
+        return safeJsonParse<{
+          questions: Array<{
+            prompt: string;
+            questionType: string;
+            options: string[];
+            correctIndex: number;
+            explanation: string;
+            conceptTag: string;
+          }>;
+        }>(response.text);
+      });
+
+      const validQuestions = (generated.questions || []).filter(
+        (q) => Array.isArray(q.options) && q.options.length >= 2 && Number.isInteger(q.correctIndex) && q.correctIndex >= 0 && q.correctIndex < q.options.length
+      );
+
+      if (validQuestions.length < 3) {
+        res.status(502).json({ error: 'AI generated invalid assessment questions. Please try again.' });
+        return;
+      }
+
+      const assessmentId = `asmt_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+      const clientQuestions = validQuestions.map((q, idx) => ({
+        id: `q_${idx + 1}`,
+        prompt: q.prompt,
+        questionType: q.questionType || 'multiple_choice',
+        options: q.options.slice(0, 4),
+        conceptTag: q.conceptTag || 'Core Concept',
+      }));
+
+      const answerKey = validQuestions.map((q, idx) => ({
+        id: `q_${idx + 1}`,
+        prompt: q.prompt,
+        options: q.options.slice(0, 4),
+        correctIndex: q.correctIndex,
+        explanation: q.explanation,
+        conceptTag: q.conceptTag || 'Core Concept',
+      }));
+
+      const answerToken = signToken({
+        assessmentId,
+        topicId,
+        userId: req.user!.uid,
+        passingScore: boundedPassing,
+        answerKey,
+        exp: Date.now() + 1000 * 60 * 60 * 24 * 7, // 7 days
+      });
+
+      res.json({
+        assessmentId,
+        passingScore: boundedPassing,
+        questions: clientQuestions,
+        answerToken,
+      });
+    } catch (err) {
+      const { status, message } = formatGeminiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // 6. Server-Side Assessment Grading (authoritative validation)
+  app.post('/api/assessments/grade', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { assessmentId, topicId, answerToken, answers } = req.body || {};
+      if (!assessmentId || !topicId || !answerToken || !answers || typeof answers !== 'object') {
+        res.status(400).json({ error: 'Missing required assessment submission fields.' });
+        return;
+      }
+
+      const payload = verifyToken<{
+        assessmentId: string;
+        topicId: string;
+        userId: string;
+        passingScore: number;
+        answerKey: Array<{
+          id: string;
+          prompt: string;
+          options: string[];
+          correctIndex: number;
+          explanation: string;
+          conceptTag: string;
+        }>;
+        exp: number;
+      }>(String(answerToken));
+
+      if (payload.userId !== req.user!.uid || payload.topicId !== topicId || payload.assessmentId !== assessmentId) {
+        res.status(403).json({ error: 'Assessment token does not match the authenticated learner or topic.' });
+        return;
+      }
+      if (Date.now() > payload.exp) {
+        res.status(400).json({ error: 'This assessment session expired. Please generate a fresh assessment.' });
+        return;
+      }
+
+      let correctCount = 0;
+      const weakConceptSet = new Set<string>();
+      const resultsSummary = payload.answerKey.map((item) => {
+        const selectedRaw = (answers as Record<string, unknown>)[item.id];
+        const selectedIndex = typeof selectedRaw === 'number' ? selectedRaw : -1;
+        const isCorrect = selectedIndex === item.correctIndex;
+        if (isCorrect) {
+          correctCount += 1;
+        } else {
+          weakConceptSet.add(item.conceptTag);
+        }
+        return {
+          questionId: item.id,
+          prompt: item.prompt,
+          selectedIndex,
+          selectedText: selectedIndex >= 0 && selectedIndex < item.options.length ? item.options[selectedIndex] : 'No answer selected',
+          correctIndex: item.correctIndex,
+          correctText: item.options[item.correctIndex],
+          isCorrect,
+          explanation: item.explanation,
+          conceptTag: item.conceptTag,
+        };
+      });
+
+      const score = Math.round((correctCount / payload.answerKey.length) * 100);
+      const passed = score >= payload.passingScore;
+      const weakConcepts = Array.from(weakConceptSet);
+
+      res.json({
+        assessmentId,
+        topicId,
+        score,
+        passingScore: payload.passingScore,
+        passed,
+        correctCount,
+        totalQuestions: payload.answerKey.length,
+        weakConcepts,
+        resultsSummary,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to grade assessment.';
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  // 7. Topic-Aware AI Learning Assistant
+  app.post('/api/ai/assistant', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const {
+        roadmapTitle = '',
+        roadmapMode = 'skill',
+        topicTitle = '',
+        subtopicTitle = '',
+        subtopics = [],
+        topicContext = '',
+        message = '',
+        history = [],
+      } = req.body || {};
+
+      if (!message || typeof message !== 'string' || message.trim().length < 1) {
+        res.status(400).json({ error: 'Please enter a question.' });
+        return;
+      }
+
+      const ai = getAiClient();
+      const systemInstruction = `You are the PathCraft Topic-Aware Learning Assistant.
+Current Roadmap: ${String(roadmapTitle).slice(0, 160)} (Mode: ${roadmapMode}).
+Current Parent Topic: ${String(topicTitle || 'General Roadmap Study').slice(0, 180)}.
+${subtopicTitle ? `Active Subtopic: ${String(subtopicTitle).slice(0, 180)}.` : ''}
+Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 10).join(', ') : ''}.
+Study Context: ${String(topicContext).slice(0, 2000)}.
+
+Rules:
+- Focus strictly on helping the learner understand this subject, roadmap, and current topic, clarify doubts, simplify explanations, walk through examples/code, or review assessment concepts.
+- If the learner asks unrelated off-topic questions (like celebrity gossip, unrelated entertainment, etc.), gently redirect them back to their current roadmap and topic.
+- Be concise, structured, and encouraging. Never claim unverified external facts as guaranteed.`;
+
+      const recentHistory = Array.isArray(history)
+        ? history
+            .slice(-8)
+            .map((m: { role?: string; text?: string }) => `${m.role === 'user' ? 'Student' : 'Tutor'}: ${String(m.text || '').slice(0, 1000)}`)
+            .join('\n')
+        : '';
+
+      const prompt = recentHistory
+        ? `Previous conversation:\n${recentHistory}\n\nStudent's new question: ${message.trim().slice(0, 1500)}`
+        : message.trim().slice(0, 1500);
+
+      const reply = await callGeminiWithRetry(async () => {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: { systemInstruction },
+        });
+        return response.text || 'I could not generate a response. Please try rephrasing your question.';
+      });
+
+      res.json({ reply });
+    } catch (err) {
+      const { status, message } = formatGeminiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // Vite dev middleware or static dist serving
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`PathCraft Learning server running on http://localhost:${PORT}`);
+  });
+}
+
+---
+
+**8.2.2 AUTHENTICATION AND AUTHORIZATION**
+
+**Source File:** server.ts
+
+**Description:** The backend middleware reads the Bearer token and verifies it through the Firebase Identity Toolkit REST endpoint.
+
+**Code:**
+
+async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      res.status(401).json({ error: 'Authentication required. Missing Bearer token.' });
+      return;
+    }
+    const idToken = authHeader.slice('Bearer '.length).trim();
+    if (!idToken || idToken.length > 8192) {
+      res.status(401).json({ error: 'Invalid authentication token.' });
+      return;
+    }
+    if (!firebaseApiKey) {
+      res.status(500).json({ error: 'Firebase configuration is missing on the server.' });
+      return;
+    }
+
+    const verifyResp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+
+    if (!verifyResp.ok) {
+      res.status(401).json({ error: 'Your session is invalid or expired. Please sign in again.' });
+      return;
+    }
+
+    const data = (await verifyResp.json()) as {
+      users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
+    };
+    const fbUser = data.users?.[0];
+    if (!fbUser?.localId) {
+      res.status(401).json({ error: 'Unable to verify user identity.' });
+      return;
+    }
+
+    req.user = {
+      uid: fbUser.localId,
+      email: fbUser.email || '',
+      emailVerified: Boolean(fbUser.emailVerified),
+    };
+    next();
+  } catch (err) {
+    console.error('Auth verification error:', err);
+    res.status(401).json({ error: 'Authentication verification failed.' });
+  }
+}
+
+---
+
+**8.2.3 GEMINI AI INTEGRATION**
+
+**Source File:** server.ts
+
+**Description:** The backend creates the Gemini client from the server-side API key and configures the HTTP user agent.
+
+**Code:**
+
+function getAiClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not configured on the server.');
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+---
+
+**8.2.4 API ENDPOINTS AND REQUEST HANDLING**
+
+**Source File:** src/services/apiClient.ts
+
+**Description:** The frontend obtains the Firebase ID token and sends authenticated JSON POST requests.
+
+**Code:**
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Please sign in to use AI features.');
+  }
+  const token = await user.getIdToken();
+  return {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+  };
+}
+
+async function postJson<TResponse>(url: string, body: unknown): Promise<TResponse> {
+  const headers = await getAuthHeaders();
+  const resp = await fetch(`${API_BASE_URL}${url}`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error((data as { error?: string }).error || `Request failed (${resp.status})`);
+  }
+  return data as TResponse;
+}
+
+---
+
+8.3 AI MODULE IMPLEMENTATION
+
+**8.3.1 SKILL-BASED ROADMAP GENERATION**
+
+**Source File:** server.ts
+
+**Description:** This endpoint validates a skill and requests a dependency-aware curriculum from Gemini.
+
+**Code:**
+
+app.post('/api/ai/skill-roadmap', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { skill, skillLevel = 'Beginner', learningGoal = '', preferredLanguage = 'English' } = req.body || {};
+      if (!skill || typeof skill !== 'string' || skill.trim().length < 2 || skill.length > 160) {
+        res.status(400).json({ error: 'Please provide a valid skill name (2–160 characters).' });
+        return;
+      }
+
+      const ai = getAiClient();
+      const prompt = `Design a practical, dependency-aware skill learning roadmap for "${skill.trim()}". Treat the learner's goal as the intended outcome, not as extra topics to append.
+Learner current level: ${String(skillLevel).slice(0, 40)}.
+Specific learning goal: ${String(learningGoal || 'Master core concepts and build practical projects').slice(0, 300)}.
+Preferred language/context: ${String(preferredLanguage).slice(0, 60)}.
+
+Curriculum design:
+- Follow the clear progression used by strong skill roadmaps such as roadmap.sh: essential foundations -> core skills -> relevant tools and workflow -> applied practice -> quality/production skills -> specialization. Include only phases that genuinely fit this skill and goal; this is a guide, not a mandatory checklist.
+- Calibrate the starting point to the learner: for Beginner, teach only the prerequisites needed before core skills; for Intermediate, bridge specific gaps briefly and avoid repeating basics; for Advanced, focus on advanced application and specialization rather than a beginner course.
+- Create 4 to 7 stages, using fewer for a narrow skill or tightly scoped goal and more only for a broad skill. Give each stage 2 to 4 distinct topics. Keep the overall path achievable and avoid padding.
+- Order topics so learners can apply each concept before later topics depend on it. Use established, currently relevant practices and tools; keep the path coherent instead of listing competing technologies without a reason.
+
+For each topic:
+- Give 3 to 6 concrete, non-overlapping subtopics and 2 to 4 learning objectives that use observable action verbs (for example, build, compare, debug, or explain with evidence).
+- Include at least 1 hands-on practical task with a checkable deliverable or success criterion, plus 1 focused project or implementation appropriate to the learner's level.
+- Make projects build on earlier work. The final topic in each stage should define a milestone that combines that stage's learning; the final stage milestone should demonstrate the stated learning goal.
+- Set prerequisiteTopicTitles only to exact titles of earlier topics in this roadmap when mastery is genuinely required. Leave it empty for optional or independent topics.
+
+Keep stage and topic titles specific and easy to scan. Avoid duplicate concepts, vague filler, unrelated basics, and assuming that every skill is software development. Respond in the preferred language/context where practical.`;
+
+      const result = await callGeminiWithRetry(async () => {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a senior curriculum architect. Build level-appropriate, outcome-focused learning paths with a clear progression from prerequisites to practical mastery. Return clean, structured JSON that follows the requested schema.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                stages: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      description: { type: Type.STRING },
+                      topics: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            title: { type: Type.STRING },
+                            description: { type: Type.STRING },
+                            subtopics: { type: Type.ARRAY, items: { type: Type.STRING } },
+                            learningObjectives: { type: Type.ARRAY, items: { type: Type.STRING } },
+                            practicalTasks: { type: Type.ARRAY, items: { type: Type.STRING } },
+                            suggestedProjects: { type: Type.ARRAY, items: { type: Type.STRING } },
+                            prerequisiteTopicTitles: { type: Type.ARRAY, items: { type: Type.STRING } },
+                          },
+                          required: ['title', 'description', 'subtopics', 'learningObjectives', 'practicalTasks', 'suggestedProjects', 'prerequisiteTopicTitles'],
+                        },
+                      },
+                    },
+                    required: ['title', 'description', 'topics'],
+                  },
+                },
+              },
+              required: ['title', 'stages'],
+            },
+          },
+        });
+        return safeJsonParse<{
+          title: string;
+          stages: Array<{
+            title: string;
+            description: string;
+            topics: Array<{
+              title: string;
+              description: string;
+              subtopics: string[];
+              learningObjectives: string[];
+              practicalTasks: string[];
+              suggestedProjects: string[];
+              prerequisiteTopicTitles: string[];
+            }>;
+          }>;
+        }>(response.text);
+      });
+
+      if (!result?.stages?.length) {
+        res.status(502).json({ error: 'AI returned an incomplete roadmap. Please try again.' });
+        return;
+      }
+
+      res.json(result);
+    } catch (err) {
+      const { status, message } = formatGeminiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+---
+
+**8.3.2 SYLLABUS EXTRACTION**
+
+**Source File:** server.ts
+
+**Description:** This endpoint accepts pasted text or a PDF and extracts the supplied Unit-Topic-Subtopic hierarchy.
+
+**Code:**
+
+app.post('/api/ai/extract-syllabus', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { subjectName, syllabusText, pdfBase64, pdfMimeType } = req.body || {};
+      if (!subjectName || typeof subjectName !== 'string' || subjectName.trim().length < 2) {
+        res.status(400).json({ error: 'Please provide the academic subject name.' });
+        return;
+      }
+      if (!syllabusText && !pdfBase64) {
+        res.status(400).json({ error: 'Please upload a syllabus PDF or paste syllabus text.' });
+        return;
+      }
+
+      const ai = getAiClient();
+      const instructions = `Analyze the provided academic syllabus for the subject "${subjectName.trim()}".
+STRICT EXTRACTION RULES:
+1. Preserve the original Unit names and Topic names from the syllabus wherever possible.
+2. Maintain the exact hierarchy: Unit -> Topic -> Subtopic.
+3. Do NOT silently invent or insert extra syllabus topics inside the units that are not in the supplied syllabus.
+4. Identify learning objectives only where reasonably identifiable from the syllabus.
+5. Separately, in "prerequisiteConcepts", list 1 to 3 foundational bridge concepts that a student might need BEFORE studying the syllabus units (explicitly separate from the syllabus units!).`;
+
+      const contents = pdfBase64
+        ? {
+            parts: [
+              {
+                inlineData: {
+                  mimeType: typeof pdfMimeType === 'string' && pdfMimeType === 'application/pdf' ? 'application/pdf' : 'application/pdf',
+                  data: String(pdfBase64),
+                },
+              },
+              { text: instructions },
+            ],
+          }
+        : `${instructions}\n\nSYLLABUS TEXT:\n${String(syllabusText).slice(0, 35000)}`;
+
+      const extracted = await callGeminiWithRetry(async () => {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents,
+          config: {
+            systemInstruction:
+              'You are an academic syllabus parser. Extract exact units, topics, and subtopics without inventing syllabus items. Separate AI-suggested prerequisite concepts cleanly.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                subjectName: { type: Type.STRING },
+                units: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      topics: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            title: { type: Type.STRING },
+                            description: { type: Type.STRING },
+                            subtopics: { type: Type.ARRAY, items: { type: Type.STRING } },
+                            learningObjectives: { type: Type.ARRAY, items: { type: Type.STRING } },
+                          },
+                          required: ['title', 'description', 'subtopics', 'learningObjectives'],
+                        },
+                      },
+                    },
+                    required: ['title', 'topics'],
+                  },
+                },
+                prerequisiteConcepts: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      description: { type: Type.STRING },
+                      subtopics: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      learningObjectives: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    },
+                    required: ['title', 'description', 'subtopics', 'learningObjectives'],
+                  },
+                },
+              },
+              required: ['subjectName', 'units', 'prerequisiteConcepts'],
+            },
+          },
+        });
+        return safeJsonParse<{
+          subjectName: string;
+          units: Array<{
+            title: string;
+            topics: Array<{
+              title: string;
+              description: string;
+              subtopics: string[];
+              learningObjectives: string[];
+            }>;
+          }>;
+          prerequisiteConcepts: Array<{
+            title: string;
+            description: string;
+            subtopics: string[];
+            learningObjectives: string[];
+          }>;
+        }>(response.text);
+      });
+
+      if (!extracted?.units?.length) {
+        res.status(422).json({ error: 'Could not detect syllabus units from the input. Please check the syllabus text or PDF.' });
+        return;
+      }
+
+      res.json(extracted);
+    } catch (err) {
+      const { status, message } = formatGeminiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+---
+
+**8.3.3 TOPIC CONTENT GENERATION**
+
+**Source File:** server.ts
+
+**Description:** This endpoint generates beginner-friendly learning content using a typed Gemini JSON schema.
+
+**Code:**
+
+app.post('/api/ai/topic-content', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const {
+        roadmapMode,
+        subjectOrSkill,
+        topicTitle,
+        subtopicTitle,
+        subtopics = [],
+        learningObjectives = [],
+      } = req.body || {};
+      if (!topicTitle || typeof topicTitle !== 'string') {
+        res.status(400).json({ error: 'Topic title is required.' });
+        return;
+      }
+
+      const cleanSubtopic = typeof subtopicTitle === 'string' && subtopicTitle.trim() ? subtopicTitle.trim().slice(0, 180) : '';
+      const targetSubject = cleanSubtopic || topicTitle;
+
+      const ai = getAiClient();
+      const prompt = cleanSubtopic
+        ? `Teach the subtopic "${cleanSubtopic}" (part of "${topicTitle}") in very basic English for a beginner.
+Course: ${String(subjectOrSkill || '').slice(0, 160)} (${roadmapMode === 'academic' ? 'Academic' : 'Skill'} track).
+Other subtopics in this topic: ${Array.isArray(subtopics) ? subtopics.slice(0, 12).join(', ') : ''}.
+
+English rules — follow these for every explanation, note, example, hint, and answer:
+- Use common words a young student already knows. Write short sentences with one idea each (about 8–12 words).
+- Use active voice. Avoid formal words, idioms, long sentences, and unexplained acronyms.
+- Keep the correct technical term, then explain it in easy words the first time.
+- Be clear and accurate; do not remove an important idea just to make it shorter.
+
+Content rules — keep it short and easy to follow:
+- overview.curiosityHook: one engaging, topic-specific question that connects "${cleanSubtopic}" to a real problem or familiar experience; no clickbait.
+- overview.introduction: 1–2 simple sentences that answer the curiosity hook and explain what "${cleanSubtopic}" is.
+- overview.detailedExplanation: 3–5 short sentences; explain each step in basic words.
+- overview.importantConcepts: 3–4 short points, one simple idea each.
+- whyLearn.importance: one positive, practical reason to learn "${cleanSubtopic}"—what useful task it enables or how it helps in real work. Do not say that skipping it makes later topics harder.
+- whyLearn.knowledgeProvided: 1 simple sentence describing a capability the learner gains; goalContribution: 1 sentence; dependentFutureTopics: 1–2 items.
+- whyLearn.problemItSolves: state the specific need or problem this concept addresses, using a concrete example when possible.
+- whyLearn.whyItWasNeeded: explain the practical need or motivation behind the concept. Include historical origin only when it is well-established; otherwise describe its purpose. Never invent dates, people, or origin stories.
+- whyLearn.whatIfMissing: describe a realistic consequence of not having this concept; avoid exaggeration.
+- realLifeApplications: 2 simple everyday examples in useCases; use short, clear sentences elsewhere.
+- practicalExamples: 1–2 easy examples showing "${cleanSubtopic}" in action. For code topics, use a short codeSnippet (under 15 lines) and explain every new term simply. For other topics, use a familiar real-life example.
+- studyMaterials: 1–2 short recap sentences in topicNotes + 3 easy revisionPoints.
+- practiceExercises: 1–2 short questions for "${cleanSubtopic}" with an easy hint and a short sampleSolution.`
+        : `Teach "${targetSubject}" in very basic English for a beginner.
+Course: ${String(subjectOrSkill || '').slice(0, 160)}.
+Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 12).join(', ') : ''}.
+
+English rules — follow these for every explanation, note, example, hint, and answer:
+- Use common words a young student already knows. Write short sentences with one idea each (about 8–12 words).
+- Use active voice. Avoid formal words, idioms, long sentences, and unexplained acronyms.
+- Keep the correct technical term, then explain it in easy words the first time.
+- Be clear and accurate; do not remove an important idea just to make it shorter.
+
+Content rules — keep it short and easy to follow:
+- overview.curiosityHook: one engaging, topic-specific question that connects the concept to a real problem or familiar experience; no clickbait.
+- overview.introduction: 1–2 simple sentences that answer the curiosity hook and explain the concept.
+- overview.detailedExplanation: 3–4 short sentences; explain each step in basic words.
+- overview.importantConcepts: 3–4 short points, one simple idea each.
+- whyLearn.importance: one positive, practical reason to learn the concept—what useful task it enables or how it helps in real work. Do not frame it as a warning about skipping the topic.
+- whyLearn.knowledgeProvided: 1 simple sentence describing a capability the learner gains; goalContribution: 1 sentence; dependentFutureTopics: 1–2 items.
+- whyLearn.problemItSolves: name the concrete need or problem this concept addresses.
+- whyLearn.whyItWasNeeded: explain its practical need or motivation; include historical origin only when well-established and never invent dates or people.
+- whyLearn.whatIfMissing: explain one realistic consequence if it were unavailable.
+- realLifeApplications: 2 simple real-life examples; use short, clear sentences elsewhere.
+- practicalExamples: 1–2 easy examples. For code topics, use a short codeSnippet and explain every new term simply; otherwise use a familiar real-life example.
+- studyMaterials: 2 short recap sentences + 3 easy revisionPoints.
+- practiceExercises: 1–2 short questions with an easy hint and a short sampleSolution.`;
+
+      const content = await callGeminiWithRetry(async () => {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a clear, fact-conscious teacher for a beginner. Use very basic English, common words, and short sentences with one idea each. Explain technical terms in easy words the first time. Begin with a useful curiosity question and connect the idea to real use. Give a positive, practical reason to learn it; never warn about skipping it. Never invent historical origins.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                overview: {
+                  type: Type.OBJECT,
+                  properties: {
+                    curiosityHook: { type: Type.STRING },
+                    introduction: { type: Type.STRING },
+                    detailedExplanation: { type: Type.STRING },
+                    importantConcepts: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  },
+                  required: ['curiosityHook', 'introduction', 'detailedExplanation', 'importantConcepts'],
+                },
+                whyLearn: {
+                  type: Type.OBJECT,
+                  properties: {
+                    importance: { type: Type.STRING },
+                    knowledgeProvided: { type: Type.STRING },
+                    goalContribution: { type: Type.STRING },
+                    dependentFutureTopics: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    problemItSolves: { type: Type.STRING },
+                    whyItWasNeeded: { type: Type.STRING },
+                    whatIfMissing: { type: Type.STRING },
+                  },
+                  required: [
+                    'importance',
+                    'knowledgeProvided',
+                    'goalContribution',
+                    'dependentFutureTopics',
+                    'problemItSolves',
+                    'whyItWasNeeded',
+                    'whatIfMissing',
+                  ],
+                },
+                realLifeApplications: {
+                  type: Type.OBJECT,
+                  properties: {
+                    useCases: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    industryApplications: { type: Type.STRING },
+                    projectExamples: { type: Type.STRING },
+                  },
+                  required: ['useCases', 'industryApplications', 'projectExamples'],
+                },
+                practicalExamples: {
+                  type: Type.OBJECT,
+                  properties: {
+                    isProgramming: { type: Type.BOOLEAN },
+                    examples: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          title: { type: Type.STRING },
+                          explanation: { type: Type.STRING },
+                          codeSnippet: { type: Type.STRING },
+                          expectedOutput: { type: Type.STRING },
+                          scenarioContext: { type: Type.STRING },
+                        },
+                        required: ['title', 'explanation'],
+                      },
+                    },
+                  },
+                  required: ['isProgramming', 'examples'],
+                },
+                studyMaterials: {
+                  type: Type.OBJECT,
+                  properties: {
+                    topicNotes: { type: Type.STRING },
+                    revisionPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  },
+                  required: ['topicNotes', 'revisionPoints'],
+                },
+                practiceExercises: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      prompt: { type: Type.STRING },
+                      hint: { type: Type.STRING },
+                      sampleSolution: { type: Type.STRING },
+                    },
+                    required: ['title', 'prompt', 'hint', 'sampleSolution'],
+                  },
+                },
+              },
+              required: [
+                'overview',
+                'whyLearn',
+                'realLifeApplications',
+                'practicalExamples',
+                'studyMaterials',
+                'practiceExercises',
+              ],
+            },
+          },
+        });
+        return safeJsonParse(response.text);
+      });
+
+      res.json(content);
+    } catch (err) {
+      const { status, message } = formatGeminiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+---
+
+**8.3.4 LEARNING RESOURCE VERIFICATION**
+
+**Source File:** server.ts
+
+**Description:** This endpoint recommends topic-specific resources and verifies public HTTP/HTTPS URLs.
+
+**Code:**
+
+app.post('/api/ai/topic-resources', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const {
+        subjectOrSkill,
+        topicTitle,
+        subtopicTitle,
+        subtopics = [],
+        weakConcepts = [],
+        feedbackNote = '',
+        lastScore,
+      } = req.body || {};
+      if (!topicTitle || typeof topicTitle !== 'string') {
+        res.status(400).json({ error: 'Topic title is required.' });
+        return;
+      }
+
+      const cleanSubtopic = typeof subtopicTitle === 'string' && subtopicTitle.trim() ? subtopicTitle.trim().slice(0, 180) : '';
+      const targetFocus = cleanSubtopic ? `${cleanSubtopic} (within ${topicTitle})` : topicTitle;
+
+      const cleanWeak = Array.isArray(weakConcepts)
+        ? weakConcepts.map((c) => String(c).trim()).filter(Boolean).slice(0, 6)
+        : [];
+      const cleanFeedback = typeof feedbackNote === 'string' ? feedbackNote.trim().slice(0, 300) : '';
+      const scoreContext = typeof lastScore === 'number' ? `Latest assessment score: ${lastScore}%.` : '';
+
+      const ai = getAiClient();
+      const prompt = `Recommend exactly 4 concise, high-value study resources for "${targetFocus}" (${String(subjectOrSkill || '').slice(0, 140)}):
+- 2 targeted YouTube video tutorials/walkthroughs (resourceType: "youtube")
+- 2 written learning resources (resourceType: "documentation", "article", "tutorial", or "reference")
+
+${cleanSubtopic ? `Target Subtopic: ${cleanSubtopic} | Parent Topic: ${topicTitle}` : `Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 8).join(', ') : ''}.`}
+${cleanWeak.length > 0 ? `Assessment Weak Concepts to address directly: ${cleanWeak.join(', ')}.` : ''}
+${scoreContext}
+${cleanFeedback ? `Learner Feedback / Request: "${cleanFeedback}". Tailor the recommendations directly to this feedback!` : ''}
+
+IMPORTANT SOURCE, URL & QUALITY RULES:
+- Make both written resources directly useful for the exact subtopic. When relevant, include at least one established educational site (such as GeeksforGeeks, W3Schools, freeCodeCamp, MDN, Cisco Networking Academy, or Cloudflare Learning Center) and use the other slot for an official documentation, standards, or university reference when available.
+- Choose sources by subject, not by quota: for computer science and networking, prefer relevant GeeksforGeeks articles and sources such as Cisco Networking Academy or Cloudflare Learning Center; for HTML/CSS/JavaScript, prefer MDN, W3Schools, web.dev, or freeCodeCamp; for a technology with strong official docs, include those docs. W3Schools is primarily for web fundamentals—do not force it onto networking or unrelated topics.
+- Recommend a page that teaches the target subtopic, not a broad landing page or unrelated framework docs. Never invent deep links; prefer a verified section URL over a generic homepage.
+- For videos, use targeted YouTube search URLs (https://www.youtube.com/results?search_query=...) with the exact subtopic and a reputable educator/channel such as freeCodeCamp, MIT OpenCourseWare, Traversy Media, Fireship, Abdul Bari, or Kevin Powell when relevant. Do not invent direct video URLs or imply a search link is a single verified video.
+- Keep each description to 1–2 short sentences explaining why the material is useful and how it relates to the learner's feedback or missed concepts.
+- Never recommend React material for HTML/CSS/JavaScript basics, or documentation for a technology unrelated to the target.
+- Allowed resourceType values: youtube, documentation, article, tutorial, reference.`;
+
+      const raw = await callGeminiWithRetry(async () => {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You curate topic-specific study resources: reputable educational sites, official or authoritative references, and trusted educator video searches. Match every resource to the exact topic, never invent a URL, and never force an irrelevant provider.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                resources: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      resourceType: { type: Type.STRING },
+                      platform: { type: Type.STRING },
+                      url: { type: Type.STRING },
+                      relevantTopic: { type: Type.STRING },
+                      description: { type: Type.STRING },
+                    },
+                    required: ['title', 'resourceType', 'platform', 'url', 'relevantTopic', 'description'],
+                  },
+                },
+              },
+              required: ['resources'],
+            },
+          },
+        });
+        return safeJsonParse<{
+          resources: Array<{
+            title: string;
+            resourceType: string;
+            platform: string;
+            url: string;
+            relevantTopic: string;
+            description: string;
+          }>;
+        }>(response.text);
+      });
+
+      const allowedTypes = new Set(['youtube', 'documentation', 'article', 'tutorial', 'reference']);
+      const checkedResources = await Promise.all(
+        (raw.resources || []).slice(0, 6).map(async (item) => {
+          const cleanType = allowedTypes.has(item.resourceType) ? item.resourceType : 'reference';
+          const cleanUrl = isSafePublicHttpUrl(item.url) ? item.url : '';
+          let verificationStatus: 'verified' | 'ai_suggested' | 'unable_to_verify' = 'unable_to_verify';
+          if (cleanUrl) {
+            if (cleanUrl.includes('youtube.com/results')) {
+              verificationStatus = 'ai_suggested';
+            } else {
+              verificationStatus = await checkResourceReachability(cleanUrl);
+            }
+          }
+          return {
+            title: String(item.title || 'Learning Reference').slice(0, 190),
+            resourceType: cleanType,
+            platform: String(item.platform || 'Web').slice(0, 90),
+            url: cleanUrl,
+            relevantTopic: String(item.relevantTopic || topicTitle).slice(0, 190),
+            description: String(item.description || '').slice(0, 580),
+            verificationStatus,
+          };
+        })
+      );
+
+      res.json({ resources: checkedResources });
+    } catch (err) {
+      const { status, message } = formatGeminiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+---
+
+**8.3.5 AI ASSESSMENT GENERATION**
+
+**Source File:** server.ts
+
+**Description:** This endpoint generates assessment questions and creates an HMAC-signed answer token.
+
+**Code:**
+
+app.post('/api/ai/generate-assessment', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { topicId, topicTitle, subtopics = [], learningObjectives = [], passingScore = 70, questionCount = 5 } = req.body || {};
+      if (!topicId || !topicTitle) {
+        res.status(400).json({ error: 'Topic ID and title are required.' });
+        return;
+      }
+
+      const boundedCount = Math.min(Math.max(Number(questionCount) || 5, 4), 10);
+      const boundedPassing = Math.min(Math.max(Number(passingScore) || 70, 50), 100);
+      const ai = getAiClient();
+
+      const prompt = `Create a rigorous ${boundedCount}-question assessment for the topic "${String(topicTitle).slice(0, 180)}".
+Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 10).join(', ') : ''}.
+Learning Objectives: ${Array.isArray(learningObjectives) ? learningObjectives.slice(0, 8).join('; ') : ''}.
+
+Include a balanced mix of:
+- multiple_choice (conceptual understanding)
+- scenario (real-world problem solving)
+- practical (code or applied problem analysis, matching the subject domain)
+
+Each question must have exactly 4 distinct options, a valid 0-based correctIndex (0..3), a clear explanation of why the correct answer is right, and a concise conceptTag (2–4 words) identifying the specific concept tested.`;
+
+      const generated = await callGeminiWithRetry(async () => {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are an academic assessment designer. Return unambiguous 4-option multiple-choice questions with exact 0-based correctIndex and clear pedagogical explanations.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                questions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      prompt: { type: Type.STRING },
+                      questionType: { type: Type.STRING },
+                      options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      correctIndex: { type: Type.INTEGER },
+                      explanation: { type: Type.STRING },
+                      conceptTag: { type: Type.STRING },
+                    },
+                    required: ['prompt', 'questionType', 'options', 'correctIndex', 'explanation', 'conceptTag'],
+                  },
+                },
+              },
+              required: ['questions'],
+            },
+          },
+        });
+        return safeJsonParse<{
+          questions: Array<{
+            prompt: string;
+            questionType: string;
+            options: string[];
+            correctIndex: number;
+            explanation: string;
+            conceptTag: string;
+          }>;
+        }>(response.text);
+      });
+
+      const validQuestions = (generated.questions || []).filter(
+        (q) => Array.isArray(q.options) && q.options.length >= 2 && Number.isInteger(q.correctIndex) && q.correctIndex >= 0 && q.correctIndex < q.options.length
+      );
+
+      if (validQuestions.length < 3) {
+        res.status(502).json({ error: 'AI generated invalid assessment questions. Please try again.' });
+        return;
+      }
+
+      const assessmentId = `asmt_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+      const clientQuestions = validQuestions.map((q, idx) => ({
+        id: `q_${idx + 1}`,
+        prompt: q.prompt,
+        questionType: q.questionType || 'multiple_choice',
+        options: q.options.slice(0, 4),
+        conceptTag: q.conceptTag || 'Core Concept',
+      }));
+
+      const answerKey = validQuestions.map((q, idx) => ({
+        id: `q_${idx + 1}`,
+        prompt: q.prompt,
+        options: q.options.slice(0, 4),
+        correctIndex: q.correctIndex,
+        explanation: q.explanation,
+        conceptTag: q.conceptTag || 'Core Concept',
+      }));
+
+      const answerToken = signToken({
+        assessmentId,
+        topicId,
+        userId: req.user!.uid,
+        passingScore: boundedPassing,
+        answerKey,
+        exp: Date.now() + 1000 * 60 * 60 * 24 * 7, // 7 days
+      });
+
+      res.json({
+        assessmentId,
+        passingScore: boundedPassing,
+        questions: clientQuestions,
+        answerToken,
+      });
+    } catch (err) {
+      const { status, message } = formatGeminiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+---
+
+**8.3.6 ASSESSMENT GRADING AND ANSWER VALIDATION**
+
+**Source File:** server.ts
+
+**Description:** This endpoint verifies the signed token and performs authoritative server-side scoring.
+
+**Code:**
+
+app.post('/api/assessments/grade', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { assessmentId, topicId, answerToken, answers } = req.body || {};
+      if (!assessmentId || !topicId || !answerToken || !answers || typeof answers !== 'object') {
+        res.status(400).json({ error: 'Missing required assessment submission fields.' });
+        return;
+      }
+
+      const payload = verifyToken<{
+        assessmentId: string;
+        topicId: string;
+        userId: string;
+        passingScore: number;
+        answerKey: Array<{
+          id: string;
+          prompt: string;
+          options: string[];
+          correctIndex: number;
+          explanation: string;
+          conceptTag: string;
+        }>;
+        exp: number;
+      }>(String(answerToken));
+
+      if (payload.userId !== req.user!.uid || payload.topicId !== topicId || payload.assessmentId !== assessmentId) {
+        res.status(403).json({ error: 'Assessment token does not match the authenticated learner or topic.' });
+        return;
+      }
+      if (Date.now() > payload.exp) {
+        res.status(400).json({ error: 'This assessment session expired. Please generate a fresh assessment.' });
+        return;
+      }
+
+      let correctCount = 0;
+      const weakConceptSet = new Set<string>();
+      const resultsSummary = payload.answerKey.map((item) => {
+        const selectedRaw = (answers as Record<string, unknown>)[item.id];
+        const selectedIndex = typeof selectedRaw === 'number' ? selectedRaw : -1;
+        const isCorrect = selectedIndex === item.correctIndex;
+        if (isCorrect) {
+          correctCount += 1;
+        } else {
+          weakConceptSet.add(item.conceptTag);
+        }
+        return {
+          questionId: item.id,
+          prompt: item.prompt,
+          selectedIndex,
+          selectedText: selectedIndex >= 0 && selectedIndex < item.options.length ? item.options[selectedIndex] : 'No answer selected',
+          correctIndex: item.correctIndex,
+          correctText: item.options[item.correctIndex],
+          isCorrect,
+          explanation: item.explanation,
+          conceptTag: item.conceptTag,
+        };
+      });
+
+      const score = Math.round((correctCount / payload.answerKey.length) * 100);
+      const passed = score >= payload.passingScore;
+      const weakConcepts = Array.from(weakConceptSet);
+
+      res.json({
+        assessmentId,
+        topicId,
+        score,
+        passingScore: payload.passingScore,
+        passed,
+        correctCount,
+        totalQuestions: payload.answerKey.length,
+        weakConcepts,
+        resultsSummary,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to grade assessment.';
+      res.status(400).json({ error: msg });
+    }
+  });
+
+---
+
+**8.3.7 AI LEARNING ASSISTANT**
+
+**Source File:** server.ts
+
+**Description:** This endpoint sends roadmap and topic context to Gemini and returns a focused tutor response.
+
+**Code:**
+
+app.post('/api/ai/assistant', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const {
+        roadmapTitle = '',
+        roadmapMode = 'skill',
+        topicTitle = '',
+        subtopicTitle = '',
+        subtopics = [],
+        topicContext = '',
+        message = '',
+        history = [],
+      } = req.body || {};
+
+      if (!message || typeof message !== 'string' || message.trim().length < 1) {
+        res.status(400).json({ error: 'Please enter a question.' });
+        return;
+      }
+
+      const ai = getAiClient();
+      const systemInstruction = `You are the PathCraft Topic-Aware Learning Assistant.
+Current Roadmap: ${String(roadmapTitle).slice(0, 160)} (Mode: ${roadmapMode}).
+Current Parent Topic: ${String(topicTitle || 'General Roadmap Study').slice(0, 180)}.
+${subtopicTitle ? `Active Subtopic: ${String(subtopicTitle).slice(0, 180)}.` : ''}
+Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 10).join(', ') : ''}.
+Study Context: ${String(topicContext).slice(0, 2000)}.
+
+Rules:
+- Focus strictly on helping the learner understand this subject, roadmap, and current topic, clarify doubts, simplify explanations, walk through examples/code, or review assessment concepts.
+- If the learner asks unrelated off-topic questions (like celebrity gossip, unrelated entertainment, etc.), gently redirect them back to their current roadmap and topic.
+- Be concise, structured, and encouraging. Never claim unverified external facts as guaranteed.`;
+
+      const recentHistory = Array.isArray(history)
+        ? history
+            .slice(-8)
+            .map((m: { role?: string; text?: string }) => `${m.role === 'user' ? 'Student' : 'Tutor'}: ${String(m.text || '').slice(0, 1000)}`)
+            .join('\n')
+        : '';
+
+      const prompt = recentHistory
+        ? `Previous conversation:\n${recentHistory}\n\nStudent's new question: ${message.trim().slice(0, 1500)}`
+        : message.trim().slice(0, 1500);
+
+      const reply = await callGeminiWithRetry(async () => {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: { systemInstruction },
+        });
+        return response.text || 'I could not generate a response. Please try rephrasing your question.';
+      });
+
+      res.json({ reply });
+    } catch (err) {
+      const { status, message } = formatGeminiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+---
+
+8.4 FRONTEND IMPLEMENTATION
+
+**8.4.1 APPLICATION ROUTING**
+
+**Source File:** src/App.tsx
+
+**Description:** The application routes define public, student, and administrator pages.
+
+**Code:**
+
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { ProtectedRoute } from './routes/ProtectedRoute';
+
+import { LandingPage } from './pages/LandingPage';
+import { LoginPage } from './pages/LoginPage';
+import { AdminLoginPage } from './pages/AdminLoginPage';
+import { SignupPage } from './pages/SignupPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+
+import { StudentDashboardPage } from './pages/StudentDashboardPage';
+import { CreateRoadmapHubPage } from './pages/CreateRoadmapHubPage';
+import { CreateSkillRoadmapPage } from './pages/CreateSkillRoadmapPage';
+import { CreateSyllabusRoadmapPage } from './pages/CreateSyllabusRoadmapPage';
+import { RoadmapViewPage } from './pages/RoadmapViewPage';
+import { TopicLearningPage } from './pages/TopicLearningPage';
+import { TopicAssessmentPage } from './pages/TopicAssessmentPage';
+import { AssistantPage } from './pages/AssistantPage';
+import { ProfilePage } from './pages/ProfilePage';
+
+import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
+import { AdminUsersPage } from './pages/admin/AdminUsersPage';
+import { AdminResourcesPage } from './pages/admin/AdminResourcesPage';
+import { AdminTopicsPage } from './pages/admin/AdminTopicsPage';
+import { AdminReportsPage } from './pages/admin/AdminReportsPage';
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <ThemeProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              {/* Public Routes */}
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/admin/login" element={<AdminLoginPage />} />
+              <Route path="/signup" element={<SignupPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+
+              {/* Student Protected Routes */}
+              <Route
+                path="/dashboard"
+                element={
+                  <ProtectedRoute>
+                    <StudentDashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/create-roadmap"
+                element={
+                  <ProtectedRoute>
+                    <CreateRoadmapHubPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/create-roadmap/skill"
+                element={
+                  <ProtectedRoute>
+                    <CreateSkillRoadmapPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/create-roadmap/syllabus"
+                element={
+                  <ProtectedRoute>
+                    <CreateSyllabusRoadmapPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/roadmaps/:roadmapId"
+                element={
+                  <ProtectedRoute>
+                    <RoadmapViewPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/roadmaps/:roadmapId/topics/:topicId"
+                element={
+                  <ProtectedRoute>
+                    <TopicLearningPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/roadmaps/:roadmapId/topics/:topicId/subtopics/:subtopicId"
+                element={
+                  <ProtectedRoute>
+                    <TopicLearningPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/roadmaps/:roadmapId/topics/:topicId/assessment"
+                element={
+                  <ProtectedRoute>
+                    <TopicAssessmentPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/assistant"
+                element={
+                  <ProtectedRoute>
+                    <AssistantPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/profile"
+                element={
+                  <ProtectedRoute>
+                    <ProfilePage />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Admin Protected Routes */}
+              <Route
+                path="/admin"
+                element={
+                  <ProtectedRoute requireAdmin>
+                    <AdminOverviewPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/users"
+                element={
+                  <ProtectedRoute requireAdmin>
+                    <AdminUsersPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/resources"
+                element={
+                  <ProtectedRoute requireAdmin>
+                    <AdminResourcesPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/topics"
+                element={
+                  <ProtectedRoute requireAdmin>
+                    <AdminTopicsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/reports"
+                element={
+                  <ProtectedRoute requireAdmin>
+                    <AdminReportsPage />
+                  </ProtectedRoute>
+                }
+              />
+
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
+  );
+}
+
+---
+
+**8.4.2 AUTHENTICATION CONTEXT**
+
+**Source File:** src/context/AuthContext.tsx
+
+**Description:** The authentication provider observes Firebase auth state and exposes authentication operations.
+
+**Code:**
+
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import {
+  createUserWithEmailAndPassword,
+  getRedirectResult,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  updateProfile,
+  User,
+} from 'firebase/auth';
+import { auth, googleProvider } from '../firebase/config';
+import { checkIsAdmin, syncPrebuiltTemplatesToFirestore, upsertUserProfile } from '../services/firestoreService';
+import type { UserProfile } from '../types/models';
+import { formatFriendlyError } from '../utils/errorFormat';
+
+interface AuthContextValue {
+  user: User | null;
+  profile: UserProfile | null;
+  isAdmin: boolean;
+  loading: boolean;
+  googleSignInError: string | null;
+  clearGoogleSignInError: () => void;
+  signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
+  sendResetPassword: (email: string) => Promise<void>;
+  resendVerificationEmail: () => Promise<void>;
+  logout: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [googleSignInError, setGoogleSignInError] = useState<string | null>(null);
+
+  const syncUserState = async (firebaseUser: User | null) => {
+    if (!firebaseUser) {
+      setUser(null);
+      setProfile(null);
+      setIsAdmin(false);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setUser(firebaseUser);
+    setIsAdmin(false);
+    try {
+      const [userProf, adminStatus] = await Promise.all([
+        upsertUserProfile({
+          uid: firebaseUser.uid,
+          displayName: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Learner',
+          email: firebaseUser.email || '',
+          photoURL: firebaseUser.photoURL || undefined,
+        }),
+        checkIsAdmin(firebaseUser.uid, firebaseUser.email, firebaseUser.emailVerified),
+      ]);
+      setProfile(userProf);
+      setIsAdmin(adminStatus);
+      if (adminStatus) {
+        void syncPrebuiltTemplatesToFirestore(true);
+      }
+    } catch (err) {
+      console.error('Error syncing user profile:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    void getRedirectResult(auth).catch((error: unknown) => {
+      console.error('Google sign-in redirect failed:', error);
+      if (active) {
+        setGoogleSignInError(formatFriendlyError(error, 'Google sign-in failed.'));
+      }
+    });
+
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      void syncUserState(fbUser);
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
+
+  const signInWithGoogle = async () => {
+    setGoogleSignInError(null);
+    if (window.location.hostname === 'pathcraft-learning.vercel.app') {
+      await signInWithRedirect(auth, googleProvider);
+    } else {
+      await signInWithPopup(auth, googleProvider);
+    }
+  };
+
+  const signInWithEmail = async (email: string, password: string) => {
+    await signInWithEmailAndPassword(auth, email, password);
+  };
+
+  const signUpWithEmail = async (name: string, email: string, password: string) => {
+    const cred = await createUserWithEmailAndPassword(auth, email, password);
+    if (name.trim()) {
+      await updateProfile(cred.user, { displayName: name.trim() });
+    }
+    await sendEmailVerification(cred.user);
+  };
+
+  const sendResetPassword = async (email: string) => {
+    await sendPasswordResetEmail(auth, email);
+  };
+
+  const resendVerificationEmail = async () => {
+    if (auth.currentUser) {
+      await sendEmailVerification(auth.currentUser);
+    }
+  };
+
+  const logout = async () => {
+    await signOut(auth);
+  };
+
+  const refreshProfile = async () => {
+    if (auth.currentUser) {
+      await auth.currentUser.reload();
+      await syncUserState(auth.currentUser);
+    }
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        profile,
+        isAdmin,
+        loading,
+        googleSignInError,
+        clearGoogleSignInError: () => setGoogleSignInError(null),
+        signInWithGoogle,
+        signInWithEmail,
+        signUpWithEmail,
+        sendResetPassword,
+        resendVerificationEmail,
+        logout,
+        refreshProfile,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  return ctx;
+}
+
+---
+
+**8.4.3 PROTECTED ROUTES**
+
+**Source File:** src/routes/ProtectedRoute.tsx
+
+**Description:** The route guard redirects unauthenticated users and restricts administrator-only pages.
+
+**Code:**
+
+import React from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
+
+export function ProtectedRoute({
+  children,
+  requireAdmin = false,
+}: {
+  children: React.ReactNode;
+  requireAdmin?: boolean;
+}) {
+  const { user, isAdmin, loading } = useAuth();
+  const location = useLocation();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 p-8 max-w-4xl mx-auto">
+        <LoadingSkeleton rows={4} />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to={requireAdmin ? '/admin/login' : '/login'} state={{ from: location.pathname }} replace />;
+  }
+
+  if (requireAdmin && !isAdmin) {
+    return <Navigate to="/admin/login" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+---
+
+**8.4.4 ROADMAP AND TOPIC MANAGEMENT**
+
+**Source File:** src/pages/CreateSkillRoadmapPage.tsx
+
+**Description:** The page loads templates, generates a preview, and persists the selected roadmap.
+
+**Code:**
+
+const handleStartPrebuilt = async (tpl: RoadmapTemplate) => {
+    if (!user || cloningId) return;
+    setError(null);
+    setCloningId(tpl.id);
+    try {
+      const roadmapId = await cloneTemplateToUserRoadmap(user.uid, tpl);
+      navigate(`/roadmaps/${roadmapId}`);
+    } catch (err) {
+      setError(formatFriendlyError(err, 'Unable to start pre-stored roadmap.'));
+      setCloningId(null);
+    }
+  };
+
+  const handleGenerate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!skill.trim()) return;
+    setError(null);
+    setCacheNotice(null);
+    setTemplateSavedMsg(null);
+    setGenerating(true);
+    try {
+      const result = await apiClient.generateSkillRoadmap({
+        skill: skill.trim(),
+        skillLevel,
+        learningGoal: learningGoal.trim(),
+        preferredLanguage: preferredLanguage.trim() || 'English',
+      });
+      setPreview(result.value);
+      setCacheNotice(
+        result.cacheWarning ||
+          (result.cacheHit ? 'Loaded a saved roadmap; no AI regeneration was needed.' : null)
+      );
+    } catch (err) {
+      setError(formatFriendlyError(err, 'Unable to generate roadmap.'));
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleConfirmAndSave = async () => {
+    if (!user || !preview) return;
+    setError(null);
+    setSaving(true);
+    try {
+      const stagesOrUnits = preview.stages.map((stage, sIdx) => ({
+        id: generateSafeId(`stg${sIdx}`),
+        title: stage.title,
+        description: stage.description,
+        order: sIdx,
+        topics: stage.topics.map((t) => ({
+          id: generateSafeId('top'),
+          title: t.title,
+          description: t.description,
+          subtopics: t.subtopics || [],
+          prerequisiteTitles: t.prerequisiteTopicTitles || [],
+          isPrerequisiteBridge: false,
+          learningObjectives: t.learningObjectives || [],
+          practicalTasks: t.practicalTasks || [],
+          suggestedProjects: t.suggestedProjects || [],
+        })),
+      }));
+
+      const roadmapId = await createRoadmapWithTopics({
+        userId: user.uid,
+        title: preview.title || `${skill.trim()} Roadmap`,
+        mode: 'skill',
+        subjectOrSkill: skill.trim(),
+        skillLevel,
+        learningGoal: learningGoal.trim(),
+        preferredLanguage: preferredLanguage.trim() || 'English',
+        stagesOrUnits,
+      });
+
+      navigate(`/roadmaps/${roadmapId}`);
+    } catch (err) {
+      setError(formatFriendlyError(err, 'Failed to save roadmap.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+---
+
+8.5 DATABASE IMPLEMENTATION
+
+**8.5.1 FIRESTORE DATABASE OPERATIONS**
+
+**Source File:** src/services/firestoreService.ts
+
+**Description:** This function creates the roadmap, topic, subtopic, and learning resource documents.
+
+**Code:**
+
+export async function createRoadmapWithTopics(params: {
+  userId: string;
+  title: string;
+  mode: 'skill' | 'academic';
+  subjectOrSkill: string;
+  skillLevel: 'Beginner' | 'Intermediate' | 'Advanced' | 'Academic';
+  learningGoal?: string;
+  preferredLanguage?: string;
+  syllabusFileName?: string;
+  syllabusStorageUrl?: string;
+  stagesOrUnits: Array<{
+    id: string;
+    title: string;
+    description?: string;
+    order: number;
+    topics: Array<{
+      id: string;
+      title: string;
+      description?: string;
+      subtopics: string[];
+      prerequisiteTitles?: string[];
+      isPrerequisiteBridge: boolean;
+      learningObjectives: string[];
+      practicalTasks?: string[];
+      suggestedProjects?: string[];
+      initialContent?: TopicContent;
+      subtopicInitialContents?: TopicContent[];
+      initialResources?: PrebuiltResourceItem[];
+    }>;
+  }>;
+}): Promise<string> {
+  const roadmapId = generateSafeId('rm');
+  const subjectOrSkill = sanitizeString(params.subjectOrSkill, SCHEMA_LIMITS.MAX_TITLE);
+  const flatTopics: Array<{
+    id: string;
+    stageOrUnitId: string;
+    stageOrUnitTitle: string;
+    orderIndex: number;
+    title: string;
+    description: string;
+    subtopics: string[];
+    prerequisiteTitles: string[];
+    isPrerequisiteBridge: boolean;
+    learningObjectives: string[];
+    practicalTasks: string[];
+    suggestedProjects: string[];
+    initialContent?: TopicContent;
+    subtopicInitialContents?: TopicContent[];
+    initialResources?: PrebuiltResourceItem[];
+  }> = [];
+
+  let orderCounter = 0;
+  for (const stage of params.stagesOrUnits.slice(0, SCHEMA_LIMITS.MAX_STAGES)) {
+    for (const t of stage.topics) {
+      if (flatTopics.length >= SCHEMA_LIMITS.MAX_TOPICS_PER_ROADMAP) break;
+      const topicTitle = sanitizeString(t.title, SCHEMA_LIMITS.MAX_TOPIC_TITLE) || 'Untitled Topic';
+      const curriculum = buildStandardLearningPlan({
+        mode: params.mode,
+        subjectOrSkill,
+        stageTitle: stage.title,
+        topic: t,
+      });
+      const normalizedSubtopics = (t.subtopics || [])
+        .slice(0, SCHEMA_LIMITS.MAX_SUBTOPICS)
+        .map((s) => sanitizeString(s, 180))
+        .filter(Boolean);
+      const effectiveSubtopics =
+        curriculum.subtopics.length > 0
+          ? curriculum.subtopics
+              .slice(0, SCHEMA_LIMITS.MAX_SUBTOPICS)
+              .map((s) => sanitizeString(s, 180))
+              .filter(Boolean)
+          : normalizedSubtopics.length > 0
+            ? normalizedSubtopics
+            : [topicTitle];
+
+      flatTopics.push({
+        id: generateSafeId('top'),
+        stageOrUnitId: stage.id,
+        stageOrUnitTitle: sanitizeString(stage.title, SCHEMA_LIMITS.MAX_TITLE) || 'Learning Stage',
+        orderIndex: orderCounter++,
+        title: topicTitle,
+        description: sanitizeString(t.description || '', SCHEMA_LIMITS.MAX_DESCRIPTION),
+        subtopics: effectiveSubtopics,
+        prerequisiteTitles: (t.prerequisiteTitles || []).slice(0, SCHEMA_LIMITS.MAX_PREREQUISITES).map((s) => sanitizeString(s, 180)).filter(Boolean),
+        isPrerequisiteBridge: Boolean(t.isPrerequisiteBridge),
+        learningObjectives: curriculum.learningObjectives.slice(0, SCHEMA_LIMITS.MAX_OBJECTIVES).map((s) => sanitizeString(s, 220)).filter(Boolean),
+        practicalTasks: curriculum.practicalTasks.slice(0, 10).map((s) => sanitizeString(s, 250)).filter(Boolean),
+        suggestedProjects: curriculum.suggestedProjects.slice(0, 10).map((s) => sanitizeString(s, 250)).filter(Boolean),
+        initialContent: t.initialContent,
+        subtopicInitialContents: t.subtopicInitialContents,
+        initialResources: t.initialResources,
+      });
+    }
+  }
+
+  if (flatTopics.length === 0) {
+    throw new Error('A roadmap must contain at least one topic.');
+  }
+
+  // Resolve prerequisite IDs cleanly: match by title to earlier topics, or fall back to immediate previous topic for linear progression
+  const titleToId = new Map<string, string>();
+  flatTopics.forEach((t) => titleToId.set(t.title.toLowerCase(), t.id));
+
+  const roadmapPayload: Record<string, unknown> = {
+    id: roadmapId,
+    userId: params.userId,
+    title: sanitizeString(params.title, SCHEMA_LIMITS.MAX_TITLE),
+    mode: params.mode,
+    subjectOrSkill: sanitizeString(params.subjectOrSkill, SCHEMA_LIMITS.MAX_TITLE),
+    skillLevel: params.skillLevel,
+    totalTopics: flatTopics.length,
+    completedTopics: 0,
+    progressPercent: 0,
+    stagesOrUnits: params.stagesOrUnits.slice(0, SCHEMA_LIMITS.MAX_STAGES).map((s) => ({
+      id: s.id,
+      title: sanitizeString(s.title, SCHEMA_LIMITS.MAX_TITLE) || 'Learning Stage',
+      description: sanitizeString(
+        s.description || `Study ${s.title} in the context of ${subjectOrSkill}, building from concepts into applied practice.`,
+        300,
+      ),
+      order: s.order,
+    })),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (params.learningGoal) roadmapPayload.learningGoal = sanitizeString(params.learningGoal, SCHEMA_LIMITS.MAX_GOAL);
+  if (params.preferredLanguage) roadmapPayload.preferredLanguage = sanitizeString(params.preferredLanguage, 60);
+  if (params.syllabusFileName) roadmapPayload.syllabusFileName = sanitizeString(params.syllabusFileName, 200);
+  if (params.syllabusStorageUrl) roadmapPayload.syllabusStorageUrl = sanitizeString(params.syllabusStorageUrl, 1500);
+
+  try {
+    // 1. Write parent roadmap first so topic create rule's exists() + get() Master Gate succeeds
+    await setDoc(doc(db, 'roadmaps', roadmapId), roadmapPayload);
+
+    // 2. Write parent topics first so /subtopics Master Gate (exists on /topics/{topicId}) passes
+    const topicWrites: Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [];
+    const childWritesByTopic: Array<Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }>> = [];
+
+    flatTopics.forEach((t, idx) => {
+      const resolvedPrereqs: string[] = [];
+      for (const pTitle of t.prerequisiteTitles) {
+        const matchedId = titleToId.get(pTitle.toLowerCase());
+        if (matchedId && matchedId !== t.id) {
+          resolvedPrereqs.push(matchedId);
+        }
+      }
+      if (resolvedPrereqs.length === 0 && idx > 0) {
+        resolvedPrereqs.push(flatTopics[idx - 1].id);
+      }
+
+      const topicDoc: Record<string, unknown> = {
+        id: t.id,
+        userId: params.userId,
+        roadmapId,
+        stageOrUnitId: t.stageOrUnitId,
+        stageOrUnitTitle: t.stageOrUnitTitle,
+        orderIndex: t.orderIndex,
+        title: t.title,
+        description: t.description,
+        subtopics: t.subtopics,
+        prerequisites: resolvedPrereqs.slice(0, 3),
+        prerequisiteTitles: t.prerequisiteTitles.slice(0, 3),
+        isPrerequisiteBridge: t.isPrerequisiteBridge,
+        learningObjectives: t.learningObjectives,
+        practicalTasks: t.practicalTasks,
+        suggestedProjects: t.suggestedProjects,
+        status: idx === 0 ? 'unlocked' : 'locked',
+        passingScore: 70,
+        bestScore: 0,
+        attemptsCount: 0,
+        contentCached: Boolean(t.initialContent),
+        ...(t.initialContent
+          ? { content: { ...t.initialContent, contentVersion: TOPIC_CONTENT_VERSION } }
+          : {}),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      topicWrites.push({ ref: doc(db, 'topics', t.id), data: topicDoc });
+
+      const topicChildWrites: Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [];
+
+      // Create normalized Subtopic documents linked by topicId & roadmapId with stable IDs
+      t.subtopics.forEach((subTitle, subIdx) => {
+        const subId = `${t.id}_sub_${subIdx}`.slice(0, SCHEMA_LIMITS.MAX_ID_LENGTH);
+        const subContent = t.subtopicInitialContents?.[subIdx];
+        topicChildWrites.push({
+          ref: doc(db, 'subtopics', subId),
+          data: {
+            id: subId,
+            userId: params.userId,
+            roadmapId,
+            topicId: t.id,
+            orderIndex: subIdx,
+            title: sanitizeString(subTitle, SCHEMA_LIMITS.MAX_TOPIC_TITLE),
+            status: subIdx === 0 ? 'current' : 'pending',
+            contentCached: Boolean(subContent),
+            ...(subContent
+              ? { content: { ...subContent, contentVersion: TOPIC_CONTENT_VERSION } }
+              : {}),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          },
+        });
+      });
+
+      if (t.initialResources && t.initialResources.length > 0) {
+        for (const r of t.initialResources.slice(0, 4)) {
+          const resId = generateSafeId('res');
+          topicChildWrites.push({
+            ref: doc(db, 'learningResources', resId),
+            data: {
+              id: resId,
+              userId: params.userId,
+              roadmapId,
+              topicId: t.id,
+              title: sanitizeString(r.title, 200),
+              resourceType: r.resourceType,
+              platform: sanitizeString(r.platform, 100),
+              url: sanitizeString(r.url, 1000),
+              relevantTopic: sanitizeString(r.relevantTopic || t.title, 200),
+              description: sanitizeString(r.description, 600),
+              verificationStatus: r.verificationStatus,
+              isCatalogItem: false,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            },
+          });
+        }
+      }
+
+      childWritesByTopic.push(topicChildWrites);
+    });
+
+    for (let i = 0; i < topicWrites.length; i += 350) {
+      const batch = writeBatch(db);
+      for (const item of topicWrites.slice(i, i + 350)) {
+        batch.set(item.ref, item.data);
+      }
+      await batch.commit();
+    }
+
+    // Subtopic rules read parent topics; cap each batch at eight topics to stay within Firestore's 20-call rule limit.
+    for (let i = 0; i < childWritesByTopic.length; i += 8) {
+      const batch = writeBatch(db);
+      for (const topicWritesForChildren of childWritesByTopic.slice(i, i + 8)) {
+        for (const item of topicWritesForChildren) {
+          batch.set(item.ref, item.data);
+        }
+      }
+      await batch.commit();
+    }
+
+    await refreshLearningProgress(params.userId, `Created roadmap: ${params.title}`);
+    return roadmapId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `roadmaps/${roadmapId}`);
+  }
+}
+}
+
+---
+
+**8.5.2 ROADMAP AND PROGRESS MANAGEMENT**
+
+**Source File:** src/services/firestoreService.ts
+
+**Description:** Passing an assessment creates an immutable attempt and updates topic and roadmap progress.
+
+**Code:**
+
+export async function recordAssessmentOutcome(params: {
+  userId: string;
+  roadmap: Roadmap;
+  topic: Topic;
+  allTopics: Topic[];
+  assessmentId: string;
+  score: number;
+  passed: boolean;
+  weakConcepts: string[];
+  resultsSummary: AssessmentAttempt['resultsSummary'];
+}): Promise<{ attemptId: string; unlockedTopicTitles: string[] }> {
+  const attemptId = generateSafeId('att');
+  const nextAttemptNumber = (params.topic.attemptsCount || 0) + 1;
+  const newBestScore = Math.max(params.topic.bestScore || 0, params.score);
+  const unlockedTopicTitles: string[] = [];
+
+  try {
+    const batch = writeBatch(db);
+
+    // 1. Create immutable attempt record
+    batch.set(doc(db, 'assessmentAttempts', attemptId), {
+      id: attemptId,
+      userId: params.userId,
+      roadmapId: params.roadmap.id,
+      topicId: params.topic.id,
+      assessmentId: params.assessmentId,
+      score: params.score,
+      passed: params.passed,
+      attemptNumber: nextAttemptNumber,
+      weakConcepts: params.weakConcepts.slice(0, 10),
+      resultsSummary: params.resultsSummary.slice(0, 15),
+      createdAt: serverTimestamp(),
+    });
+
+    const topicRef = doc(db, 'topics', params.topic.id);
+
+    if (params.passed && params.topic.status !== 'completed') {
+      // 2. Mark topic completed (verified by getAfter on assessmentAttempts/{attemptId})
+      batch.update(topicRef, {
+        status: 'completed',
+        attemptsCount: nextAttemptNumber,
+        bestScore: newBestScore,
+        passedAttemptId: attemptId,
+        updatedAt: serverTimestamp(),
+      });
+
+      // 3. Unlock eligible locked topics whose prerequisites are now all completed
+      const completedSet = new Set(
+        params.allTopics.filter((t) => t.status === 'completed').map((t) => t.id)
+      );
+      completedSet.add(params.topic.id);
+
+      for (const candidate of params.allTopics) {
+        if (candidate.status === 'locked') {
+          const prereqs = candidate.prerequisites || [];
+          const allPrereqsMet = prereqs.every((pid) => completedSet.has(pid));
+          if (allPrereqsMet) {
+            batch.update(doc(db, 'topics', candidate.id), {
+              status: 'unlocked',
+              updatedAt: serverTimestamp(),
+            });
+            unlockedTopicTitles.push(candidate.title);
+          }
+        }
+      }
+    } else {
+      // Failed attempt or already completed review attempt: NEVER unlock or mark completed
+      batch.update(topicRef, {
+        attemptsCount: nextAttemptNumber,
+        bestScore: newBestScore,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+
+    // 4. Update parent roadmap progress metrics if newly completed
+    if (params.passed && params.topic.status !== 'completed') {
+      const completedCount = params.allTopics.filter((t) => t.status === 'completed' || t.id === params.topic.id).length;
+      const total = Math.max(params.roadmap.totalTopics || params.allTopics.length, 1);
+      const progressPercent = Math.min(100, Math.round((completedCount / total) * 100));
+      await updateDoc(doc(db, 'roadmaps', params.roadmap.id), {
+        completedTopics: completedCount,
+        progressPercent,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await refreshLearningProgress(
+      params.userId,
+      params.passed
+        ? `Passed ${params.topic.title} (${params.score}%)`
+        : `Practiced ${params.topic.title} (${params.score}%)`
+    );
+
+    return { attemptId, unlockedTopicTitles };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `topics/${params.topic.id}`);
+  }
+}
+
+---
+
+**8.5.3 FIRESTORE SECURITY RULES**
+
+**Source File:** firestore.rules
+
+**Description:** The security rules enforce ownership, verification, schema, and parent-document checks.
+
+**Code:**
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'admin@example.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt', 'grantedBy'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedAt', 'grantedBy'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.grantedAt is timestamp
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'preferredLanguage', 'learningGoal', 'bio', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000))
+        && (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage.size() <= 60))
+        && (!('learningGoal' in data) || (data.learningGoal is string && data.learningGoal.size() <= 300))
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 600))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoadmap(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'mode', 'subjectOrSkill', 'skillLevel', 'totalTopics', 'completedTopics', 'progressPercent', 'stagesOrUnits', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'mode', 'subjectOrSkill', 'skillLevel', 'learningGoal', 'preferredLanguage', 'syllabusFileName', 'syllabusStorageUrl', 'totalTopics', 'completedTopics', 'progressPercent', 'stagesOrUnits', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.mode in ['skill', 'academic']
+        && data.subjectOrSkill is string && data.subjectOrSkill.size() >= 1 && data.subjectOrSkill.size() <= 160
+        && data.skillLevel in ['Beginner', 'Intermediate', 'Advanced', 'Academic']
+        && (!('learningGoal' in data) || (data.learningGoal is string && data.learningGoal.size() <= 400))
+        && (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage.size() <= 60))
+        && (!('syllabusFileName' in data) || (data.syllabusFileName is string && data.syllabusFileName.size() <= 200))
+        && (!('syllabusStorageUrl' in data) || (data.syllabusStorageUrl is string && data.syllabusStorageUrl.size() <= 1500))
+        && data.totalTopics is int && data.totalTopics >= 1 && data.totalTopics <= 100
+        && data.completedTopics is int && data.completedTopics >= 0 && data.completedTopics <= data.totalTopics
+        && data.progressPercent is int && data.progressPercent >= 0 && data.progressPercent <= 100
+        && data.stagesOrUnits is list && data.stagesOrUnits.size() >= 1 && data.stagesOrUnits.size() <= 25
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTopic(data) {
+      return data.keys().hasAll(['id', 'userId', 'roadmapId', 'stageOrUnitId', 'stageOrUnitTitle', 'orderIndex', 'title', 'subtopics', 'prerequisites', 'isPrerequisiteBridge', 'learningObjectives', 'status', 'passingScore', 'bestScore', 'attemptsCount', 'contentCached', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'roadmapId', 'stageOrUnitId', 'stageOrUnitTitle', 'orderIndex', 'title', 'description', 'subtopics', 'prerequisites', 'prerequisiteTitles', 'isPrerequisiteBridge', 'learningObjectives', 'practicalTasks', 'suggestedProjects', 'status', 'passingScore', 'bestScore', 'attemptsCount', 'passedAttemptId', 'contentCached', 'content', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.roadmapId)
+        && data.stageOrUnitId is string && data.stageOrUnitId.size() >= 1 && data.stageOrUnitId.size() <= 128
+        && data.stageOrUnitTitle is string && data.stageOrUnitTitle.size() >= 1 && data.stageOrUnitTitle.size() <= 160
+        && data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 200
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && data.subtopics is list && data.subtopics.size() <= 20 && (data.subtopics.size() == 0 || data.subtopics[0] is string)
+        && data.prerequisites is list && data.prerequisites.size() <= 10 && (data.prerequisites.size() == 0 || data.prerequisites[0] is string)
+        && (!('prerequisiteTitles' in data) || (data.prerequisiteTitles is list && data.prerequisiteTitles.size() <= 10 && (data.prerequisiteTitles.size() == 0 || data.prerequisiteTitles[0] is string)))
+        && data.isPrerequisiteBridge is bool
+        && data.learningObjectives is list && data.learningObjectives.size() <= 15 && (data.learningObjectives.size() == 0 || data.learningObjectives[0] is string)
+        && (!('practicalTasks' in data) || (data.practicalTasks is list && data.practicalTasks.size() <= 10 && (data.practicalTasks.size() == 0 || data.practicalTasks[0] is string)))
+        && (!('suggestedProjects' in data) || (data.suggestedProjects is list && data.suggestedProjects.size() <= 10 && (data.suggestedProjects.size() == 0 || data.suggestedProjects[0] is string)))
+        && data.status in ['locked', 'unlocked', 'completed']
+        && data.passingScore is int && data.passingScore >= 50 && data.passingScore <= 100
+        && data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 100
+        && data.attemptsCount is int && data.attemptsCount >= 0 && data.attemptsCount <= 500
+        && (!('passedAttemptId' in data) || (data.passedAttemptId is string && data.passedAttemptId.size() <= 128))
+        && data.contentCached is bool
+        && (!('content' in data) || (data.content is map && data.content.keys().size() <= 12))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubtopic(data) {
+      return data.keys().hasAll(['id', 'userId', 'roadmapId', 'topicId', 'orderIndex', 'title', 'status', 'contentCached', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'roadmapId', 'topicId', 'orderIndex', 'title', 'status', 'contentCached', 'content', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.roadmapId)
+        && isValidId(data.topicId)
+        && data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 20
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.status in ['pending', 'current', 'completed']
+        && data.contentCached is bool
+        && (!('content' in data) || (data.content is map && data.content.keys().size() <= 12))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssessment(data) {
+      return data.keys().hasAll(['id', 'userId', 'roadmapId', 'topicId', 'topicTitle', 'passingScore', 'questionsCount', 'questions', 'answerToken', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'roadmapId', 'topicId', 'topicTitle', 'passingScore', 'questionsCount', 'questions', 'answerToken', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.roadmapId)
+        && isValidId(data.topicId)
+        && data.topicTitle is string && data.topicTitle.size() >= 1 && data.topicTitle.size() <= 200
+        && data.passingScore is int && data.passingScore >= 50 && data.passingScore <= 100
+        && data.questionsCount is int && data.questionsCount >= 1 && data.questionsCount <= 15
+        && data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 15
+        && data.answerToken is string && data.answerToken.size() >= 10 && data.answerToken.size() <= 20000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAttempt(data) {
+      return data.keys().hasAll(['id', 'userId', 'roadmapId', 'topicId', 'assessmentId', 'score', 'passed', 'attemptNumber', 'weakConcepts', 'resultsSummary', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'roadmapId', 'topicId', 'assessmentId', 'score', 'passed', 'attemptNumber', 'weakConcepts', 'resultsSummary', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.roadmapId)
+        && isValidId(data.topicId)
+        && isValidId(data.assessmentId)
+        && data.score is int && data.score >= 0 && data.score <= 100
+        && data.passed is bool
+        && data.attemptNumber is int && data.attemptNumber >= 1 && data.attemptNumber <= 500
+        && data.weakConcepts is list && data.weakConcepts.size() <= 10 && (data.weakConcepts.size() == 0 || data.weakConcepts[0] is string)
+        && data.resultsSummary is list && data.resultsSummary.size() <= 15
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLearningProgress(data, progressId) {
+      return data.keys().hasAll(['id', 'userId', 'totalRoadmaps', 'totalTopics', 'completedTopics', 'totalAttempts', 'averageScore', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'totalRoadmaps', 'totalTopics', 'completedTopics', 'totalAttempts', 'averageScore', 'lastActivityTitle', 'updatedAt'])
+        && data.id == progressId
+        && isValidId(data.id)
+        && data.userId == progressId
+        && data.totalRoadmaps is int && data.totalRoadmaps >= 0 && data.totalRoadmaps <= 500
+        && data.totalTopics is int && data.totalTopics >= 0 && data.totalTopics <= 5000
+        && data.completedTopics is int && data.completedTopics >= 0 && data.completedTopics <= data.totalTopics
+        && data.totalAttempts is int && data.totalAttempts >= 0 && data.totalAttempts <= 5000
+        && data.averageScore is int && data.averageScore >= 0 && data.averageScore <= 100
+        && (!('lastActivityTitle' in data) || (data.lastActivityTitle is string && data.lastActivityTitle.size() <= 200))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLearningResource(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'resourceType', 'platform', 'url', 'relevantTopic', 'description', 'verificationStatus', 'isCatalogItem', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'roadmapId', 'topicId', 'subtopicId', 'title', 'resourceType', 'platform', 'url', 'relevantTopic', 'description', 'verificationStatus', 'isCatalogItem', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && (!('roadmapId' in data) || (data.roadmapId is string && data.roadmapId.size() <= 128))
+        && (!('topicId' in data) || (data.topicId is string && data.topicId.size() <= 128))
+        && (!('subtopicId' in data) || (data.subtopicId is string && data.subtopicId.size() <= 128))
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.resourceType in ['youtube', 'documentation', 'article', 'tutorial', 'reference']
+        && data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 100
+        && data.url is string && data.url.size() <= 1000
+        && data.relevantTopic is string && data.relevantTopic.size() >= 1 && data.relevantTopic.size() <= 200
+        && data.description is string && data.description.size() <= 600
+        && data.verificationStatus in ['verified', 'ai_suggested', 'unable_to_verify']
+        && data.isCatalogItem is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['id', 'userId', 'roadmapId', 'topicId', 'topicTitle', 'messages', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'roadmapId', 'topicId', 'topicTitle', 'messages', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.roadmapId)
+        && isValidId(data.topicId)
+        && data.topicTitle is string && data.topicTitle.size() >= 1 && data.topicTitle.size() <= 200
+        && data.messages is list && data.messages.size() <= 50
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['id', 'userId', 'reporterEmail', 'resourceTitle', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'reporterEmail', 'resourceId', 'resourceTitle', 'resourceUrl', 'topicId', 'roadmapId', 'reason', 'details', 'status', 'adminNotes', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.reporterEmail is string && data.reporterEmail.size() >= 3 && data.reporterEmail.size() <= 254
+        && (!('resourceId' in data) || (data.resourceId is string && data.resourceId.size() <= 128))
+        && data.resourceTitle is string && data.resourceTitle.size() >= 1 && data.resourceTitle.size() <= 200
+        && (!('resourceUrl' in data) || (data.resourceUrl is string && data.resourceUrl.size() <= 1000))
+        && (!('topicId' in data) || (data.topicId is string && data.topicId.size() <= 128))
+        && (!('roadmapId' in data) || (data.roadmapId is string && data.roadmapId.size() <= 128))
+        && data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 120
+        && (!('details' in data) || (data.details is string && data.details.size() <= 1000))
+        && data.status in ['open', 'reviewing', 'resolved', 'dismissed']
+        && (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCatalogTopic(data) {
+      return data.keys().hasAll(['id', 'title', 'category', 'skillLevel', 'prerequisites', 'description', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'category', 'skillLevel', 'prerequisites', 'description', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 120
+        && data.skillLevel in ['Beginner', 'Intermediate', 'Advanced']
+        && data.prerequisites is list && data.prerequisites.size() <= 15 && (data.prerequisites.size() == 0 || data.prerequisites[0] is string)
+        && data.description is string && data.description.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoadmapTemplate(data) {
+      return data.keys().hasAll(['id', 'title', 'mode', 'subjectOrSkill', 'skillLevel', 'category', 'description', 'topicsCount', 'stagesOrUnits', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'mode', 'subjectOrSkill', 'skillLevel', 'category', 'description', 'learningGoal', 'preferredLanguage', 'estimatedHours', 'topicsCount', 'stagesOrUnits', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.mode in ['skill', 'academic']
+        && data.subjectOrSkill is string && data.subjectOrSkill.size() >= 1 && data.subjectOrSkill.size() <= 160
+        && data.skillLevel in ['Beginner', 'Intermediate', 'Advanced', 'Academic']
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 100
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 500
+        && (!('learningGoal' in data) || (data.learningGoal is string && data.learningGoal.size() <= 400))
+        && (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage.size() <= 60))
+        && (!('estimatedHours' in data) || (data.estimatedHours is int && data.estimatedHours >= 1 && data.estimatedHours <= 1000))
+        && data.topicsCount is int && data.topicsCount >= 1 && data.topicsCount <= 100
+        && data.stagesOrUnits is list && data.stagesOrUnits.size() >= 1 && data.stagesOrUnits.size() <= 25
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStringList(value, maxItems, maxLength) {
+      return value is list
+        && value.size() <= maxItems
+        && (value.size() == 0 || (value[0] is string && value[0].size() <= maxLength));
+    }
+
+    function isValidTopicContent(value) {
+      return value is map
+        && value.keys().hasAll(['overview', 'whyLearn', 'realLifeApplications', 'practicalExamples', 'studyMaterials', 'practiceExercises'])
+        && value.keys().hasOnly(['overview', 'whyLearn', 'realLifeApplications', 'practicalExamples', 'studyMaterials', 'practiceExercises'])
+        && value.overview is map
+        && value.overview.keys().hasAll(['introduction', 'detailedExplanation', 'importantConcepts'])
+        && value.overview.introduction is string && value.overview.introduction.size() <= 1000
+        && value.overview.detailedExplanation is string && value.overview.detailedExplanation.size() <= 3000
+        && isValidStringList(value.overview.importantConcepts, 10, 500)
+        && value.whyLearn is map
+        && value.whyLearn.keys().hasAll(['importance', 'knowledgeProvided', 'goalContribution', 'dependentFutureTopics'])
+        && value.whyLearn.importance is string && value.whyLearn.importance.size() <= 1000
+        && value.whyLearn.knowledgeProvided is string && value.whyLearn.knowledgeProvided.size() <= 1000
+        && value.whyLearn.goalContribution is string && value.whyLearn.goalContribution.size() <= 1000
+        && isValidStringList(value.whyLearn.dependentFutureTopics, 10, 500)
+        && value.realLifeApplications is map
+        && value.realLifeApplications.keys().hasAll(['useCases', 'industryApplications', 'projectExamples'])
+        && isValidStringList(value.realLifeApplications.useCases, 10, 1000)
+        && value.realLifeApplications.industryApplications is string && value.realLifeApplications.industryApplications.size() <= 1000
+        && value.realLifeApplications.projectExamples is string && value.realLifeApplications.projectExamples.size() <= 1000
+        && value.practicalExamples is map
+        && value.practicalExamples.keys().hasAll(['isProgramming', 'examples'])
+        && value.practicalExamples.isProgramming is bool
+        && value.practicalExamples.examples is list && value.practicalExamples.examples.size() <= 10
+        && value.studyMaterials is map
+        && value.studyMaterials.keys().hasAll(['topicNotes', 'revisionPoints'])
+        && value.studyMaterials.topicNotes is string && value.studyMaterials.topicNotes.size() <= 3000
+        && isValidStringList(value.studyMaterials.revisionPoints, 15, 500)
+        && value.practiceExercises is list && value.practiceExercises.size() <= 10;
+    }
+
+    function isValidSkillRoadmapCachePayload(value) {
+      return value is map
+        && value.keys().hasAll(['title', 'stages'])
+        && value.keys().hasOnly(['title', 'stages'])
+        && value.title is string && value.title.size() >= 2 && value.title.size() <= 160
+        && value.stages is list && value.stages.size() >= 1 && value.stages.size() <= 25
+        && value.stages[0] is map
+        && value.stages[0].keys().hasAll(['title', 'description', 'topics'])
+        && value.stages[0].title is string && value.stages[0].title.size() <= 160
+        && value.stages[0].description is string && value.stages[0].description.size() <= 1000
+        && value.stages[0].topics is list && value.stages[0].topics.size() >= 1 && value.stages[0].topics.size() <= 20
+        && value.stages[0].topics[0] is map
+        && value.stages[0].topics[0].title is string
+        && value.stages[0].topics[0].subtopics is list
+        && value.stages[0].topics[0].learningObjectives is list;
+    }
+
+    function isValidSyllabusCachePayload(value) {
+      return value is map
+        && value.keys().hasAll(['subjectName', 'units', 'prerequisiteConcepts'])
+        && value.keys().hasOnly(['subjectName', 'units', 'prerequisiteConcepts'])
+        && value.subjectName is string && value.subjectName.size() >= 2 && value.subjectName.size() <= 160
+        && value.units is list && value.units.size() >= 1 && value.units.size() <= 100
+        && value.prerequisiteConcepts is list && value.prerequisiteConcepts.size() <= 10;
+    }
+
+    function isValidGeneratedContentCache(data, cacheId) {
+      return data.keys().hasAll(['id', 'kind', 'scope', 'version', 'payload', 'createdAt'])
+        && data.keys().hasOnly(['id', 'kind', 'scope', 'version', 'createdBy', 'payload', 'createdAt'])
+        && data.id == cacheId
+        && isValidId(data.id)
+        && data.kind in ['skill-roadmap', 'topic-content', 'syllabus-extraction']
+        && data.scope in ['shared', 'private']
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 60
+        && (
+          (data.scope == 'shared' && !('createdBy' in data)) ||
+          (data.scope == 'private' && isValidId(data.createdBy))
+        )
+        && data.createdAt is timestamp
+        && (
+          (data.kind == 'skill-roadmap' && isValidSkillRoadmapCachePayload(data.payload)) ||
+          (data.kind == 'topic-content' && data.scope == 'shared' && isValidTopicContent(data.payload)) ||
+          (data.kind == 'syllabus-extraction' && data.scope == 'private' && isValidSyllabusCachePayload(data.payload))
+        );
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdminRecord(incoming()) && incoming().uid == uid && incoming().grantedAt == request.time;
+      allow update: if isValidId(uid) && isAdmin() && isValidAdminRecord(incoming()) && incoming().uid == existing().uid && incoming().grantedAt == existing().grantedAt;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUserProfile(incoming(), userId) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'preferredLanguage', 'learningGoal', 'bio', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /roadmaps/{roadmapId} {
+      allow get: if isValidId(roadmapId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(roadmapId)
+        && isSignedIn()
+        && isValidRoadmap(incoming())
+        && incoming().id == roadmapId
+        && incoming().userId == request.auth.uid
+        && incoming().completedTopics == 0
+        && incoming().progressPercent == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(roadmapId)
+        && isSignedIn()
+        && isValidRoadmap(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().mode == existing().mode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['completedTopics', 'progressPercent', 'updatedAt'])
+            )
+          )
+        );
+      allow delete: if isValidId(roadmapId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /topics/{topicId} {
+      allow get: if isValidId(topicId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(topicId)
+        && isSignedIn()
+        && isValidTopic(incoming())
+        && incoming().id == topicId
+        && incoming().userId == request.auth.uid
+        && incoming().bestScore == 0
+        && incoming().attemptsCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/roadmaps/$(incoming().roadmapId))
+        && get(/databases/$(database)/documents/roadmaps/$(incoming().roadmapId)).data.userId == request.auth.uid;
+      allow update: if isValidId(topicId)
+        && isSignedIn()
+        && isValidTopic(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().roadmapId == existing().roadmapId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid && (
+              // Action 1: Save cached AI study content without changing status
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['content', 'contentCached', 'updatedAt']) &&
+                incoming().status == existing().status
+              ) ||
+              // Action 2: Record failed attempt without unlocking/completing
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['attemptsCount', 'bestScore', 'updatedAt']) &&
+                incoming().status == existing().status &&
+                incoming().attemptsCount == existing().attemptsCount + 1
+              ) ||
+              // Action 3: Complete topic via verified passing assessment attempt in atomic batch
+              (
+                existing().status == 'unlocked' &&
+                incoming().status == 'completed' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'attemptsCount', 'bestScore', 'passedAttemptId', 'updatedAt']) &&
+                incoming().attemptsCount == existing().attemptsCount + 1 &&
+                isValidId(incoming().passedAttemptId) &&
+                getAfter(/databases/$(database)/documents/assessmentAttempts/$(incoming().passedAttemptId)).data.passed == true &&
+                getAfter(/databases/$(database)/documents/assessmentAttempts/$(incoming().passedAttemptId)).data.userId == request.auth.uid &&
+                getAfter(/databases/$(database)/documents/assessmentAttempts/$(incoming().passedAttemptId)).data.topicId == topicId
+              ) ||
+              // Action 4: Unlock topic only when prerequisite is completed
+              (
+                existing().status == 'locked' &&
+                incoming().status == 'unlocked' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                (
+                  existing().prerequisites.size() == 0 ||
+                  (
+                    getAfter(/databases/$(database)/documents/topics/$(existing().prerequisites[0])).data.status == 'completed' &&
+                    (existing().prerequisites.size() <= 1 || getAfter(/databases/$(database)/documents/topics/$(existing().prerequisites[1])).data.status == 'completed') &&
+                    (existing().prerequisites.size() <= 2 || getAfter(/databases/$(database)/documents/topics/$(existing().prerequisites[2])).data.status == 'completed')
+                  )
+                )
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(topicId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /subtopics/{subtopicId} {
+      allow get: if isValidId(subtopicId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(subtopicId)
+        && isSignedIn()
+        && isValidSubtopic(incoming())
+        && incoming().id == subtopicId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/topics/$(incoming().topicId))
+        && get(/databases/$(database)/documents/topics/$(incoming().topicId)).data.userId == request.auth.uid
+        && get(/databases/$(database)/documents/topics/$(incoming().topicId)).data.roadmapId == incoming().roadmapId;
+      allow update: if isValidId(subtopicId)
+        && isSignedIn()
+        && isValidSubtopic(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().roadmapId == existing().roadmapId
+        && incoming().topicId == existing().topicId
+        && incoming().orderIndex == existing().orderIndex
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'content', 'contentCached', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(subtopicId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /assessments/{assessmentId} {
+      allow get: if isValidId(assessmentId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(assessmentId)
+        && isSignedIn()
+        && isValidAssessment(incoming())
+        && incoming().id == assessmentId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/topics/$(incoming().topicId))
+        && get(/databases/$(database)/documents/topics/$(incoming().topicId)).data.userId == request.auth.uid;
+      allow update: if isValidId(assessmentId) && isAdmin();
+      allow delete: if isValidId(assessmentId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /assessmentAttempts/{attemptId} {
+      allow get: if isValidId(attemptId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(attemptId)
+        && isSignedIn()
+        && isValidAttempt(incoming())
+        && incoming().id == attemptId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/topics/$(incoming().topicId))
+        && get(/databases/$(database)/documents/topics/$(incoming().topicId)).data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(attemptId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /learningProgress/{progressId} {
+      allow get: if isValidId(progressId) && isSignedIn() && (isOwner(progressId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(progressId)
+        && isSignedIn()
+        && isOwner(progressId)
+        && isValidLearningProgress(incoming(), progressId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(progressId)
+        && isSignedIn()
+        && (isOwner(progressId) || isAdmin())
+        && isValidLearningProgress(incoming(), progressId)
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['totalRoadmaps', 'totalTopics', 'completedTopics', 'totalAttempts', 'averageScore', 'lastActivityTitle', 'updatedAt']);
+      allow delete: if isValidId(progressId) && isAdmin();
+    }
+
+    match /learningResources/{resourceId} {
+      allow get: if isValidId(resourceId) && isSignedIn() && (existing().isCatalogItem == true || existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().isCatalogItem == true || existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(resourceId)
+        && isSignedIn()
+        && isValidLearningResource(incoming())
+        && incoming().id == resourceId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().userId == request.auth.uid && incoming().isCatalogItem == false)
+        );
+      allow update: if isValidId(resourceId)
+        && isSignedIn()
+        && isValidLearningResource(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid && existing().isCatalogItem == false && incoming().isCatalogItem == false && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'url', 'description', 'verificationStatus', 'updatedAt']))
+        );
+      allow delete: if isValidId(resourceId) && isSignedIn() && (isAdmin() || (existing().userId == request.auth.uid && existing().isCatalogItem == false));
+    }
+
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(conversationId)
+        && isSignedIn()
+        && isValidConversation(incoming())
+        && incoming().id == conversationId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(conversationId)
+        && isSignedIn()
+        && isValidConversation(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().roadmapId == existing().roadmapId
+        && incoming().topicId == existing().topicId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['messages', 'updatedAt'])));
+      allow delete: if isValidId(conversationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidReport(incoming())
+        && incoming().id == reportId
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId)
+        && isAdmin()
+        && isValidReport(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']);
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /catalogTopics/{catalogId} {
+      allow get: if isValidId(catalogId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(catalogId)
+        && isAdmin()
+        && isValidCatalogTopic(incoming())
+        && incoming().id == catalogId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(catalogId)
+        && isAdmin()
+        && isValidCatalogTopic(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'skillLevel', 'prerequisites', 'description', 'updatedAt']);
+      allow delete: if isValidId(catalogId) && isAdmin();
+    }
+
+    match /roadmapTemplates/{templateId} {
+      allow get: if isValidId(templateId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(templateId)
+        && isAdmin()
+        && isValidRoadmapTemplate(incoming())
+        && incoming().id == templateId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(templateId)
+        && isAdmin()
+        && isValidRoadmapTemplate(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mode', 'subjectOrSkill', 'skillLevel', 'category', 'description', 'learningGoal', 'preferredLanguage', 'estimatedHours', 'topicsCount', 'stagesOrUnits', 'updatedAt']);
+      allow delete: if isValidId(templateId) && isAdmin();
+    }
+
+    match /generatedContentCache/{cacheId} {
+      allow get: if isValidId(cacheId)
+        && isSignedIn()
+        && (
+          !exists(/databases/$(database)/documents/generatedContentCache/$(cacheId)) ||
+          existing().scope == 'shared' ||
+          existing().createdBy == request.auth.uid ||
+          isAdmin()
+        );
+      allow list: if false;
+      allow create: if isValidId(cacheId)
+        && isSignedIn()
+        && isValidGeneratedContentCache(incoming(), cacheId)
+        && incoming().createdAt == request.time
+        && (
+          (
+            incoming().scope == 'shared' &&
+            incoming().kind in ['skill-roadmap', 'topic-content']
+          ) ||
+          (
+            incoming().scope == 'private' &&
+            incoming().kind in ['skill-roadmap', 'syllabus-extraction'] &&
+            incoming().createdBy == request.auth.uid
+          )
+        );
+      allow update: if isValidId(cacheId) && isAdmin();
+      allow delete: if isValidId(cacheId) && isAdmin();
+    }
+  }
+}
+
+---
+
+8.6 SECURITY IMPLEMENTATION
+
+**8.6.1 FIREBASE TOKEN VERIFICATION**
+
+**Source File:** server.ts
+
+**Description:** The backend verifies Firebase Bearer tokens through the Identity Toolkit REST API.
+
+**Code:**
+
+async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      res.status(401).json({ error: 'Authentication required. Missing Bearer token.' });
+      return;
+    }
+    const idToken = authHeader.slice('Bearer '.length).trim();
+    if (!idToken || idToken.length > 8192) {
+      res.status(401).json({ error: 'Invalid authentication token.' });
+      return;
+    }
+    if (!firebaseApiKey) {
+      res.status(500).json({ error: 'Firebase configuration is missing on the server.' });
+      return;
+    }
+
+    const verifyResp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+
+    if (!verifyResp.ok) {
+      res.status(401).json({ error: 'Your session is invalid or expired. Please sign in again.' });
+      return;
+    }
+
+    const data = (await verifyResp.json()) as {
+      users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
+    };
+    const fbUser = data.users?.[0];
+    if (!fbUser?.localId) {
+      res.status(401).json({ error: 'Unable to verify user identity.' });
+      return;
+    }
+
+    req.user = {
+      uid: fbUser.localId,
+      email: fbUser.email || '',
+      emailVerified: Boolean(fbUser.emailVerified),
+    };
+    next();
+  } catch (err) {
+    console.error('Auth verification error:', err);
+    res.status(401).json({ error: 'Authentication verification failed.' });
+  }
+}
+
+---
+
+**8.6.2 ASSESSMENT ANSWER-KEY PROTECTION**
+
+**Source File:** server.ts
+
+**Description:** The server signs assessment answer-key payloads with HMAC-SHA256 and verifies the signature before grading.
+
+**Code:**
+
+// Server-side HMAC secret for sealing assessment answer keys (never exposed to browser)
+const EPHEMERAL_HMAC_KEY = crypto.randomBytes(32).toString('hex');
+function getHmacSecret(): string {
+  return process.env.ASSESSMENT_HMAC_SECRET || EPHEMERAL_HMAC_KEY;
+}
+
+function signToken(payload: object): string {
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
+  const sig = crypto.createHmac('sha256', getHmacSecret()).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifyToken<T>(token: string): T {
+  const parts = token.split('.');
+  if (parts.length !== 2) {
+    throw new Error('Malformed assessment token.');
+  }
+  const [encoded, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', getHmacSecret()).update(encoded).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    throw new Error('Invalid assessment signature.');
+  }
+  return JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8')) as T;
+}
+
+---
+
+**8.6.3 API AND RESOURCE URL SECURITY**
+
+**Source File:** server.ts
+
+**Description:** The server rejects unsafe or private URLs and verifies public links with bounded HEAD/GET requests.
+
+**Code:**
+
+function isSafePublicHttpUrl(urlStr: string): boolean {
+  try {
+    const parsed = new URL(urlStr);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host.endsWith('.local') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host === '169.254.169.254' ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function checkResourceReachability(urlStr: string): Promise<'verified' | 'unable_to_verify'> {
+  if (!isSafePublicHttpUrl(urlStr)) {
+    return 'unable_to_verify';
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 2500);
+  try {
+    const resp = await fetch(urlStr, {
+      method: 'HEAD',
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: { 'User-Agent': 'PathCraft-ResourceChecker/1.0' },
+    });
+    if (resp.ok || (resp.status >= 200 && resp.status < 400)) {
+      return 'verified';
+    }
+    // Some sites block HEAD but allow GET
+    if (resp.status === 405 || resp.status === 403) {
+      const getResp = await fetch(urlStr, {
+        method: 'GET',
+        redirect: 'follow',
+        signal: controller.signal,
+        headers: { 'User-Agent': 'PathCraft-ResourceChecker/1.0' },
+      });
+      if (getResp.ok) {
+        return 'verified';
+      }
+    }
+    return 'unable_to_verify';
+  } catch {
+    return 'unable_to_verify';
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+---
+
+**8.7 IMPLEMENTATION SUMMARY**
+
+The implemented system combines an authenticated React frontend with an Express API and Firebase backend. Gemini is used for curriculum and syllabus extraction, lesson content, resource suggestions, assessments, and topic-aware tutoring. Firestore stores roadmaps, topics, subtopics, assessments, attempts, resources, conversations, and progress summaries.
+
+---
