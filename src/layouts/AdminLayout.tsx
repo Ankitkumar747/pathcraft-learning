@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { BrandHomeLink } from '../components/BrandHomeLink';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { GlobalNavbar } from '../components/GlobalNavbar';
 import { IconButton } from '../components/PagePrimitives';
@@ -52,13 +53,12 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
   const SidebarContent = () => (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-[4.5rem] shrink-0 items-center border-b border-zinc-200 px-5 dark:border-zinc-800">
-        <Link
-          to="/admin"
+        <BrandHomeLink
           onClick={() => setMobileOpen(false)}
           className="flex items-center gap-3 whitespace-nowrap text-base font-bold tracking-tight text-zinc-950 dark:text-white"
         >
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
-            <ShieldCheck className="h-[18px] w-[18px]" />
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition-colors group-hover:bg-blue-700">
+            <ShieldCheck className="h-[18px] w-[18px]" aria-hidden="true" />
           </span>
           <span>
             <span className="block">PathCraft Admin</span>
@@ -66,7 +66,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
               PLATFORM MANAGEMENT
             </span>
           </span>
-        </Link>
+        </BrandHomeLink>
       </div>
 
       <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Admin navigation">

@@ -22,6 +22,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { AIAssistantWidget } from '../components/AIAssistantWidget';
+import { BrandHomeLink } from '../components/BrandHomeLink';
 import { GlobalNavbar } from '../components/GlobalNavbar';
 import type { Roadmap, Subtopic, Topic } from '../types/models';
 import { resolveRouteNavigation } from '../utils/routeNavigation';
@@ -123,14 +124,13 @@ export function AppShell({
           collapsed ? 'lg:flex-col lg:justify-center lg:gap-0 lg:px-1 lg:py-1' : ''
         }`}
       >
-        <Link
-          to="/dashboard"
+        <BrandHomeLink
           className="flex min-w-0 items-center gap-3 text-base font-bold tracking-tight text-zinc-950 dark:text-white"
           onClick={closeMobileNavigation}
           title={collapsed ? 'PathCraft Learning Workspace' : undefined}
         >
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
-            <Compass className="h-[18px] w-[18px]" />
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition-colors group-hover:bg-blue-700">
+            <Compass className="h-[18px] w-[18px]" aria-hidden="true" />
           </span>
           <span className={collapsed ? 'lg:hidden' : ''}>
             <span className="block">PathCraft</span>
@@ -138,7 +138,7 @@ export function AppShell({
               LEARNING WORKSPACE
             </span>
           </span>
-        </Link>
+        </BrandHomeLink>
         <button
           type="button"
           onClick={closeMobileNavigation}
