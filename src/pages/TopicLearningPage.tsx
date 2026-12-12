@@ -749,7 +749,7 @@ export function TopicLearningPage() {
           </p>
         </div>
       ) : (
-        <div className="mx-auto w-full max-w-[900px]">
+        <div className="learning-article-container">
           {error && (
             <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
               {error}

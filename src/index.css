@@ -387,7 +387,8 @@ textarea:focus-visible {
 }
 
 .lesson-reading {
-  max-width: 100ch;
+  width: 100%;
+  max-width: none;
   font-family: var(--font-sans);
 }
 
@@ -439,10 +440,6 @@ textarea:focus-visible {
 .lesson-section li {
   color: var(--app-muted);
   line-height: 1.82;
-}
-
-.lesson-resources {
-  max-width: 76ch;
 }
 
 .lesson-curiosity,
@@ -685,7 +682,7 @@ textarea:focus-visible {
   scroll-padding-block: 1.5rem;
 }
 
-.learning-workspace-article > * {
+.learning-article-container {
   box-sizing: border-box;
   width: 100%;
   max-width: 900px;
@@ -771,12 +768,14 @@ textarea:focus-visible {
 }
 
 .lesson-header {
-  max-width: 72ch;
+  width: 100%;
+  max-width: none;
   padding: 0.75rem 0 1.4rem;
 }
 
 .lesson-reading {
-  max-width: 72ch;
+  width: 100%;
+  max-width: none;
   font-family: var(--font-sans);
 }
 
@@ -1019,7 +1018,8 @@ textarea:focus-visible {
 }
 
 .lesson-resources {
-  max-width: 72ch;
+  width: 100%;
+  max-width: none;
 }
 
 .lesson-resource-row {
@@ -1060,11 +1060,6 @@ textarea:focus-visible {
 
 .workspace-background[data-learning-panel-open='true'] .lesson-assessment {
   display: none;
-}
-
-.workspace-background[data-focus-mode='true'] .lesson-article,
-.workspace-background[data-focus-mode='true'] .lesson-header {
-  max-width: 72ch;
 }
 
 .lesson-code-content {
