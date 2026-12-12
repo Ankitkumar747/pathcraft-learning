@@ -742,15 +742,9 @@ export async function saveTopicContent(topicId: string, content: TopicContent): 
 }
 
 export async function getRoadmapSubtopics(userId: string, roadmapId: string): Promise<Subtopic[]> {
-  try {
-    const snap = await getDocs(query(collection(db, 'subtopics'), where('userId', '==', userId)));
-    return snap.docs
-      .map((d) => d.data() as Subtopic)
-      .filter((s) => s.roadmapId === roadmapId)
-      .sort((a, b) => a.orderIndex - b.orderIndex);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, 'subtopics');
-  }
+  return (await getAllUserSubtopics(userId))
+    .filter((subtopic) => subtopic.roadmapId === roadmapId)
+    .sort((a, b) => a.orderIndex - b.orderIndex);
 }
 
 export async function ensureTopicSubtopics(params: {
@@ -1160,6 +1154,16 @@ export async function getAllUserTopics(userId: string): Promise<Topic[]> {
     return snap.docs.map((d) => d.data() as Topic);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'topics');
+  }
+}
+
+export async function getAllUserSubtopics(userId: string): Promise<Subtopic[]> {
+  try {
+    const q = query(collection(db, 'subtopics'), where('userId', '==', userId));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as Subtopic);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'subtopics');
   }
 }
 

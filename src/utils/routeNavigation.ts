@@ -47,10 +47,17 @@ export function resolveRouteNavigation(
   const roadmapsCrumb: BreadcrumbItem = { label: 'Roadmaps', to: '/dashboard?view=roadmaps' };
 
   if (pathname === '/dashboard' && new URLSearchParams(search).get('view') === 'roadmaps') {
+    const roadmapMode = new URLSearchParams(search).get('mode');
+    const roadmapListLabel =
+      roadmapMode === 'academic'
+        ? 'Academic Roadmaps'
+        : roadmapMode === 'skill'
+          ? 'Skill Roadmaps'
+          : 'My Roadmaps';
     return {
       backTo: '/dashboard',
       backLabel: 'Dashboard',
-      breadcrumbs: [dashboardCrumb, { label: 'My Roadmaps' }],
+      breadcrumbs: [dashboardCrumb, { label: roadmapListLabel }],
     };
   }
   if (pathname === '/dashboard') {

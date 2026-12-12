@@ -8,11 +8,11 @@ import {
   BookOpen,
   CheckCircle2,
   Compass,
-  FileSpreadsheet,
-  Loader2,
+  GraduationCap,
   Lock,
   MoreHorizontal,
   Plus,
+  Search,
   Trash2,
   Unlock,
   Zap,
@@ -20,15 +20,14 @@ import {
 import { DashboardLayout } from '../layouts/DashboardLayout';
 import { useAuth } from '../context/AuthContext';
 import {
-  cloneTemplateToUserRoadmap,
   deleteRoadmapCascade,
+  getAllUserSubtopics,
   getAllUserTopics,
   getUserAttempts,
   getUserRoadmaps,
   standardizeExistingUserRoadmaps,
 } from '../services/firestoreService';
-import { PREBUILT_ROADMAP_TEMPLATES } from '../data/prebuiltRoadmaps';
-import type { AssessmentAttempt, Roadmap, RoadmapTemplate, Topic } from '../types/models';
+import type { AssessmentAttempt, Roadmap, Subtopic, Topic } from '../types/models';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { formatFriendlyError } from '../utils/errorFormat';
@@ -65,62 +64,244 @@ function formatAttemptDate(value: unknown): string | null {
     : null;
 }
 
+function getTimestampMillis(value: unknown): number {
+  return getAttemptDate(value)?.getTime() || 0;
+}
+
+function getRoadmapActivityTimes(
+  attempts: AssessmentAttempt[],
+  subtopics: Subtopic[]
+): Map<string, number> {
+  const activityByRoadmap = new Map<string, number>();
+  const recordActivity = (roadmapId: string, timestamp: number) => {
+    if (timestamp > (activityByRoadmap.get(roadmapId) || 0)) {
+      activityByRoadmap.set(roadmapId, timestamp);
+    }
+  };
+
+  attempts.forEach((attempt) => {
+    recordActivity(attempt.roadmapId, getTimestampMillis(attempt.createdAt));
+  });
+  subtopics.forEach((subtopic) => {
+    if (subtopic.status !== 'current' && subtopic.status !== 'completed') return;
+    const updatedAt = getTimestampMillis(subtopic.updatedAt);
+    const createdAt = getTimestampMillis(subtopic.createdAt);
+    if (updatedAt > createdAt) recordActivity(subtopic.roadmapId, updatedAt);
+  });
+
+  return activityByRoadmap;
+}
+
+function getRecentRoadmaps(
+  roadmaps: Roadmap[],
+  mode: Roadmap['mode'],
+  activityByRoadmap: Map<string, number>,
+  limit: number
+): Roadmap[] {
+  const categoryRoadmaps = roadmaps.filter((roadmap) => roadmap.mode === mode);
+  const byRecentCreation = (a: Roadmap, b: Roadmap) =>
+    getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt);
+  const recentlyStudied = categoryRoadmaps
+    .filter((roadmap) => activityByRoadmap.has(roadmap.id))
+    .sort((a, b) => activityByRoadmap.get(b.id)! - activityByRoadmap.get(a.id)!);
+  const notYetStudied = categoryRoadmaps
+    .filter((roadmap) => !activityByRoadmap.has(roadmap.id))
+    .sort(byRecentCreation);
+
+  return [...recentlyStudied, ...notYetStudied].slice(0, limit);
+}
+
+function RecentRoadmapItem({
+  roadmap,
+  onDelete,
+}: {
+  roadmap: Roadmap;
+  onDelete: (roadmap: Roadmap) => void;
+}) {
+  const isAcademic = roadmap.mode === 'academic';
+  const Icon = isAcademic ? GraduationCap : Compass;
+  const progress = Math.max(0, Math.min(100, roadmap.progressPercent || 0));
+  const returnTo = '/dashboard';
+
+  return (
+    <article className="min-w-0 border-b border-zinc-100 py-1 last:border-0 dark:border-zinc-800">
+      <div className="flex min-w-0 items-start gap-2">
+        <span
+          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+            isAcademic
+              ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300'
+              : 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
+          }`}
+        >
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <Link
+            to={`/roadmaps/${roadmap.id}`}
+            state={{ from: returnTo }}
+            className="block whitespace-normal break-words text-xs font-semibold leading-4 text-zinc-900 hover:text-blue-700 dark:text-zinc-100 dark:hover:text-blue-300"
+          >
+            {roadmap.title}
+          </Link>
+          <p className="mt-0.5 text-[10px] leading-[14px] text-zinc-500 dark:text-zinc-400">
+            {isAcademic
+              ? `${roadmap.stagesOrUnits.length} units · ${roadmap.totalTopics} topics`
+              : `${roadmap.skillLevel} · ${roadmap.stagesOrUnits.length} stages`}
+          </p>
+        </div>
+        <details className="relative shrink-0">
+          <summary
+            aria-label={`Actions for ${roadmap.title}`}
+            className="flex h-7 w-7 cursor-pointer list-none items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
+          >
+            <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+          </summary>
+          <div className="absolute right-0 top-full z-20 mt-1 min-w-36 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+            <button
+              type="button"
+              onClick={() => onDelete(roadmap)}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Delete roadmap
+            </button>
+          </div>
+        </details>
+      </div>
+      <div className="mt-1 flex items-center gap-2">
+        <div
+          className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
+          role="progressbar"
+          aria-label={`${roadmap.title} progress`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress}
+        >
+          <div className="h-full rounded-full bg-blue-600 dark:bg-blue-500" style={{ width: `${progress}%` }} />
+        </div>
+        <span className="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{progress}%</span>
+        <Link
+          to={`/roadmaps/${roadmap.id}`}
+          state={{ from: returnTo }}
+          className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-950/50"
+        >
+          Open
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
+      </div>
+    </article>
+  );
+}
+
+function RoadmapCategorySection({
+  mode,
+  roadmaps,
+  totalCount,
+  onDelete,
+  className = '',
+}: {
+  mode: Roadmap['mode'];
+  roadmaps: Roadmap[];
+  totalCount: number;
+  onDelete: (roadmap: Roadmap) => void;
+  className?: string;
+}) {
+  const isAcademic = mode === 'academic';
+  const Icon = isAcademic ? GraduationCap : Compass;
+  const title = isAcademic ? 'Academic Roadmaps' : 'Skill Roadmaps';
+  const createPath = isAcademic ? '/create-roadmap/syllabus' : '/create-roadmap/skill';
+  const listPath = `/dashboard?view=roadmaps&mode=${mode}`;
+
+  return (
+    <section className={`flex min-w-0 flex-col gap-1.5 xl:min-h-0 xl:py-2 ${className}`}>
+      <div className="flex items-center gap-2">
+        <span
+          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+            isAcademic
+              ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300'
+              : 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
+          }`}
+        >
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <h3 className="min-w-0 flex-1 text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
+          {title}
+        </h3>
+        <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{totalCount}</span>
+      </div>
+      {roadmaps.length === 0 ? (
+        <div className="flex flex-1 flex-col items-start justify-center gap-2 rounded-lg border border-dashed border-zinc-200 px-3 py-3 dark:border-zinc-800">
+          <p className="text-xs text-zinc-600 dark:text-zinc-300">
+            No {isAcademic ? 'academic' : 'skill'} roadmaps yet.
+          </p>
+          <Link
+            to={createPath}
+            state={{ from: '/dashboard' }}
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-950"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Create {isAcademic ? 'academic' : 'skill'} roadmap
+          </Link>
+        </div>
+      ) : (
+        <div className="grid flex-1 content-start xl:min-h-0">
+          {roadmaps.map((roadmap) => (
+            <RecentRoadmapItem key={roadmap.id} roadmap={roadmap} onDelete={onDelete} />
+          ))}
+        </div>
+      )}
+
+      <Link
+        to={listPath}
+        className="mt-auto inline-flex min-h-7 items-center gap-1 self-start text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300"
+      >
+        View all {isAcademic ? 'academic' : 'skill'} roadmaps
+        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+      </Link>
+    </section>
+  );
+}
+
 export function StudentDashboardPage() {
   const { user, profile, isAdmin } = useAuth();
   const [searchParams] = useSearchParams();
   const [roadmaps, setRoadmaps] = useState<Roadmap[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
+  const [subtopics, setSubtopics] = useState<Subtopic[]>([]);
   const [attempts, setAttempts] = useState<AssessmentAttempt[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Roadmap | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [cloningTemplateId, setCloningTemplateId] = useState<string | null>(null);
   const [curriculumUpdateMessage, setCurriculumUpdateMessage] = useState<string | null>(null);
   const [insightTab, setInsightTab] = useState<InsightTab>('revision');
   const [showAllInsights, setShowAllInsights] = useState(false);
+  const [roadmapSearch, setRoadmapSearch] = useState('');
   const curriculumUpgradeStarted = useRef<string | null>(null);
   const showRoadmapList = searchParams.get('view') === 'roadmaps';
-
-  const featuredPrebuilt = useMemo(
-    () =>
-      PREBUILT_ROADMAP_TEMPLATES.filter((template) =>
-        ['tpl_skill_frontend', 'tpl_skill_python', 'tpl_acad_dsa', 'tpl_acad_os'].includes(template.id)
-      ),
-    []
-  );
+  const requestedMode = searchParams.get('mode');
+  const roadmapModeFilter: Roadmap['mode'] | null =
+    requestedMode === 'skill' || requestedMode === 'academic' ? requestedMode : null;
 
   const loadData = async () => {
     if (!user) return;
     setLoading(true);
     setError(null);
     try {
-      const [loadedRoadmaps, loadedTopics, loadedAttempts] = await Promise.all([
+      const [loadedRoadmaps, loadedTopics, loadedSubtopics, loadedAttempts] = await Promise.all([
         getUserRoadmaps(user.uid),
         getAllUserTopics(user.uid),
+        getAllUserSubtopics(user.uid),
         getUserAttempts(user.uid),
       ]);
       setRoadmaps(loadedRoadmaps);
       setTopics(loadedTopics);
+      setSubtopics(loadedSubtopics);
       setAttempts(loadedAttempts);
     } catch (err) {
       setError(formatFriendlyError(err, 'Unable to load dashboard data.'));
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleQuickStartTemplate = async (template: RoadmapTemplate) => {
-    if (!user || cloningTemplateId) return;
-    setCloningTemplateId(template.id);
-    setError(null);
-    try {
-      await cloneTemplateToUserRoadmap(user.uid, template);
-      await loadData();
-    } catch (err) {
-      setError(formatFriendlyError(err, 'Unable to start pre-stored roadmap.'));
-    } finally {
-      setCloningTemplateId(null);
     }
   };
 
@@ -210,7 +391,43 @@ export function StudentDashboardPage() {
   const maxWeeklyActivity = Math.max(1, ...weeklyActivity.map((day) => day.count));
   const weeklyAttemptCount = weeklyActivity.reduce((sum, day) => sum + day.count, 0);
 
-  const currentRoadmap = roadmaps[0] || null;
+  const activityByRoadmap = useMemo(
+    () => getRoadmapActivityTimes(attempts, subtopics),
+    [attempts, subtopics]
+  );
+  const currentRoadmap = useMemo(
+    () =>
+      roadmaps
+        .filter((roadmap) => activityByRoadmap.has(roadmap.id))
+        .sort(
+          (a, b) =>
+            (activityByRoadmap.get(b.id) || 0) - (activityByRoadmap.get(a.id) || 0)
+        )[0] || null,
+    [roadmaps, activityByRoadmap]
+  );
+  const recentSkillRoadmaps = useMemo(
+    () => getRecentRoadmaps(roadmaps, 'skill', activityByRoadmap, 2),
+    [roadmaps, activityByRoadmap]
+  );
+  const recentAcademicRoadmaps = useMemo(
+    () => getRecentRoadmaps(roadmaps, 'academic', activityByRoadmap, 2),
+    [roadmaps, activityByRoadmap]
+  );
+  const skillRoadmapCount = roadmaps.filter((roadmap) => roadmap.mode === 'skill').length;
+  const academicRoadmapCount = roadmaps.filter((roadmap) => roadmap.mode === 'academic').length;
+  const roadmapListReturnTo = roadmapModeFilter
+    ? `/dashboard?view=roadmaps&mode=${roadmapModeFilter}`
+    : '/dashboard?view=roadmaps';
+  const filteredRoadmaps = useMemo(() => {
+    const queryText = roadmapSearch.trim().toLowerCase();
+    return roadmaps.filter((roadmap) => {
+      if (roadmapModeFilter && roadmap.mode !== roadmapModeFilter) return false;
+      if (!queryText) return true;
+      return `${roadmap.title} ${roadmap.subjectOrSkill} ${roadmap.skillLevel}`
+        .toLowerCase()
+        .includes(queryText);
+    });
+  }, [roadmaps, roadmapModeFilter, roadmapSearch]);
   const recommendedTopic = useMemo(() => {
     if (!currentRoadmap) return null;
     return topics
@@ -218,6 +435,7 @@ export function StudentDashboardPage() {
       .sort((a, b) => a.orderIndex - b.orderIndex)
       .find((topic) => topic.status === 'unlocked') || null;
   }, [currentRoadmap, topics]);
+  const currentRoadmapProgress = Math.max(0, Math.min(100, currentRoadmap?.progressPercent || 0));
 
   const topicMap = useMemo(() => {
     const map = new Map<string, Topic>();
@@ -256,32 +474,36 @@ export function StudentDashboardPage() {
   };
 
   const renderRoadmapRow = (roadmap: Roadmap) => {
-    const Icon = roadmap.mode === 'academic' ? FileSpreadsheet : Compass;
+    const Icon = roadmap.mode === 'academic' ? GraduationCap : Compass;
     const progress = Math.max(0, Math.min(100, roadmap.progressPercent || 0));
     return (
       <div
         key={roadmap.id}
-        className="flex flex-wrap items-center gap-2.5 border-b border-zinc-100 py-2 last:border-b-0 dark:border-zinc-800 sm:flex-nowrap sm:gap-3"
+        className="flex flex-wrap items-center gap-3 border-b border-zinc-100 py-3 last:border-b-0 dark:border-zinc-800 sm:flex-nowrap"
       >
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
-          <Icon className="h-4 w-4" aria-hidden="true" />
+        <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+          roadmap.mode === 'academic'
+            ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300'
+            : 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
+        }`}>
+          <Icon className="h-5 w-5" aria-hidden="true" />
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-[45%]">
           <Link
             to={`/roadmaps/${roadmap.id}`}
-            state={{ from: showRoadmapList ? '/dashboard?view=roadmaps' : '/dashboard' }}
+            state={{ from: roadmapListReturnTo }}
             aria-current={roadmap.id === currentRoadmap?.id ? 'page' : undefined}
-            className="block truncate text-xs font-semibold text-zinc-900 hover:text-blue-700 dark:text-zinc-100 dark:hover:text-blue-300"
-            title={roadmap.title}
+            className="block whitespace-normal break-words text-sm font-semibold text-zinc-900 hover:text-blue-700 dark:text-zinc-100 dark:hover:text-blue-300"
           >
             {roadmap.title}
           </Link>
-          <span className="mt-0.5 block text-[10px] text-zinc-500 dark:text-zinc-400">
-            {roadmap.mode === 'academic' ? 'Academic syllabus' : 'Skill roadmap'}
-            {roadmap.mode === 'skill' ? ` · ${roadmap.skillLevel}` : ''}
+          <span className="mt-1 block text-xs text-zinc-500 dark:text-zinc-400">
+            {roadmap.mode === 'academic'
+              ? `${roadmap.stagesOrUnits.length} units · ${roadmap.totalTopics} topics`
+              : `${roadmap.skillLevel} · ${roadmap.stagesOrUnits.length} stages`}
           </span>
         </div>
-        <div className="hidden w-24 shrink-0 items-center gap-2 sm:flex lg:w-32">
+        <div className="hidden w-28 shrink-0 items-center gap-2 sm:flex lg:w-36">
           <div
             className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
             role="progressbar"
@@ -293,13 +515,13 @@ export function StudentDashboardPage() {
             <div className="h-full rounded-full bg-blue-600 dark:bg-blue-500" style={{ width: `${progress}%` }} />
           </div>
         </div>
-        <span className="hidden w-9 shrink-0 text-right text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400 sm:block">
+        <span className="hidden w-10 shrink-0 text-right text-xs tabular-nums text-zinc-500 dark:text-zinc-400 sm:block">
           {progress}%
         </span>
         <Link
           to={`/roadmaps/${roadmap.id}`}
-          state={{ from: showRoadmapList ? '/dashboard?view=roadmaps' : '/dashboard' }}
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
+          state={{ from: roadmapListReturnTo }}
+          className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
         >
           Open
           <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -307,7 +529,7 @@ export function StudentDashboardPage() {
         <details className="relative shrink-0">
           <summary
             aria-label={`Actions for ${roadmap.title}`}
-            className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+            className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
           >
             <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
           </summary>
@@ -322,7 +544,7 @@ export function StudentDashboardPage() {
             </button>
           </div>
         </details>
-        <div className="ml-11 flex basis-full items-center gap-2 sm:hidden">
+        <div className="flex basis-full items-center gap-2 sm:hidden">
           <div
             className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
             role="progressbar"
@@ -343,7 +565,12 @@ export function StudentDashboardPage() {
 
   const firstName =
     (profile?.displayName || user?.displayName || 'Learner').trim().split(/\s+/)[0] || 'Learner';
-  const displayedRoadmaps = showRoadmapList ? roadmaps : roadmaps.slice(0, 3);
+  const roadmapListTitle =
+    roadmapModeFilter === 'skill'
+      ? 'Skill Roadmaps'
+      : roadmapModeFilter === 'academic'
+        ? 'Academic Roadmaps'
+        : 'My Roadmaps';
 
   return (
     <DashboardLayout
@@ -360,18 +587,73 @@ export function StudentDashboardPage() {
         )
       }
     >
-      <div className="mx-auto flex min-h-full w-full max-w-[1400px] flex-col gap-3">
+      <div className="mx-auto flex min-h-full w-full max-w-[1400px] flex-col gap-3 xl:h-full xl:min-h-0">
         {showRoadmapList ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <h1 className="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-white">
-                  My Roadmaps
+                  {roadmapListTitle}
                 </h1>
+                <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                  Browse and manage your learning roadmaps.
+                </p>
               </div>
-              <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
-                {roadmaps.length} {roadmaps.length === 1 ? 'roadmap' : 'roadmaps'}
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                  {filteredRoadmaps.length} {filteredRoadmaps.length === 1 ? 'roadmap' : 'roadmaps'}
+                </span>
+                <Link
+                  to="/create-roadmap"
+                  state={{ from: roadmapListReturnTo }}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add Roadmap
+                </Link>
+              </div>
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <label className="relative block w-full sm:max-w-sm">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={roadmapSearch}
+                  onChange={(event) => setRoadmapSearch(event.target.value)}
+                  aria-label="Search roadmaps"
+                  placeholder="Search by title, subject, or level"
+                  className="min-h-10 w-full pl-9 pr-3 text-sm"
+                />
+              </label>
+              <div className="flex flex-wrap gap-1 rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800">
+                {[
+                  { label: 'All', mode: null },
+                  { label: 'Skill', mode: 'skill' as const },
+                  { label: 'Academic', mode: 'academic' as const },
+                ].map((filter) => {
+                  const active = roadmapModeFilter === filter.mode;
+                  const to = filter.mode
+                    ? `/dashboard?view=roadmaps&mode=${filter.mode}`
+                    : '/dashboard?view=roadmaps';
+                  return (
+                    <Link
+                      key={filter.label}
+                      to={to}
+                      aria-current={active ? 'page' : undefined}
+                      className={`inline-flex min-h-8 items-center rounded-md px-3 text-xs font-medium transition-colors ${
+                        active
+                          ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-950 dark:text-white'
+                          : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white'
+                      }`}
+                    >
+                      {filter.label}
+                    </Link>
+                  );
+                })}
+              </div>
             </div>
             {error && (
               <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
@@ -380,20 +662,22 @@ export function StudentDashboardPage() {
             )}
             {loading ? (
               <LoadingSkeleton rows={5} />
-            ) : roadmaps.length > 0 ? (
+            ) : filteredRoadmaps.length > 0 ? (
               <section className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white px-3 dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900/80">
-                {roadmaps.map(renderRoadmapRow)}
+                {filteredRoadmaps.map(renderRoadmapRow)}
               </section>
             ) : (
               <p className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-400">
-                You have not created a roadmap yet.
+                {roadmapSearch.trim()
+                  ? 'No roadmaps match your search.'
+                  : `You have not created any ${roadmapModeFilter === 'skill' ? 'skill' : roadmapModeFilter === 'academic' ? 'academic' : ''} roadmaps yet.`}
               </p>
             )}
           </>
         ) : (
           <>
-            <header className="flex min-h-8 items-center justify-between gap-3">
-              <h1 className="text-[26px] font-semibold leading-8 tracking-tight text-zinc-950 dark:text-white">
+            <header className="flex min-h-9 items-center justify-between gap-3">
+              <h1 className="text-[28px] font-semibold leading-9 tracking-tight text-zinc-950 dark:text-white xl:text-[30px]">
                 Welcome back, {firstName}!
               </h1>
             </header>
@@ -417,10 +701,10 @@ export function StudentDashboardPage() {
                 <LoadingSkeleton rows={4} />
               </div>
             ) : (
-              <div className="grid flex-1 grid-cols-1 gap-3 xl:grid-cols-12 xl:grid-rows-[auto_minmax(150px,0.8fr)_minmax(200px,1fr)]">
+              <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 xl:grid-cols-12 xl:grid-rows-[auto_minmax(11rem,0.82fr)_minmax(16rem,1.18fr)]">
                 <section
                   aria-label="Overview statistics"
-                  className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:col-span-12"
+                  className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:col-span-12"
                 >
                   {[
                     {
@@ -428,38 +712,44 @@ export function StudentDashboardPage() {
                       value: String(roadmaps.length),
                       icon: Compass,
                       iconClass: 'text-blue-600 dark:text-blue-400',
+                      iconBackground: 'bg-blue-50 dark:bg-blue-950/50',
                     },
                     {
                       label: 'Topics Completed',
                       value: `${stats.completedTopics}/${stats.totalTopics}`,
                       icon: CheckCircle2,
                       iconClass: 'text-emerald-600 dark:text-emerald-400',
+                      iconBackground: 'bg-emerald-50 dark:bg-emerald-950/40',
                     },
                     {
                       label: 'Overall Progress',
                       value: `${stats.progressPct}%`,
                       icon: Zap,
                       iconClass: 'text-blue-600 dark:text-blue-400',
+                      iconBackground: 'bg-indigo-50 dark:bg-indigo-950/40',
                     },
                     {
                       label: 'Quiz Average',
                       value: stats.avgScore !== null ? `${stats.avgScore}%` : '—',
                       icon: Award,
                       iconClass: 'text-amber-600 dark:text-amber-400',
+                      iconBackground: 'bg-amber-50 dark:bg-amber-950/40',
                     },
                   ].map((stat) => {
                     const Icon = stat.icon;
                     return (
                       <div
                         key={stat.label}
-                        className="flex min-h-[72px] items-center gap-2.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 dark:border-zinc-800 dark:bg-zinc-900/80"
+                        className="flex min-h-[82px] items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:px-4"
                       >
-                        <Icon className={`h-4 w-4 shrink-0 ${stat.iconClass}`} aria-hidden="true" />
+                        <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${stat.iconBackground}`}>
+                          <Icon className={`h-5 w-5 shrink-0 ${stat.iconClass}`} aria-hidden="true" />
+                        </span>
                         <div className="min-w-0">
-                          <p className="truncate text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                          <p className="text-xs font-medium leading-4 text-zinc-500 dark:text-zinc-400 sm:text-[13px]">
                             {stat.label}
                           </p>
-                          <p className="mt-0.5 text-lg font-semibold leading-5 tabular-nums text-zinc-950 dark:text-white">
+                          <p className="mt-0.5 text-[26px] font-semibold leading-7 tabular-nums text-zinc-950 dark:text-white">
                             {stat.value}
                           </p>
                         </div>
@@ -468,91 +758,107 @@ export function StudentDashboardPage() {
                   })}
                 </section>
 
-                <div className="grid min-h-[150px] grid-cols-1 gap-3 xl:col-span-12 xl:grid-cols-12">
-                  <section className="flex min-h-[150px] flex-col justify-between gap-3 rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 to-white p-3.5 dark:border-blue-900/70 dark:from-blue-950/40 dark:to-zinc-900 xl:col-span-8">
+                <div className="grid min-h-[11rem] grid-cols-1 gap-3 xl:col-span-12 xl:min-h-0 xl:grid-cols-12">
+                  <section className="flex min-h-[11rem] flex-col gap-4 rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 to-white p-4 dark:border-blue-900/70 dark:from-blue-950/40 dark:to-zinc-900 sm:p-5 xl:col-span-8 xl:min-h-0">
                     {currentRoadmap ? (
                       <>
-                        <div className="min-w-0">
-                          <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] font-medium text-blue-700 dark:text-blue-300">
-                            <span>Continue Learning</span>
-                            <span aria-hidden="true">·</span>
-                            <span>
-                              {currentRoadmap.mode === 'academic' ? 'Academic syllabus' : 'Skill roadmap'}
-                            </span>
-                          </div>
-                          <h2 className="break-words text-base font-semibold leading-snug text-zinc-950 dark:text-white">
-                            {currentRoadmap.title}
-                          </h2>
-                          {recommendedTopic ? (
-                            <p className="mt-1 break-words text-xs text-zinc-600 dark:text-zinc-300">
-                              Next: <span className="font-medium">{recommendedTopic.title}</span>
-                            </p>
-                          ) : (
-                            <p className="mt-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                              Roadmap completed
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-3">
-                          <div className="min-w-0 flex-1">
-                            <div
-                              className="h-1.5 overflow-hidden rounded-full bg-blue-100 dark:bg-zinc-800"
-                              role="progressbar"
-                              aria-label={`${currentRoadmap.title} completion`}
-                              aria-valuemin={0}
-                              aria-valuemax={100}
-                              aria-valuenow={currentRoadmap.progressPercent || 0}
-                            >
-                              <div
-                                className="h-full rounded-full bg-blue-600 transition-all dark:bg-blue-500"
-                                style={{ width: `${currentRoadmap.progressPercent || 0}%` }}
-                              />
+                        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                          <div className="min-w-0">
+                            <div className="mb-2 flex flex-wrap items-center gap-2">
+                              <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                                Continue Learning
+                              </h2>
+                              <span className="rounded-full bg-blue-100/80 px-2 py-1 text-xs font-medium text-blue-800 dark:bg-blue-950/70 dark:text-blue-200">
+                                {currentRoadmap.mode === 'academic' ? 'Academic' : 'Skill'}
+                              </span>
                             </div>
-                            <p className="mt-1 text-[10px] tabular-nums text-zinc-600 dark:text-zinc-400">
-                              {currentRoadmap.completedTopics}/{currentRoadmap.totalTopics} topics completed
-                            </p>
+                            <h3 className="break-words text-[21px] font-semibold leading-7 text-zinc-950 dark:text-white sm:text-[23px]">
+                              {currentRoadmap.title}
+                            </h3>
+                            {recommendedTopic ? (
+                              <div className="mt-2">
+                                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                                  {recommendedTopic.isPrerequisiteBridge
+                                    ? 'Prerequisite bridge'
+                                    : currentRoadmap.mode === 'academic'
+                                      ? 'Current unit'
+                                      : 'Current stage'}
+                                  {' · '}
+                                  {recommendedTopic.stageOrUnitTitle}
+                                </p>
+                                <p className="mt-0.5 break-words text-sm font-medium text-zinc-700 dark:text-zinc-200">
+                                  Next: {recommendedTopic.title}
+                                </p>
+                              </div>
+                            ) : (
+                              <p className="mt-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+                                Roadmap completed
+                              </p>
+                            )}
                           </div>
                           {recommendedTopic ? (
                             <Link
                               to={`/roadmaps/${currentRoadmap.id}/topics/${recommendedTopic.id}`}
                               state={{ from: '/dashboard' }}
-                              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
+                              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800"
                             >
-                              Continue
-                              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                              Continue Learning
+                              <ArrowRight className="h-4 w-4" aria-hidden="true" />
                             </Link>
                           ) : (
                             <Link
                               to={`/roadmaps/${currentRoadmap.id}`}
                               state={{ from: '/dashboard' }}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-950/50"
+                              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800"
                             >
-                              Review
-                              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                              Review Roadmap
+                              <ArrowRight className="h-4 w-4" aria-hidden="true" />
                             </Link>
                           )}
                         </div>
+                        <div className="mt-auto flex flex-wrap items-center gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs text-zinc-600 dark:text-zinc-300">
+                                {currentRoadmap.completedTopics} of {currentRoadmap.totalTopics} topics completed
+                              </span>
+                              <span className="shrink-0 text-xs font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">
+                                {currentRoadmapProgress}%
+                              </span>
+                            </div>
+                            <div
+                              className="mt-1.5 h-2 overflow-hidden rounded-full bg-blue-100 dark:bg-zinc-800"
+                              role="progressbar"
+                              aria-label={`${currentRoadmap.title} completion`}
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                              aria-valuenow={currentRoadmapProgress}
+                            >
+                              <div
+                                className="h-full rounded-full bg-blue-600 transition-all dark:bg-blue-500"
+                                style={{ width: `${currentRoadmapProgress}%` }}
+                              />
+                            </div>
+                          </div>
+                        </div>
                       </>
                     ) : (
-                      <div className="flex h-full flex-col items-start justify-between gap-3">
+                      <div className="flex flex-1 flex-col items-start justify-center gap-3">
                         <div>
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
-                            Continue Learning
-                          </p>
-                          <h2 className="mt-1 text-base font-semibold text-zinc-950 dark:text-white">
-                            Start your first roadmap
+                          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                            Start your learning journey
                           </h2>
-                          <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                            Choose a skill or follow your academic syllabus.
+                          <p className="mt-1 max-w-xl text-sm leading-5 text-zinc-600 dark:text-zinc-300">
+                            No recent learning activity yet. Choose a roadmap to start a lesson and your progress will appear here.
                           </p>
                         </div>
                         <Link
-                          to="/create-roadmap"
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
+                          to={roadmaps.length > 0 ? '/dashboard?view=roadmaps' : '/create-roadmap'}
+                          state={{ from: '/dashboard' }}
+                          className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800"
                         >
-                          Create Roadmap
-                          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          {roadmaps.length > 0 ? 'Choose a Roadmap' : 'Create Roadmap'}
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
                         </Link>
                       </div>
                     )}
@@ -560,16 +866,16 @@ export function StudentDashboardPage() {
 
                   <section
                     aria-labelledby="weekly-activity-title"
-                    className="flex min-h-[150px] flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 xl:col-span-4"
+                    className="flex min-h-[11rem] flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-5 xl:col-span-4 xl:min-h-0"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <h2
                         id="weekly-activity-title"
-                        className="text-sm font-semibold text-zinc-950 dark:text-white"
+                        className="text-base font-semibold text-zinc-950 dark:text-white"
                       >
                         Weekly Activity
                       </h2>
-                      <span className="whitespace-nowrap text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                      <span className="whitespace-nowrap text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
                         {weeklyAttemptCount} {weeklyAttemptCount === 1 ? 'attempt' : 'attempts'}
                       </span>
                     </div>
@@ -578,29 +884,30 @@ export function StudentDashboardPage() {
                       aria-label={`Quiz attempts in the last seven days: ${weeklyActivity
                         .map((day) => `${day.dateLabel}: ${day.count}`)
                         .join(', ')}`}
-                      className="mt-2 grid flex-1 grid-cols-7 items-end gap-1.5"
+                      className="mt-2 grid min-h-[112px] flex-1 grid-cols-7 items-end gap-2"
                     >
                       {weeklyActivity.map((day) => {
                         const barHeight =
                           day.count === 0
-                            ? 0
+                            ? 3
                             : Math.max(12, Math.round((day.count / maxWeeklyActivity) * 100));
                         return (
                           <div
                             key={day.dateLabel}
-                            className="flex min-w-0 flex-col items-center justify-end gap-1"
+                            title={`${day.dateLabel}: ${day.count} quiz ${day.count === 1 ? 'attempt' : 'attempts'}`}
+                            className="flex h-full min-w-0 flex-col items-center justify-end gap-1"
                           >
-                            <span className="text-[9px] tabular-nums text-zinc-500 dark:text-zinc-400">
-                              {day.count || ''}
+                            <span className="text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                              {day.count}
                             </span>
-                            <div className="flex h-12 w-full max-w-8 items-end overflow-hidden rounded-t bg-zinc-100 dark:bg-zinc-800">
+                            <div className="flex min-h-0 w-full flex-1 items-end overflow-hidden rounded-t bg-zinc-50 dark:bg-zinc-950/50">
                               <div
                                 aria-hidden="true"
-                                className="w-full rounded-t bg-blue-600 dark:bg-blue-500"
+                                className={`w-full rounded-t ${day.count > 0 ? 'bg-blue-600 dark:bg-blue-500' : 'bg-zinc-300 dark:bg-zinc-700'}`}
                                 style={{ height: `${barHeight}%` }}
                               />
                             </div>
-                            <span className="text-[9px] text-zinc-500 dark:text-zinc-400">
+                            <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
                               {day.label}
                             </span>
                           </div>
@@ -610,80 +917,60 @@ export function StudentDashboardPage() {
                   </section>
                 </div>
 
-                <div className="grid min-h-[200px] grid-cols-1 gap-3 xl:col-span-12 xl:grid-cols-12">
-                  <section className="flex min-h-[200px] flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 xl:col-span-8">
+                <div className="grid min-h-[16rem] grid-cols-1 gap-3 xl:col-span-12 xl:min-h-0 xl:grid-cols-12">
+                  <section className="flex min-h-[16rem] flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-4 xl:col-span-8 xl:min-h-0 xl:p-3">
                     <div className="mb-1 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
-                        <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">My Roadmaps</h2>
-                        <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] tabular-nums text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                        <h2 className="text-base font-semibold text-zinc-950 dark:text-white">My Roadmaps</h2>
+                        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs tabular-nums text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
                           {roadmaps.length}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
-                        {roadmaps.length > 3 && (
+                        {roadmaps.length > recentSkillRoadmaps.length + recentAcademicRoadmaps.length && (
                           <Link
                             to="/dashboard?view=roadmaps"
-                            className="text-[11px] font-medium text-blue-700 hover:underline dark:text-blue-300"
+                            className="text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
                           >
                             View All
                           </Link>
                         )}
                         <Link
                           to="/create-roadmap"
-                          aria-label="Add a roadmap"
-                          className="rounded-md p-1 text-zinc-500 hover:bg-zinc-100 hover:text-blue-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-blue-300"
+                          className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
                         >
                           <Plus className="h-4 w-4" aria-hidden="true" />
+                          Add roadmap
                         </Link>
                       </div>
                     </div>
 
-                    {roadmaps.length > 0 ? (
-                      <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                        {displayedRoadmaps.map(renderRoadmapRow)}
-                      </div>
-                    ) : (
-                      <div className="mt-1 grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
-                        {featuredPrebuilt.map((template) => (
-                          <div
-                            key={template.id}
-                            className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-zinc-100 px-2.5 py-1.5 dark:border-zinc-800"
-                          >
-                            <div className="min-w-0">
-                              <p className="truncate text-[11px] font-medium text-zinc-800 dark:text-zinc-200">
-                                {template.title}
-                              </p>
-                              <p className="text-[9px] text-zinc-500 dark:text-zinc-400">
-                                {template.mode === 'academic' ? 'Academic syllabus' : 'Skill roadmap'}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={Boolean(cloningTemplateId)}
-                              onClick={() => void handleQuickStartTemplate(template)}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-60 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-950"
-                            >
-                              {cloningTemplateId === template.id ? (
-                                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                              ) : (
-                                <Zap className="h-3 w-3" aria-hidden="true" />
-                              )}
-                              Start
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 divide-y divide-zinc-100 dark:divide-zinc-800 xl:grid-cols-2 xl:divide-x xl:divide-y-0">
+                      <RoadmapCategorySection
+                        mode="skill"
+                        roadmaps={recentSkillRoadmaps}
+                        totalCount={skillRoadmapCount}
+                        onDelete={setDeleteTarget}
+                        className="p-3 sm:p-4 xl:pl-0 xl:pr-4"
+                      />
+                      <RoadmapCategorySection
+                        mode="academic"
+                        roadmaps={recentAcademicRoadmaps}
+                        totalCount={academicRoadmapCount}
+                        onDelete={setDeleteTarget}
+                        className="p-3 sm:p-4 xl:pl-4 xl:pr-0"
+                      />
+                    </div>
                   </section>
 
                   <section
                     aria-labelledby="learning-insights-title"
-                    className="flex min-h-[200px] flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 xl:col-span-4"
+                    className="flex min-h-[16rem] flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-4 xl:col-span-4 xl:min-h-0"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <h2
                         id="learning-insights-title"
-                        className="text-sm font-semibold text-zinc-950 dark:text-white"
+                        className="text-base font-semibold text-zinc-950 dark:text-white"
                       >
                         Learning Insights
                       </h2>
@@ -708,7 +995,7 @@ export function StudentDashboardPage() {
                             setShowAllInsights(false);
                           }}
                           onKeyDown={(event) => handleInsightKeyDown(event, index)}
-                          className={`border-b-2 px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                          className={`border-b-2 px-2 py-2 text-xs font-medium transition-colors ${
                             insightTab === tab.id
                               ? 'border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300'
                               : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
@@ -893,6 +1180,27 @@ export function StudentDashboardPage() {
                                 </div>
                               );
                             })}
+                          </div>
+                          <div className="mt-2">
+                            <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-zinc-500 dark:text-zinc-400">
+                              <span>Overall topic completion</span>
+                              <span className="font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">
+                                {stats.progressPct}%
+                              </span>
+                            </div>
+                            <div
+                              className="h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800"
+                              role="progressbar"
+                              aria-label="Overall topic completion"
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                              aria-valuenow={stats.progressPct}
+                            >
+                              <div
+                                className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
+                                style={{ width: `${stats.progressPct}%` }}
+                              />
+                            </div>
                           </div>
                           {currentRoadmap && (
                             <Link
