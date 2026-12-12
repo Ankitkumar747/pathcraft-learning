@@ -18,6 +18,7 @@ interface LearningNavigationContext {
 export interface RouteNavigation {
   backTo: string | null;
   backLabel: string;
+  backIconOnly?: boolean;
   breadcrumbs: BreadcrumbItem[];
 }
 
@@ -44,7 +45,7 @@ export function resolveRouteNavigation(
   const { pathname, search, state } = location;
   const returnRoute = getReturnRoute(state, `${pathname}${search}`);
   const dashboardCrumb: BreadcrumbItem = { label: 'Dashboard', to: '/dashboard' };
-  const roadmapsCrumb: BreadcrumbItem = { label: 'Roadmaps', to: '/dashboard?view=roadmaps' };
+  const roadmapsCrumb: BreadcrumbItem = { label: 'My Roadmaps', to: '/dashboard?view=roadmaps' };
 
   if (pathname === '/dashboard' && new URLSearchParams(search).get('view') === 'roadmaps') {
     const roadmapMode = new URLSearchParams(search).get('mode');
@@ -57,6 +58,7 @@ export function resolveRouteNavigation(
     return {
       backTo: '/dashboard',
       backLabel: 'Dashboard',
+      backIconOnly: true,
       breadcrumbs: [dashboardCrumb, { label: roadmapListLabel }],
     };
   }
@@ -107,13 +109,15 @@ export function resolveRouteNavigation(
         : [];
     const topicLabel =
       suppliedLabels.length > 1 ? suppliedLabels[suppliedLabels.length - 2] : 'Topic';
+    const roadmapLabel =
+      suppliedLabels.length > 2 ? suppliedLabels[0] : 'Roadmap Details';
     return {
       backTo: returnRoute ?? `/roadmaps/${roadmapId}/topics/${topicId}`,
       backLabel: 'Study Material',
+      backIconOnly: true,
       breadcrumbs: [
-        dashboardCrumb,
         roadmapsCrumb,
-        { label: 'Roadmap Details', to: `/roadmaps/${roadmapId}` },
+        { label: roadmapLabel, to: `/roadmaps/${roadmapId}` },
         { label: topicLabel, to: `/roadmaps/${roadmapId}/topics/${topicId}` },
         { label: 'Assessment' },
       ],
@@ -124,15 +128,22 @@ export function resolveRouteNavigation(
     /^\/roadmaps\/([^/]+)\/topics\/([^/]+)(?:\/subtopics\/([^/]+))?$/
   );
   if (topicMatch) {
-    const [, roadmapId, topicId] = topicMatch;
-    const backLabel = returnRoute?.startsWith('/dashboard')
-      ? 'Dashboard'
-      : returnRoute?.endsWith('/assessment')
-        ? 'Assessment'
-        : 'Roadmap Details';
+    const [, roadmapId, topicId, subtopicId] = topicMatch;
+    const suppliedLabels =
+      typeof breadcrumb === 'string'
+        ? breadcrumb.split('/').map((part) => part.trim()).filter(Boolean)
+        : [];
+    const roadmapLabel = suppliedLabels[0] || 'Roadmap Details';
+    const topicLabel = suppliedLabels[1] || 'Topic';
+    const backLabel = returnRoute?.startsWith('/dashboard?view=roadmaps')
+      ? 'My Roadmaps'
+      : returnRoute?.startsWith('/dashboard')
+        ? 'Dashboard'
+        : returnRoute?.endsWith('/assessment')
+          ? 'Assessment'
+          : 'Roadmap Details';
     const breadcrumbs = learningContext
       ? [
-          dashboardCrumb,
           roadmapsCrumb,
           { label: learningContext.roadmap.title, to: `/roadmaps/${roadmapId}` },
           {
@@ -144,31 +155,37 @@ export function resolveRouteNavigation(
             : []),
         ]
       : [
-          dashboardCrumb,
           roadmapsCrumb,
-          { label: 'Roadmap Details', to: `/roadmaps/${roadmapId}` },
-          { label: typeof breadcrumb === 'string' ? breadcrumb.split('/').pop()?.trim() || 'Topic' : 'Topic' },
+          { label: roadmapLabel, to: `/roadmaps/${roadmapId}` },
+          { label: topicLabel, to: `/roadmaps/${roadmapId}/topics/${topicId}` },
+          ...(subtopicId && suppliedLabels[2] ? [{ label: suppliedLabels[2] }] : []),
         ];
     return {
       backTo: returnRoute ?? `/roadmaps/${roadmapId}`,
       backLabel,
+      backIconOnly: true,
       breadcrumbs,
     };
   }
 
   const roadmapMatch = pathname.match(/^\/roadmaps\/([^/]+)$/);
   if (roadmapMatch) {
-    const backLabel = returnRoute?.includes('view=roadmaps')
-      ? 'Roadmaps'
+    const suppliedLabels =
+      typeof breadcrumb === 'string'
+        ? breadcrumb.split('/').map((part) => part.trim()).filter(Boolean)
+        : [];
+    const backLabel = returnRoute?.endsWith('/assessment')
+      ? 'Assessment'
       : returnRoute?.startsWith('/create-roadmap')
         ? 'Create Roadmap'
-        : returnRoute?.endsWith('/assessment')
-          ? 'Assessment'
+        : returnRoute?.startsWith('/dashboard?view=roadmaps')
+          ? 'My Roadmaps'
           : 'Dashboard';
     return {
-      backTo: returnRoute ?? '/dashboard',
+      backTo: returnRoute ?? '/dashboard?view=roadmaps',
       backLabel,
-      breadcrumbs: [dashboardCrumb, roadmapsCrumb, { label: 'Roadmap Details' }],
+      backIconOnly: true,
+      breadcrumbs: [roadmapsCrumb, { label: suppliedLabels[suppliedLabels.length - 1] || 'Roadmap Details' }],
     };
   }
 

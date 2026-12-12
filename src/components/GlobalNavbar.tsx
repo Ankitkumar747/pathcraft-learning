@@ -3,7 +3,15 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { BreadcrumbItem } from '../utils/routeNavigation';
 
-export function BackButton({ to, label }: { to: string; label: string }) {
+export function BackButton({
+  to,
+  label,
+  iconOnly = false,
+}: {
+  to: string;
+  label: string;
+  iconOnly?: boolean;
+}) {
   return (
     <Link
       to={to}
@@ -12,7 +20,7 @@ export function BackButton({ to, label }: { to: string; label: string }) {
       className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white sm:text-sm"
     >
       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-      <span className="hidden sm:inline">{label}</span>
+      {!iconOnly && <span className="hidden sm:inline">{label}</span>}
     </Link>
   );
 }
@@ -29,6 +37,7 @@ export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
               {item.to && !current ? (
                 <Link
                   to={item.to}
+                  title={item.label}
                   className="max-w-32 truncate rounded-sm hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 dark:hover:text-blue-300 sm:max-w-48"
                 >
                   {item.label}
@@ -36,6 +45,7 @@ export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
               ) : (
                 <span
                   aria-current={current ? 'page' : undefined}
+                  title={item.label}
                   className={`max-w-36 truncate ${current ? 'font-semibold text-zinc-900 dark:text-zinc-100' : ''} sm:max-w-56`}
                 >
                   {item.label}
@@ -52,6 +62,7 @@ export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
 export function GlobalNavbar({
   backTo,
   backLabel,
+  backIconOnly = false,
   breadcrumbs,
   navigationControl,
   actions,
@@ -59,6 +70,7 @@ export function GlobalNavbar({
 }: {
   backTo: string | null;
   backLabel: string;
+  backIconOnly?: boolean;
   breadcrumbs: BreadcrumbItem[];
   navigationControl?: ReactNode;
   actions?: ReactNode;
@@ -68,7 +80,7 @@ export function GlobalNavbar({
     <header className="z-30 flex h-16 shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-white/90 px-3 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90 sm:gap-3 sm:px-5 lg:px-7">
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
         {navigationControl}
-        {backTo && <BackButton to={backTo} label={backLabel} />}
+        {backTo && <BackButton to={backTo} label={backLabel} iconOnly={backIconOnly} />}
         {(Boolean(backTo) || Boolean(navigationControl)) && breadcrumbs.length > 0 && (
           <span aria-hidden="true" className="h-4 w-px shrink-0 bg-zinc-200 dark:bg-zinc-700" />
         )}

@@ -926,23 +926,13 @@ export function StudentDashboardPage() {
                           {roadmaps.length}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2">
-                        {roadmaps.length > recentSkillRoadmaps.length + recentAcademicRoadmaps.length && (
-                          <Link
-                            to="/dashboard?view=roadmaps"
-                            className="text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
-                          >
-                            View All
-                          </Link>
-                        )}
-                        <Link
-                          to="/create-roadmap"
-                          className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
-                        >
-                          <Plus className="h-4 w-4" aria-hidden="true" />
-                          Add roadmap
-                        </Link>
-                      </div>
+                      <Link
+                        to="/dashboard?view=roadmaps"
+                        className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 hover:text-blue-800 dark:text-blue-300 dark:hover:bg-blue-950/40 dark:hover:text-blue-200"
+                      >
+                        View all roadmaps
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
                     </div>
 
                     <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 divide-y divide-zinc-100 dark:divide-zinc-800 xl:grid-cols-2 xl:divide-x xl:divide-y-0">

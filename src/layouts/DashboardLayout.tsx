@@ -8,14 +8,15 @@ import {
   Circle,
   CircleDot,
   Compass,
+  CirclePlus,
   LayoutDashboard,
   Lock,
   LogOut,
+  Map as MapIcon,
   Menu,
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
-  PlusCircle,
   UserCircle,
   X,
 } from 'lucide-react';
@@ -66,6 +67,8 @@ export function AppShell({
     location.pathname
   );
   const isDashboardPage = location.pathname === '/dashboard';
+  const showRoadmapList =
+    isDashboardPage && new URLSearchParams(location.search).get('view') === 'roadmaps';
   const showCurrentLearning = isLearningRoute && Boolean(learningContext);
   const showTutorTrigger =
     !isLearningRoute && location.pathname !== '/assistant' && !hideTutorAction;
@@ -89,7 +92,8 @@ export function AppShell({
 
   const studentNav = [
     { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
-    { label: 'Create Roadmap', to: '/create-roadmap', icon: PlusCircle },
+    { label: 'My Roadmaps', to: '/dashboard?view=roadmaps', icon: MapIcon },
+    { label: 'Create Roadmap', to: '/create-roadmap', icon: CirclePlus },
     { label: 'Profile', to: '/profile', icon: UserCircle },
   ];
 
@@ -168,13 +172,18 @@ export function AppShell({
         {studentNav.map((item) => {
           const Icon = item.icon;
           const active =
-            location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
+            item.to === '/dashboard'
+              ? location.pathname === item.to && !showRoadmapList
+              : item.to === '/dashboard?view=roadmaps'
+                ? showRoadmapList || /^\/roadmaps(?:\/|$)/.test(location.pathname)
+                : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
           return (
             <Link
               key={item.to}
               to={item.to}
               onClick={closeMobileNavigation}
               aria-current={active ? 'page' : undefined}
+              aria-label={collapsed ? item.label : undefined}
               title={collapsed ? item.label : undefined}
               className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors ${
                 collapsed ? 'lg:justify-center lg:px-2' : ''
@@ -185,6 +194,7 @@ export function AppShell({
               }`}
             >
               <Icon
+                aria-hidden="true"
                 className={`h-4 w-4 shrink-0 ${
                   active ? 'text-blue-600 dark:text-blue-400' : 'text-zinc-400 dark:text-zinc-500'
                 }`}
@@ -425,6 +435,7 @@ export function AppShell({
         <GlobalNavbar
           backTo={routeNavigation.backTo}
           backLabel={routeNavigation.backLabel}
+          backIconOnly={routeNavigation.backIconOnly}
           breadcrumbs={routeNavigation.breadcrumbs}
           navigationControl={
             <button

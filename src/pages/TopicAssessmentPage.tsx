@@ -222,7 +222,15 @@ export function TopicAssessmentPage() {
   };
 
   return (
-    <DashboardLayout breadcrumb={topic ? `${topic.title} / Assessment` : 'Topic Assessment'}>
+    <DashboardLayout
+      breadcrumb={
+        roadmap && topic
+          ? `${roadmap.title} / ${topic.title} / Assessment`
+          : topic
+            ? `${topic.title} / Assessment`
+            : 'Topic Assessment'
+      }
+    >
       {loading ? (
         <LoadingSkeleton rows={5} />
       ) : !roadmap || !topic ? (

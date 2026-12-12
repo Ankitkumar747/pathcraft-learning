@@ -425,7 +425,7 @@ export function RoadmapViewPage() {
 
   return (
     <DashboardLayout
-      breadcrumb="Dashboard / Roadmaps"
+      breadcrumb={roadmap?.title || 'Roadmap Details'}
       hideTutorAction
       primaryAction={
         roadmap && (
