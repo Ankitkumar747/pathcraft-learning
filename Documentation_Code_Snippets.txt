@@ -1,0 +1,351 @@
+PATHCRAFT LEARNING
+DOCUMENTATION CODE SNIPPETS
+========================================
+
+How to use this file
+--------------------
+Use these selected excerpts in the Implementation/Coding chapter of your
+project documentation. Add the short explanation above each code listing.
+These are excerpts from the source files, not complete standalone files.
+Do not include .env.local or any API keys in the documentation.
+
+
+1. APPLICATION ROUTING
+Source: src/App.tsx
+Purpose: Defines public pages and protects student pages behind authentication.
+
+<Explanation>
+React Router maps URL paths to page components. ProtectedRoute checks access
+before showing pages that require a signed-in user.
+
+<Code>
+<Route path="/" element={<LandingPage />} />
+<Route path="/login" element={<LoginPage />} />
+<Route path="/signup" element={<SignupPage />} />
+
+<Route
+  path="/dashboard"
+  element={
+    <ProtectedRoute>
+      <StudentDashboardPage />
+    </ProtectedRoute>
+  }
+/>
+<Route
+  path="/create-roadmap/skill"
+  element={
+    <ProtectedRoute>
+      <CreateSkillRoadmapPage />
+    </ProtectedRoute>
+  }
+/>
+<Route
+  path="/roadmaps/:roadmapId/topics/:topicId/assessment"
+  element={
+    <ProtectedRoute>
+      <TopicAssessmentPage />
+    </ProtectedRoute>
+  }
+/>
+<Route
+  path="/admin"
+  element={
+    <ProtectedRoute requireAdmin>
+      <AdminOverviewPage />
+    </ProtectedRoute>
+  }
+/>
+<Route path="*" element={<Navigate to="/" replace />} />
+
+Figure 8.1: src/App.tsx - Application Routing
+
+
+2. EMAIL AUTHENTICATION
+Source: src/context/AuthContext.tsx
+Purpose: Provides sign-in, signup, email verification, and logout functions.
+
+<Explanation>
+Firebase Authentication handles the credentials. During signup, the user's
+display name is saved to their Firebase profile and a verification email is
+sent.
+
+<Code>
+const signInWithEmail = async (email: string, password: string) => {
+  await signInWithEmailAndPassword(auth, email, password);
+};
+
+const signUpWithEmail = async (name: string, email: string, password: string) => {
+  const cred = await createUserWithEmailAndPassword(auth, email, password);
+  if (name.trim()) {
+    await updateProfile(cred.user, { displayName: name.trim() });
+  }
+  await sendEmailVerification(cred.user);
+};
+
+const logout = async () => {
+  await signOut(auth);
+};
+
+Figure 8.2: src/context/AuthContext.tsx - Email Authentication
+
+
+3. AI SKILL ROADMAP GENERATION
+Source: src/pages/CreateSkillRoadmapPage.tsx
+Purpose: Sends the learner's preferences to the backend and displays a preview.
+
+<Explanation>
+The page calls the API client with the selected skill, level, goal, and
+language. The generated roadmap is shown as a preview before it is saved.
+
+<Code>
+const handleGenerate = async (e: React.FormEvent) => {
+  e.preventDefault();
+  if (!skill.trim()) return;
+  setError(null);
+  setTemplateSavedMsg(null);
+  setGenerating(true);
+  try {
+    const result = await apiClient.generateSkillRoadmap({
+      skill: skill.trim(),
+      skillLevel,
+      learningGoal: learningGoal.trim(),
+      preferredLanguage: preferredLanguage.trim() || 'English',
+    });
+    setPreview(result);
+  } catch (err) {
+    setError(formatFriendlyError(err, 'Unable to generate roadmap.'));
+  } finally {
+    setGenerating(false);
+  }
+};
+
+Figure 8.3: src/pages/CreateSkillRoadmapPage.tsx - AI Skill Roadmap Generation
+
+
+4. SAVING A ROADMAP TO FIRESTORE
+Source: src/pages/CreateSkillRoadmapPage.tsx
+Purpose: Converts the preview to the app's roadmap structure and saves it.
+
+<Explanation>
+After the learner confirms the generated preview, the page builds stages and
+topics, then calls the Firestore service to save them for the current user.
+
+<Code>
+const stagesOrUnits = preview.stages.map((stage, sIdx) => ({
+  id: generateSafeId(`stg${sIdx}`),
+  title: stage.title,
+  description: stage.description,
+  order: sIdx,
+  topics: stage.topics.map((t) => ({
+    id: generateSafeId('top'),
+    title: t.title,
+    description: t.description,
+    subtopics: t.subtopics || [],
+    prerequisiteTitles: t.prerequisiteTopicTitles || [],
+    isPrerequisiteBridge: false,
+    learningObjectives: t.learningObjectives || [],
+    practicalTasks: t.practicalTasks || [],
+    suggestedProjects: t.suggestedProjects || [],
+  })),
+}));
+
+const roadmapId = await createRoadmapWithTopics({
+  userId: user.uid,
+  title: preview.title || `${skill.trim()} Roadmap`,
+  mode: 'skill',
+  subjectOrSkill: skill.trim(),
+  skillLevel,
+  learningGoal: learningGoal.trim(),
+  preferredLanguage: preferredLanguage.trim() || 'English',
+  stagesOrUnits,
+});
+
+navigate(`/roadmaps/${roadmapId}`);
+
+Figure 8.4: src/pages/CreateSkillRoadmapPage.tsx - Saving a Generated Roadmap
+
+
+5. FIRESTORE ROADMAP AND TOPIC CREATION
+Source: src/services/firestoreService.ts
+Purpose: Creates the roadmap document and initializes its topic documents.
+
+<Explanation>
+The service writes the parent roadmap first, then creates topic records. The
+first topic is unlocked; later topics start locked until prerequisites are met.
+
+<Code>
+const roadmapId = generateSafeId('rm');
+
+const roadmapPayload: Record<string, unknown> = {
+  id: roadmapId,
+  userId: params.userId,
+  title: sanitizeString(params.title, SCHEMA_LIMITS.MAX_TITLE),
+  mode: params.mode,
+  subjectOrSkill: sanitizeString(params.subjectOrSkill, SCHEMA_LIMITS.MAX_TITLE),
+  skillLevel: params.skillLevel,
+  totalTopics: flatTopics.length,
+  completedTopics: 0,
+  progressPercent: 0,
+  stagesOrUnits: params.stagesOrUnits.slice(0, SCHEMA_LIMITS.MAX_STAGES).map((s) => ({
+    id: s.id,
+    title: sanitizeString(s.title, SCHEMA_LIMITS.MAX_TITLE) || 'Learning Stage',
+    description: sanitizeString(
+      s.description || `Study ${s.title} in the context of ${subjectOrSkill}, building from concepts into applied practice.`,
+      300,
+    ),
+    order: s.order,
+  })),
+  createdAt: serverTimestamp(),
+  updatedAt: serverTimestamp(),
+};
+
+await setDoc(doc(db, 'roadmaps', roadmapId), roadmapPayload);
+
+const topicDoc: Record<string, unknown> = {
+  id: t.id,
+  userId: params.userId,
+  roadmapId,
+  stageOrUnitId: t.stageOrUnitId,
+  stageOrUnitTitle: t.stageOrUnitTitle,
+  orderIndex: t.orderIndex,
+  title: t.title,
+  description: t.description,
+  subtopics: t.subtopics,
+  prerequisites: resolvedPrereqs.slice(0, 3),
+  learningObjectives: t.learningObjectives,
+  status: idx === 0 ? 'unlocked' : 'locked',
+  passingScore: 70,
+  bestScore: 0,
+  attemptsCount: 0,
+  contentCached: Boolean(t.initialContent),
+  createdAt: serverTimestamp(),
+  updatedAt: serverTimestamp(),
+};
+
+topicWrites.push({ ref: doc(db, 'topics', t.id), data: topicDoc });
+
+Figure 8.5: src/services/firestoreService.ts - Firestore Roadmap and Topic Creation
+
+
+6. SERVER-SIDE AI ASSESSMENT
+Source: server.ts
+Purpose: Generates assessment questions while keeping correct answers server-side.
+
+<Explanation>
+The API generates questions, validates that answer indexes are usable, and
+returns the questions without their correct answers. The answer key is included
+in a signed token for server-side grading.
+
+<Code>
+const validQuestions = (generated.questions || []).filter(
+  (q) =>
+    Array.isArray(q.options) &&
+    q.options.length >= 2 &&
+    Number.isInteger(q.correctIndex) &&
+    q.correctIndex >= 0 &&
+    q.correctIndex < q.options.length
+);
+
+if (validQuestions.length < 3) {
+  res.status(502).json({
+    error: 'AI generated invalid assessment questions. Please try again.',
+  });
+  return;
+}
+
+const clientQuestions = validQuestions.map((q, idx) => ({
+  id: `q_${idx + 1}`,
+  prompt: q.prompt,
+  questionType: q.questionType || 'multiple_choice',
+  options: q.options.slice(0, 4),
+  conceptTag: q.conceptTag || 'Core Concept',
+}));
+
+const answerKey = validQuestions.map((q, idx) => ({
+  id: `q_${idx + 1}`,
+  prompt: q.prompt,
+  options: q.options.slice(0, 4),
+  correctIndex: q.correctIndex,
+  explanation: q.explanation,
+  conceptTag: q.conceptTag || 'Core Concept',
+}));
+
+const answerToken = signToken({
+  assessmentId,
+  topicId,
+  userId: req.user!.uid,
+  passingScore: boundedPassing,
+  answerKey,
+  exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
+});
+
+res.json({
+  assessmentId,
+  passingScore: boundedPassing,
+  questions: clientQuestions,
+  answerToken,
+});
+
+Figure 8.6: server.ts - Server-Side AI Assessment
+
+
+7. FIRESTORE ACCESS CONTROL
+Source: firestore.rules
+Purpose: Limits user-profile and roadmap access to their owner or an admin.
+
+<Explanation>
+These rules ensure a signed-in user can read their own roadmap and can only
+create a roadmap whose userId matches their authenticated account.
+
+<Code>
+match /roadmaps/{roadmapId} {
+  allow get: if isValidId(roadmapId)
+    && isSignedIn()
+    && (existing().userId == request.auth.uid || isAdmin());
+
+  allow create: if isValidId(roadmapId)
+    && isSignedIn()
+    && isValidRoadmap(incoming())
+    && incoming().id == roadmapId
+    && incoming().userId == request.auth.uid
+    && incoming().completedTopics == 0
+    && incoming().progressPercent == 0
+    && incoming().createdAt == request.time
+    && incoming().updatedAt == request.time;
+}
+
+Figure 8.7: firestore.rules - Firestore Roadmap Access Control
+
+
+8. ROADMAP DATA MODEL
+Source: src/types/models.ts
+Purpose: Defines the TypeScript shape used to represent a learner's roadmap.
+
+<Explanation>
+The Roadmap interface helps keep roadmap data consistent between the React
+pages and Firestore service.
+
+<Code>
+export interface Roadmap {
+  id: string;
+  userId: string;
+  title: string;
+  mode: RoadmapMode;
+  subjectOrSkill: string;
+  skillLevel: SkillLevel;
+  learningGoal?: string;
+  preferredLanguage?: string;
+  syllabusFileName?: string;
+  syllabusStorageUrl?: string;
+  totalTopics: number;
+  completedTopics: number;
+  progressPercent: number;
+  stagesOrUnits: StageOrUnitMeta[];
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+Figure 8.8: src/types/models.ts - Roadmap Data Model
+
+========================================
+End of selected documentation excerpts.

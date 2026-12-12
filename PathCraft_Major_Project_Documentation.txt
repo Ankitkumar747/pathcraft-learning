@@ -1,0 +1,1034 @@
+PATHCRAFT LEARNING
+AI-BASED PERSONALIZED LEARNING AND ASSESSMENT PLATFORM
+
+A MAJOR PROJECT-I REPORT
+Submitted in partial fulfillment of the requirement for the degree of
+BACHELOR OF TECHNOLOGY
+in
+COMPUTER SCIENCE AND ENGINEERING
+
+By
+[GROUP NUMBER]
+[STUDENT NAME(S) AND UNIVERSITY ROLL NUMBER(S)]
+
+Under the guidance of
+[PROJECT GUIDE NAME AND DESIGNATION]
+
+Department of Computer Science and Engineering
+Sagar Institute of Science and Technology (SISTec), Bhopal (M.P.)
+Approved by AICTE, New Delhi and Government of M.P.
+Affiliated to Rajiv Gandhi Proudyogiki Vishwavidyalaya, Bhopal (M.P.)
+
+July 2026 to December 2026
+
+
+CERTIFICATE
+
+This is to certify that the work presented in the Major Project-I report entitled
+"PATHCRAFT LEARNING: AI-BASED PERSONALIZED LEARNING AND ASSESSMENT PLATFORM",
+in partial fulfillment of the requirement for the award of the degree of Bachelor of Technology,
+is an authentic record of the project work carried out by [student name(s) and roll number(s)]
+during the period from July 2026 to December 2026 under the guidance of [project guide name].
+
+The work presented in this report has not been submitted by the candidates for the award
+of any other degree.
+
+[Student Signature(s)]
+[Project Guide Signature]
+[HOD Signature]
+[Principal Signature]
+
+
+ACKNOWLEDGEMENT
+
+We express our sincere gratitude to [Project Guide Name], Project Guide, for his or her valuable
+guidance and continuous support during the development of this project.
+
+We are thankful to [Project Coordinator Name] and [Head of Department Name] for their
+encouragement and for providing the academic environment required to complete this work.
+
+We also thank the Principal, faculty members and laboratory staff of the Sagar Institute of
+Science and Technology (SISTec), Bhopal for their support. Finally, we thank our parents,
+friends and classmates who directly or indirectly helped us complete this project.
+
+
+TABLE OF CONTENTS
+
+Abstract
+List of Abbreviations
+List of Figures
+List of Tables
+Chapter 1 - Introduction
+Chapter 2 - Software and Hardware Requirements
+Chapter 3 - Problem Description
+Chapter 4 - Literature Survey
+Chapter 5 - Software Requirements Specification
+Chapter 6 - Software Design
+Chapter 7 - AI Module
+Chapter 8 - Coding
+Chapter 9 - Results and Output Screens
+Chapter 10 - Conclusion and Future Work
+References
+Project Summary
+Appendix A - Glossary
+
+
+ABSTRACT
+
+Traditional learning platforms often provide the same study sequence and evaluation
+material to every learner. This approach does not adequately consider a learner's current
+knowledge level, academic syllabus, learning objective or preferred language. Students may
+also have difficulty finding trustworthy learning resources, understanding weak concepts and
+tracking measurable progress.
+
+PathCraft Learning is a web-based personalized learning platform that helps users create
+structured learning roadmaps from a skill name or an academic syllabus. The system uses
+Google Gemini through a secure server-side Express API to generate progressive stages,
+topics, subtopics, learning objectives, practical tasks, projects and topic explanations.
+Roadmap data and learner progress are stored in Cloud Firestore. Firebase Authentication
+provides email/password and Google sign-in, while Firestore Security Rules restrict access to
+personal records and enforce administrative privileges.
+
+The platform contains a learner dashboard, skill and syllabus roadmap builders, topic
+learning pages, subtopic-specific content, AI-generated assessments, server-side grading,
+weak-concept analysis, a topic-aware assistant, verified or AI-suggested learning resources,
+resource reporting and administrative management. Topic prerequisites control access to
+later topics, and assessments remain locked until prerequisite topics are unlocked.
+
+The system is developed using React, TypeScript, Vite, Tailwind CSS, Firebase, Express
+and the Google Gemini API. Security considerations include Firebase ID-token verification,
+Bearer-token authentication for AI routes, answer-key protection using HMAC-signed tokens,
+Firestore field validation, URL reachability checks, CORS restrictions and server-side JSON
+schema definitions. PathCraft Learning supports UN Sustainable Development Goal 4:
+Quality Education, especially goals related to equal access to digital learning and improved
+learning opportunities.
+
+
+LIST OF ABBREVIATIONS
+
+AI             Artificial Intelligence
+API            Application Programming Interface
+CRUD           Create, Read, Update, Delete
+CSS            Cascading Style Sheets
+ER             Entity Relationship
+Firebase       Google's application development platform
+Firestore      Firebase NoSQL cloud database
+Gemini         Google's generative AI model
+HMAC           Hash-based Message Authentication Code
+HTML           Hypertext Markup Language
+HTTP           Hypertext Transfer Protocol
+ID             Identifier
+JSON           JavaScript Object Notation
+LLM            Large Language Model
+REST           Representational State Transfer
+SDLC           Software Development Life Cycle
+SPA            Single Page Application
+SSR            Server-Side Rendering
+TLS            Transport Layer Security
+UI             User Interface
+URL            Uniform Resource Locator
+Vite           Frontend build and development tool
+
+
+LIST OF FIGURES
+
+Figure 1.1   Learner Use Case Diagram
+Figure 1.2   Administrator Use Case Diagram
+Figure 6.1   System Architecture Diagram
+Figure 6.2   Application Component Diagram
+Figure 6.3   Firestore Entity and Collection Diagram
+Figure 6.4   AI Request Flow Diagram
+Figure 6.5   Assessment and Grading Sequence
+Figure 8.1   src/App.tsx - Protected Application Routing
+Figure 8.2   src/context/AuthContext.tsx - Authentication State
+Figure 8.3   server.ts - Skill Roadmap API
+Figure 8.4   server.ts - Assessment and HMAC Protection
+Figure 8.5   Firestore Security Rule Evaluation
+Figure 9.1   Landing Page - Insert verified screenshot
+Figure 9.2   Sign-up/Login Page - Insert verified screenshot
+Figure 9.3   Learner Dashboard - Insert verified screenshot
+Figure 9.4   Skill Roadmap Generation - Insert verified screenshot
+Figure 9.5   Syllabus Roadmap Extraction - Insert verified screenshot
+Figure 9.6   Roadmap and Topic View - Insert verified screenshot
+Figure 9.7   Topic Learning Content - Insert verified screenshot
+Figure 9.8   Assessment Page - Insert verified screenshot
+Figure 9.9   Graded Result and Weak Concepts - Insert verified screenshot
+Figure 9.10  AI Assistant - Insert verified screenshot
+Figure 9.11  Profile Page - Insert verified screenshot
+Figure 9.12  Admin Dashboard - Insert verified screenshot
+
+
+LIST OF TABLES
+
+Table 2.1   Software Tools and Libraries
+Table 2.2   Recommended Hardware Requirements
+Table 3.1   Identified Problems, Impacts and Solutions
+Table 5.1   User Classes and Permissions
+Table 5.2   Functional Requirements - Account and Profile Management
+Table 5.3   Functional Requirements - Roadmap Management
+Table 5.4   Functional Requirements - Learning and Assessment
+Table 5.5   Functional Requirements - Resources and Administration
+Table 5.6   Non-Functional Requirements
+Table 6.1   Firestore Collections
+Table 7.1   AI Features and Processing Steps
+Table 9.1   Test Cases and Verification Status
+
+
+CHAPTER 1: INTRODUCTION
+
+1.1 ABOUT PROJECT
+
+PathCraft Learning is a web application designed to convert user-entered learning goals into
+organized, progressive learning roadmaps. The platform supports two learning modes:
+
+1. Skill-based roadmaps, in which a learner enters a skill, current level, learning goal,
+   preferred language and optional existing roadmap information.
+2. Academic roadmaps, in which a learner enters a subject name and syllabus text or uploads
+   a PDF. The server extracts a hierarchy of units, topics and subtopics.
+
+After a roadmap is generated or selected from a prebuilt template, the learner can open topics,
+read AI-generated explanations, complete subtopics, attempt assessments and follow learning
+resources. Progress is stored per user. Prerequisite topics control the topic sequence, and passing
+an assessment may unlock subsequent topics.
+
+The application has separate learner and administrator experiences. Learners manage personal
+profiles and roadmaps. Administrators can inspect user and system statistics, manage verified
+catalog topics and resources, update resource reports and maintain roadmap templates.
+
+1.2 PROJECT OBJECTIVES
+
+The major objectives of PathCraft Learning are:
+
+1. To create personalized skill roadmaps based on learner level and goal.
+2. To extract and preserve the structure of academic syllabus content.
+3. To generate topic and subtopic learning material in a simple, understandable format.
+4. To provide practical examples, revision notes and measurable learning objectives.
+5. To recommend relevant learning resources and verify public URLs when possible.
+6. To generate topic assessments and grade them on the server.
+7. To calculate weak concepts from incorrect answers and suggest relevant follow-up resources.
+8. To unlock later topics only after prerequisite conditions and passing scores are satisfied.
+9. To maintain learner progress and assessment attempt history.
+10. To provide a context-aware AI assistant for a selected topic or subtopic.
+11. To prevent unauthorized access to personal roadmaps, assessments and conversations.
+12. To provide administrators with tools for catalog and resource management.
+13. To use a responsive interface that supports light and dark themes.
+
+1.3 PROJECT SCOPE
+
+The implemented scope includes authentication, profile management, skill-roadmap generation,
+academic-syllabus extraction, roadmap storage, topic learning, subtopics, learning resources,
+topic assessments, weak-concept recommendations, topic-aware AI chat and administrative
+management. The application uses Firebase Firestore for data storage and Firebase Authentication
+for identity.
+
+The current scope supports:
+
+- Email/password authentication and Google sign-in.
+- Email verification, password reset and profile synchronization.
+- Public learning resources and server-side URL reachability checks.
+- AI roadmaps and assessments generated through Google Gemini.
+- Personal and administrator Firestore access.
+- Desktop, tablet and mobile responsive views.
+
+The current project does not claim to provide a complete learning management system, live
+classrooms, offline synchronization, native mobile applications or automatically verified academic
+content. AI-generated content should be reviewed by a teacher or subject expert before being
+used for high-stakes academic decisions.
+
+
+CHAPTER 2: SOFTWARE AND HARDWARE REQUIREMENTS
+
+2.1 SOFTWARE REQUIREMENTS
+
+Table 2.1: Software Tools and Libraries Used
+
+Category            Technology / Library                 Implementation Purpose
+Runtime             Node.js and tsx                       Server and development execution
+Frontend            React 19                              Component-based user interface
+Language            TypeScript 7                          Static typing and application logic
+Build tool          Vite 8                                Development server and production build
+Routing             React Router 7                        SPA route management
+Styling             Tailwind CSS 4                        Responsive interface styling
+Icons               Lucide React                           UI icons
+Animation           Motion                                 Interface animation
+HTTP/API            Fetch API and Express 4                Frontend-backend communication
+Authentication      Firebase Authentication               Email, Google and password reset
+Database            Firebase Firestore                    Collections and document storage
+Storage             Firebase Storage                       Syllabus and related file support
+Security            Firestore Rules                       Row/record-level authorization
+AI SDK              @google/genai 3.6                      Gemini content generation
+Environment         dotenv 17                              Environment variable loading
+Development         ESLint                                Security-rule linting
+Testing/spec        TypeScript, Firestore security spec   Static validation and payload cases
+Version control     Git and GitHub                        Source code management
+
+The package manifest also defines:
+
+- npm run dev: runs the combined development server using tsx server.ts.
+- npm run build: creates the production frontend in the dist directory.
+- npm run start: starts the server in production mode.
+- npm run lint: runs TypeScript no-emit validation.
+- npm run lint:rules: validates the Firestore rule source.
+
+Required server environment variables include:
+
+- GEMINI_API_KEY: server-side Google Gemini key.
+- ASSESSMENT_HMAC_SECRET: long random secret used to sign assessment answer tokens.
+- CORS_ORIGINS: comma-separated exact frontend origins.
+- GEMINI_MODEL: optional Gemini model name; the server has a default model name.
+- PORT: optional server port; default is 3000.
+- VITE_API_BASE_URL: optional public API URL for separately deployed frontend and backend.
+
+2.2 HARDWARE REQUIREMENTS
+
+Table 2.2: Recommended Hardware Requirements
+
+Development machine:
+- Dual-core processor or better
+- 8 GB RAM
+- 2 GB free disk space
+- Stable internet connection
+- Modern browser such as Chrome, Edge or Firefox
+
+Server:
+- 1 or more virtual CPUs
+- 512 MB to 1 GB RAM
+- Internet access to Firebase and Gemini services
+- Environment variables and secrets stored outside source control
+
+Database and storage:
+- Firebase project with Authentication, Firestore and optional Storage enabled.
+- Database mode and security rules configured before deployment.
+
+
+CHAPTER 3: PROBLEM DESCRIPTION
+
+3.1 OVERVIEW
+
+Students frequently depend on static course lists, unrelated online articles and non-progressive
+video playlists. A conventional roadmap cannot adapt to a user's current knowledge, subject
+syllabus or learning goal. If learning content is not structured, a learner may skip prerequisites
+and attempt advanced topics before mastering the required foundations.
+
+3.2 PROBLEM STATEMENT
+
+The project addresses the following problems:
+
+Table 3.1: Problems, Impact and Solution
+
+Problem                                      Impact                     Addressed by
+One roadmap for every learner               Irrelevant or too difficult Personalized skill inputs
+                                             sequence                     and learner level
+Academic syllabus lost in free-form text    Unit/topic structure unclear Syllabus extraction
+No progress-aware topic sequence            Prerequisites can be skipped Roadmap topic states
+Unstructured explanations                   Difficult revision           Structured learning content
+Client-side answer keys                     Assessment answers exposed  HMAC-signed server answer key
+Incorrect resources may be shared           Dead or unsafe links         Reachability and verification
+No weak-area analysis                       Learner repeats mistakes     Weak-concept grading results
+Limited context in a general chatbot        Answers ignore study topic   Topic-aware assistant
+Unauthorized record access                  Privacy and data integrity   Firebase authentication/rules
+
+
+CHAPTER 4: LITERATURE SURVEY
+
+Personalized education has been studied as an alternative to uniform instruction. Adaptive
+systems change the sequence, content or difficulty according to the learner's profile and
+performance. A roadmap is a useful representation because it decomposes a broad skill into
+progressive stages and measurable outcomes.
+
+Academic learning management systems generally store courses, modules, quizzes and learner
+attempts. However, their content is often fixed for an entire class. An AI-assisted system can
+generate a syllabus-specific structure and explanations, but it must also provide review controls
+and source references because generative output can contain factual or formatting errors.
+
+Generative AI can produce structured educational content, explanations and assessments.
+The integration should use schema validation and server-side processing where possible. A
+browser should receive only the questions and not the correct answer list. Otherwise, the user
+could modify client code or inspect network responses to retrieve assessment answers.
+
+Firebase Authentication is suitable for identity management because it provides account creation,
+session handling, email verification and Google sign-in. Firestore provides real-time document
+storage but does not by itself protect data. Security Rules must validate fields, ownership and
+allowed updates. PathCraft combines the backend identity verification with Firestore rules.
+
+The project is influenced by the following general categories of systems:
+
+1. Learning Management Systems: course access, progress tracking and quizzes.
+2. Adaptive learning platforms: personalized sequences based on learner performance.
+3. AI curriculum generators: generation of topics and learning objectives.
+4. Quiz and assessment systems: question delivery, scoring and feedback.
+5. Resource recommendation systems: suggestion and verification of learning sources.
+6. AI tutoring assistants: conversational support based on a selected learning context.
+
+Unlike a traditional content-only platform, PathCraft also stores structured topic prerequisites,
+assessment attempts and weak-concept summaries. It therefore combines content generation
+with measurable progress, rather than acting only as an AI text generator.
+
+
+CHAPTER 5: SOFTWARE REQUIREMENTS SPECIFICATION
+
+5.1 INTRODUCTION
+
+This chapter defines the main users, functions and quality requirements of PathCraft Learning.
+Each requirement is linked to an implemented page, Firestore entity or server route.
+
+5.2 OVERALL DESCRIPTION
+
+Figure 5.1 may be replaced with a final use case diagram. The main users are:
+
+- Learner: creates roadmaps, studies topics, attempts assessments and reports resources.
+- Administrator: manages users, resources, topics, reports and roadmap templates.
+- External AI Service: receives prompts and returns structured JSON.
+- Firebase Services: manage authentication and database access.
+
+Table 5.1: User Classes and Permissions
+
+Learner: create and view own profile, roadmaps, topics, attempts and conversations.
+Administrator: also view users and statistics, manage catalogs, reports and templates.
+Unauthenticated visitor: view landing page and access login or signup.
+AI API: only accessed through authenticated and validated backend requests.
+
+5.3 FUNCTIONAL REQUIREMENTS
+
+Table 5.2: Account and Profile Management
+
+FR-1: The system shall allow account registration using name, email and password.
+FR-2: The system shall allow email/password login and Google sign-in.
+FR-3: The system shall allow password reset through Firebase email.
+FR-4: The system shall create or update a learner profile after authentication.
+FR-5: The system shall allow users to update language, goal and biography fields.
+FR-6: The system shall protect administrator routes using Firebase authentication and admin status.
+
+Table 5.3: Roadmap Management
+
+FR-7: The learner shall enter a skill name, level, goal and preferred language.
+FR-8: The system shall generate a roadmap containing ordered stages and topics.
+FR-9: The learner shall enter a subject and syllabus text or PDF content.
+FR-10: The system shall extract subject units and preserve their topic hierarchy.
+FR-11: The system shall generate prerequisite concepts separately from syllabus units.
+FR-12: The system shall save roadmaps and topics to Firestore.
+FR-13: The system shall show progress as completed topics and percentage.
+FR-14: The learner shall be able to search, open and delete personal roadmaps.
+
+Table 5.4: Learning and Assessment
+
+FR-15: The system shall generate structured topic content including overview and why-to-learn
+       sections.
+FR-16: The system shall support subtopic-specific learning content.
+FR-17: The system shall list learning objectives, practical tasks and projects.
+FR-18: The system shall recommend learning resources and classify verification status.
+FR-19: The system shall allow a learner to report an incorrect or broken resource.
+FR-20: The system shall generate at least three validated assessment questions.
+FR-21: The system shall remove correct answers before returning questions to the browser.
+FR-22: The system shall grade submitted answers on the server.
+FR-23: The system shall return weak concepts and individual result explanations.
+FR-24: The system shall update topic state and learning progress after a passed attempt.
+
+Table 5.5: Resources and Administration
+
+FR-25: Administrators shall view platform statistics and registered users.
+FR-26: Administrators shall add, update or remove catalog topics.
+FR-27: Administrators shall add, update or remove catalog resources.
+FR-28: Administrators shall review resource reports and change status.
+FR-29: Administrators shall manage roadmap templates.
+FR-30: The AI assistant shall use roadmap, topic, subtopic and conversation context.
+
+5.4 NON-FUNCTIONAL REQUIREMENTS
+
+Table 5.6: Non-Functional Requirements
+
+Security: Firebase ID tokens authenticate AI routes; Firestore rules isolate user documents.
+Privacy: Assessment answer keys are not sent to the learner; personal records require ownership.
+Performance: AI requests use server-side retry handling for retryable API errors.
+Reliability: Empty or invalid AI output is rejected with an appropriate API error.
+Maintainability: TypeScript interfaces and modular React services improve code clarity.
+Usability: Responsive layouts, loading states and friendly error messages are provided.
+Portability: Frontend and API support local, Vercel and Render-style deployments.
+Scalability: Firestore collections separate roadmaps, topics, attempts and conversations.
+Availability: An API health route returns process availability information.
+
+
+CHAPTER 6: SOFTWARE DESIGN
+
+6.1 USE CASE DIAGRAM
+
+Learner use cases:
+- Register and sign in.
+- Create or browse a roadmap.
+- Select a topic or subtopic.
+- Generate and view learning content.
+- Attempt and complete an assessment.
+- Review weak concepts and resources.
+- Ask the AI assistant.
+- Report a resource.
+- Update profile.
+
+Administrator use cases:
+- Sign in with administrative privileges.
+- View users and platform statistics.
+- Manage users and admin status.
+- Manage catalog topics and resources.
+- Review resource reports.
+- Manage roadmap templates.
+
+Figure 6.1 description: Learner and Administrator actors connect to the React application,
+which communicates with Firebase Authentication, Firestore and the Express API.
+
+6.2 SYSTEM ARCHITECTURE
+
+The architecture follows a browser-SPA and API separation:
+
+1. React renders routes and calls Firebase or Express services.
+2. Firebase Authentication provides the user identity.
+3. Firebase Firestore stores profiles, roadmaps and progress.
+4. Express validates the Firebase ID token through Google Identity Toolkit.
+5. Express calls Google Gemini and returns structured JSON.
+6. HMAC-signed assessment tokens protect server-side answer keys.
+7. Firestore Security Rules enforce another authorization layer.
+
+Figure 6.1: System Architecture Diagram
+
+[Browser / React SPA]
+        |
+        | HTTPS
+        v
+[Express API] <---- [Google Gemini API]
+        |
+        | Firebase ID Token verification
+        v
+[Firebase Authentication]
+
+[React SPA] ----> [Firebase Firestore] <---- [Express API]
+
+6.3 DATABASE DESIGN
+
+Table 6.1: Firestore Collections
+
+admins:               verified administrator records.
+users:                learner profiles and preferences.
+roadmaps:             skill or academic roadmaps owned by a learner.
+topics:               parent topics, status and prerequisite state.
+subtopics:            subtopics and individual content/progress.
+assessments:          generated questions and signed answer token.
+assessmentAttempts:   immutable attempt history and weak concepts.
+learningProgress:     aggregate roadmap/topic/attempt metrics.
+learningResources:    topic resources and admin catalog entries.
+conversations:        AI assistant messages for a topic.
+reports:              reported resource issues for administrator review.
+catalogTopics:        admin-maintained topic catalog.
+roadmapTemplates:     reusable skill and syllabus roadmaps.
+
+Roadmap relationships:
+
+User (1) ---- (many) Roadmaps
+Roadmap (1) ---- (many) Topics
+Topic (1) ---- (many) Subtopics
+Topic (1) ---- (many) Assessments
+Assessment (1) ---- (many) Assessment Attempts
+Roadmap/Topic (1) ---- (many) Learning Resources
+Roadmap/Topic (1) ---- (many) Conversations
+
+6.4 API FLOW DIAGRAM
+
+AI request flow:
+
+Learner page -> apiClient -> Firebase ID token -> Express requireAuth
+-> Identity Toolkit verification -> request validation -> Gemini API
+-> JSON parsing/schema validation -> React response.
+
+Skill roadmap flow:
+POST /api/ai/skill-roadmap
+
+Syllabus extraction flow:
+POST /api/ai/extract-syllabus
+
+Topic content flow:
+POST /api/ai/topic-content
+
+Resource recommendation flow:
+POST /api/ai/topic-resources
+
+Assessment flow:
+POST /api/ai/generate-assessment
+
+Grading flow:
+POST /api/assessments/grade
+
+Assistant flow:
+POST /api/ai/assistant
+
+Health flow:
+GET /api/health
+
+
+CHAPTER 7: AI MODULE
+
+7.1 AI FEATURES AND PROCESSING STEPS
+
+Table 7.1: AI Module Summary
+
+Feature: Skill roadmap generation
+Input: skill, level, goal and preferred language
+Processing: Gemini generates 5-10 stages and ordered topics with objectives and tasks
+Output: title and structured stage/topic JSON
+
+Feature: Syllabus extraction
+Input: subject name and syllabus text or PDF
+Processing: Gemini preserves units and topic hierarchy
+Output: subject, units and separate prerequisite concepts
+
+Feature: Topic content
+Input: roadmap context, topic and subtopic
+Processing: Gemini creates overview, applications, examples and practice exercises
+Output: structured TopicContent JSON
+
+Feature: Learning resource recommendation
+Input: subject, topic, subtopics and weak concepts
+Processing: Gemini suggests resources; backend tests public URLs
+Output: resource title, type, platform, URL and verification status
+
+Feature: Assessment generation
+Input: topic title, subtopics, objectives and passing score
+Processing: Gemini creates 4-10 multiple-choice questions
+Output: questions for browser and HMAC-signed answer key on server
+
+Feature: Assessment grading
+Input: assessment ID, topic ID, signed token and answers
+Processing: Verify token and compare selections with server answer key
+Output: score, pass/fail, weak concepts and explanations
+
+Feature: Topic-aware assistant
+Input: topic context, subtopic context and conversation history
+Processing: Gemini receives concise topic context and user question
+Output: conversational response
+
+7.2 ASSESSMENT SECURITY
+
+The assessment implementation uses an answer-token pattern:
+
+1. Gemini generates questions and a correctIndex for each question.
+2. The server validates at least three usable questions.
+3. Correct answers are removed from the browser question object.
+4. The answer key is encoded and HMAC-SHA256 signed.
+5. The signed token has a seven-day expiration field.
+6. The browser submits answers and the token.
+7. The server verifies the token before calculating the score.
+8. Passing score is bounded between 50 and 100.
+
+7.3 RESOURCE VERIFICATION
+
+The server uses a public HTTP/HTTPS URL check. It blocks local, loopback, private-network,
+link-local and .local hosts to reduce server-side request forgery risk. The check first uses
+HEAD and, for selected status codes, retries with GET. It marks successful reachable URLs as
+verified and other URLs as unable_to_verify.
+
+7.4 AI MODULE SUMMARY
+
+The AI module is integrated into practical learning rather than used as a standalone chatbot.
+It generates content, topics, questions and resources, while deterministic backend and database
+rules control authentication, validation, grading and access.
+
+
+CHAPTER 8: CODING
+
+8.1 BACKEND CODING
+
+The backend is implemented in server.ts using Express and TypeScript. Key responsibilities are:
+
+- loading environment variables
+- initializing Gemini
+- verifying Firebase ID tokens
+- validating API inputs
+- generating structured AI JSON
+- retrying retryable Gemini failures
+- signing and validating assessment tokens
+- preventing unsafe public URL checks
+- serving Vite middleware or static dist files
+
+Example - protected route middleware:
+
+const authHeader = req.headers.authorization;
+if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  res.status(401).json({ error: 'Authentication required.' });
+  return;
+}
+
+The Identity Toolkit API is called with the Firebase public configuration API key to verify
+the ID token and obtain the user's local UID, email and email-verification status.
+
+Example - AI retry:
+
+async function callGeminiWithRetry<T>(fn: () => Promise<T>, maxRetries = 2) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      // retry only for rate-limit or unavailable errors
+    }
+  }
+}
+
+8.2 FRONTEND CODING
+
+The frontend entry uses ThemeProvider and AuthProvider around BrowserRouter. ProtectedRoute
+redirects unauthenticated users and rejects users who attempt to open administrator routes.
+
+Core page groups are:
+
+- public: Landing, Login, Admin Login, Signup and Forgot Password
+- learner: Dashboard, Roadmap Hub, Skill/Syllabus Roadmap pages, Topic page,
+  Assessment page, Assistant and Profile
+- administrator: Overview, Users, Resources, Topics and Reports
+
+Roadmap persistence converts generated preview stages into StageOrUnit and Topic records.
+The first topic is normally unlocked, while later topics start locked until prerequisites are met.
+
+Example - route protection:
+
+<Route
+  path="/dashboard"
+  element={
+    <ProtectedRoute>
+      <StudentDashboardPage />
+    </ProtectedRoute>
+  }
+/>
+
+8.3 FIRESTORE CODING
+
+Firestore services create, read, update and delete documents. The service layer uses:
+
+- serverTimestamp for server-controlled timestamps
+- writeBatch for related roadmap/topic operations
+- incremental progress updates
+- immutable assessment attempt data
+- cross-document cleanup when deleting roadmaps
+
+Firestore Rules validate IDs, field types, field names, limits and owner UID. Direct topic
+completion, cross-user roadmap creation, attempt tampering and timestamp forgery are denied.
+
+8.4 SECURITY IMPLEMENTATION
+
+- Firebase user identity is required for protected React routes.
+- AI endpoints verify the Firebase Bearer token on the server.
+- CORS middleware allows only configured origins.
+- Express JSON requests are limited to 15 MB.
+- Firestore rules are a second authorization layer.
+- HMAC-SHA256 protects the assessment answer key.
+- Private-network URL targets are blocked for resource checks.
+- Gemini API and assessment secrets remain server-side.
+- Profile and roadmap updates are restricted to owned fields.
+
+
+CHAPTER 9: RESULTS AND OUTPUT SCREENS
+
+9.1 OUTPUT SCREEN SUMMARY
+
+The following screen descriptions should be used with verified screenshots captured from the
+running application. Do not insert invented sample users or counts.
+
+Figure 9.1: Landing Page
+- Project name and branding.
+- Primary actions for sign-in and account creation.
+- Feature-oriented introduction.
+
+Figure 9.2: Authentication
+- Email/password login or signup.
+- Google sign-in.
+- Password reset.
+- Verification and error states.
+
+Figure 9.3: Student Dashboard
+- Roadmap statistics.
+- Recent or existing roadmaps.
+- Create-roadmap action.
+- Progress and theme controls.
+
+Figure 9.4: Skill Roadmap Generation
+- Skill name, level, goal and language fields.
+- AI generation state.
+- Generated stage and topic preview.
+- Save-to-Firestore action.
+
+Figure 9.5: Syllabus Roadmap Extraction
+- Subject name.
+- Syllabus text or PDF input.
+- Extracted units/topics/subtopics.
+- Separate prerequisite concepts.
+- Save action.
+
+Figure 9.6: Roadmap View
+- Roadmap title and progress.
+- Stages or units.
+- Topic status: locked, unlocked or completed.
+- Topic navigation.
+
+Figure 9.7: Topic Learning Page
+- Overview and detailed explanation.
+- Why to learn and real-life applications.
+- Practical examples and revision points.
+- Subtopic content and resource links.
+
+Figure 9.8: Assessment
+- Assessment question count.
+- Passing score.
+- Multiple-choice options.
+- Submission state.
+
+Figure 9.9: Assessment Result
+- Final score and pass/fail state.
+- Correct and incorrect answers.
+- Explanations.
+- Weak concepts and follow-up resources.
+
+Figure 9.10: AI Assistant
+- Topic-aware conversation.
+- Learner message and assistant response.
+- Conversation context.
+
+Figure 9.11: Profile
+- Display name, email and profile information.
+- Preferred language.
+- Learning goal and biography.
+
+Figure 9.12: Admin Panel
+- Platform statistics.
+- User management.
+- Catalog topics and resources.
+- Report review.
+- Roadmap template management.
+
+9.2 TEST SUMMARY
+
+Table 9.1: Test Cases and Verification Status
+
+TC-01: Register with valid details -> account created -> verified Firebase behavior.
+TC-02: Sign in with invalid credentials -> friendly error displayed.
+TC-03: Password reset for valid email -> Firebase reset email flow initiated.
+TC-04: Protected route without authentication -> redirected to login.
+TC-05: Admin route by learner -> redirected to admin login.
+TC-06: Generate skill roadmap -> valid structured stages/topics returned.
+TC-07: Generate with missing skill -> API returns validation error.
+TC-08: Extract syllabus -> units/topics/subtopics returned or incomplete-input error shown.
+TC-09: Save roadmap -> user-owned Firestore document and topics created.
+TC-10: Open locked topic -> access remains locked until prerequisites pass.
+TC-11: Pass assessment -> topic and progress state update.
+TC-12: Fail assessment -> topic remains locked or unlocked according to prerequisite logic.
+TC-13: Submit unsafe URL -> reachability result does not attempt private targets.
+TC-14: Request AI API without Firebase token -> HTTP 401.
+TC-15: Submit invalid answer indexes -> assessment grading rejects or bounds inputs.
+TC-16: Cross-user roadmap access -> Firestore Rules deny access.
+TC-17: Attempt direct topic completion -> Firestore Rules deny completion.
+TC-18: Attempt assessment-attempt score update -> Rules deny tampering.
+TC-19: Invalid Firestore ID/field injection -> validation denies operation.
+TC-20: Production build -> run npm run build and document actual result.
+
+The repository includes a payload-first Firestore security specification containing twelve
+"Dirty Dozen" adversarial cases, including shadow-field injection, self-admin escalation,
+cross-user roadmap creation, direct topic completion, prerequisite skipping, attempt tampering,
+PII scraping and timestamp forgery. These cases document the intended security behavior and
+should be executed using the project emulator or a connected test environment before final
+submission.
+
+
+CHAPTER 10: CONCLUSION AND FUTURE WORK
+
+10.1 CONCLUSION
+
+PathCraft Learning demonstrates how generative AI can be used to construct a structured
+learning system. The project converts a broad skill or academic syllabus into stages, topics,
+subtopics, objectives, practical tasks and projects. It then connects learning content with
+resources, assessments and weak-concept analysis.
+
+The React, Firebase and Express architecture separates the browser interface, identity and
+database from server-side AI and grading logic. Firestore rules protect personal data and
+administrative operations. Assessment answers are kept outside the browser-facing question
+payload and are validated through a signed server token. This makes the implementation more
+secure and auditable than a fully client-side quiz system.
+
+The project is suitable for a major-project prototype and can be evaluated through student
+testing and faculty review. It addresses the problem of static, non-adaptive learning sequences
+and adds measurable topic progression.
+
+10.2 LIMITATIONS
+
+1. AI output can contain factual or instructional errors and requires human review.
+2. Gemini availability, API quota and network access affect AI features.
+3. Syllabus extraction depends on text quality and PDF readability.
+4. Resource reachability is a basic availability check, not content-quality validation.
+5. The system does not provide real-time class collaboration or live video sessions.
+6. Learner progress depends on Firestore availability and internet connectivity.
+7. Assessment questions may repeat or vary across generations.
+8. The application may require additional localization and accessibility testing.
+9. Large scale usage may require caching, rate control and background processing.
+10. The platform cannot guarantee that an external resource remains permanently available.
+
+10.3 FUTURE SCOPE
+
+1. Add teacher-created courses and institution-level groups.
+2. Add verified source citations for AI learning content.
+3. Store AI response cache and feedback for cost and quality control.
+4. Add more question types, adaptive difficulty and time limits.
+5. Provide detailed performance analytics and learning recommendations.
+6. Add offline progress synchronization.
+7. Add course completion certificates.
+8. Expand language support and translation controls.
+9. Add notifications for roadmap updates and assessment deadlines.
+10. Integrate a plagiarism or originality check for student submissions.
+11. Add a native mobile application.
+12. Deploy the system as a multi-institution SaaS platform.
+13. Integrate formal accessibility auditing and automated test coverage.
+
+
+REFERENCES
+
+1. React Documentation, https://react.dev/
+2. React Router Documentation, https://reactrouter.com/
+3. Vite Documentation, https://vite.dev/
+4. Tailwind CSS Documentation, https://tailwindcss.com/
+5. Firebase Documentation, https://firebase.google.com/docs
+6. Firebase Authentication Documentation,
+   https://firebase.google.com/docs/auth
+7. Cloud Firestore Documentation,
+   https://firebase.google.com/docs/firestore
+8. Firestore Security Rules Documentation,
+   https://firebase.google.com/docs/rules
+9. Express.js Documentation, https://expressjs.com/
+10. Node.js Documentation, https://nodejs.org/docs/
+11. TypeScript Documentation, https://www.typescriptlang.org/docs/
+12. Google Gemini API and Google Gen AI SDK Documentation,
+    https://ai.google.dev/
+13. OWASP Top 10, https://owasp.org/www-project-top-ten/
+14. OWASP Server-Side Request Forgery Prevention Cheat Sheet,
+    https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+15. HMAC and Digital Signatures - RFC 2104,
+    https://www.rfc-editor.org/rfc/rfc2104
+
+
+PROJECT SUMMARY
+
+Project Title:
+PathCraft Learning: AI-Based Personalized Learning and Assessment Platform
+
+Project Group:
+[GROUP NUMBER]
+
+Project Students:
+[STUDENT NAME(S) AND UNIVERSITY ROLL NUMBER(S)]
+
+Project Guide:
+[PROJECT GUIDE NAME AND DESIGNATION]
+
+Institution:
+Sagar Institute of Science and Technology (SISTec), Bhopal
+
+University:
+Rajiv Gandhi Proudyogiki Vishwavidyalaya, Bhopal
+
+Department:
+Computer Science and Engineering
+
+Report Period:
+July 2026 to December 2026
+
+Project Category:
+Web Application
+
+Frontend:
+React, TypeScript, Vite, Tailwind CSS, React Router
+
+Backend:
+Node.js, tsx, Express
+
+Database:
+Firebase Cloud Firestore
+
+Authentication:
+Firebase Authentication
+
+AI Platform:
+Google Gemini API through @google/genai
+
+Core Features:
+- Skill-based roadmap creation
+- Academic syllabus extraction
+- Structured topic and subtopic learning
+- Learning objective and practical task generation
+- Learning resource recommendation and reachability verification
+- AI-generated assessments
+- Server-side grading and weak-concept analysis
+- Topic-aware AI assistant
+- Personal roadmap progress
+- User profile management
+- Administrator user/catalog/report management
+- Dark and light themes
+- Firestore role and ownership rules
+
+
+APPENDIX A: GLOSSARY
+
+AI (Artificial Intelligence):
+Computer systems that perform tasks that normally require human reasoning or learning.
+
+API (Application Programming Interface):
+A defined set of endpoints or functions through which applications communicate.
+
+Assessment:
+A set of questions used to measure understanding of a topic.
+
+Bearer Token:
+A credential included in the Authorization header of an HTTP request.
+
+Catalog:
+An admin-maintained collection of reusable topics or resources.
+
+CORS (Cross-Origin Resource Sharing):
+Rules that control whether a frontend at one origin may call a backend at another origin.
+
+Firebase:
+A Google application platform providing authentication, database and hosting services.
+
+Firestore:
+Google's NoSQL cloud document database.
+
+Gemini:
+Google's family of generative AI models.
+
+HMAC:
+A cryptographic method that combines a key with message data to provide authentication.
+
+JSON:
+A structured text format used for exchanging data.
+
+Learning Objective:
+A measurable statement describing what a learner should be able to do.
+
+LLM (Large Language Model):
+A generative AI model trained to process and produce text.
+
+Prerequisite:
+A concept or topic that should be completed before a learner proceeds.
+
+Roadmap:
+A structured sequence of stages or units and topics.
+
+Roadmap Template:
+A reusable roadmap that an administrator or system can clone for learners.
+
+Server-Side Grading:
+Calculation of assessment results on the backend instead of in browser code.
+
+Skill Roadmap:
+A personalized curriculum generated for a learner-selected skill.
+
+Syllabus Roadmap:
+A structured curriculum extracted from an academic syllabus.
+
+Subtopic:
+A smaller subject area belonging to a parent topic.
+
+Topic:
+A main learning unit within a roadmap.
+
+Weak Concept:
+A concept associated with incorrect assessment responses.
