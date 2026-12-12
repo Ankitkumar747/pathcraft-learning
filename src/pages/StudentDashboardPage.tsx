@@ -1,20 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowDownUp,
   ArrowRight,
   Award,
   BookOpen,
   CheckCircle2,
   Compass,
   GraduationCap,
+  LayoutGrid,
+  List,
   Lock,
-  MoreHorizontal,
   Plus,
+  RotateCcw,
   Search,
-  Trash2,
   Unlock,
+  X,
   Zap,
 } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
@@ -30,7 +33,19 @@ import {
 import type { AssessmentAttempt, Roadmap, Subtopic, Topic } from '../types/models';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { RoadmapActionsMenu } from '../components/RoadmapActionsMenu';
+import { RoadmapLibraryCard } from '../components/RoadmapLibraryCard';
 import { formatFriendlyError } from '../utils/errorFormat';
+import {
+  getAvailableLearningTopic,
+  getRoadmapActivityTimes,
+  getRoadmapLearningStatus,
+  getRoadmapMetadata,
+  getTimestampMillis,
+  selectContinueRoadmap,
+  sortRoadmaps,
+  type RoadmapSortOption,
+} from '../utils/roadmapLibrary';
 
 type InsightTab = 'revision' | 'quiz' | 'topics';
 
@@ -40,21 +55,31 @@ const insightTabs: { id: InsightTab; label: string }[] = [
   { id: 'topics', label: 'Topics' },
 ];
 
-function getAttemptDate(value: unknown): Date | null {
-  let date: Date | null = null;
-  if (value instanceof Date) {
-    date = value;
-  } else if (typeof value === 'string' || typeof value === 'number') {
-    date = new Date(value);
-  } else if (
-    typeof value === 'object' &&
-    value !== null &&
-    'seconds' in value &&
-    typeof value.seconds === 'number'
-  ) {
-    date = new Date(value.seconds * 1000);
+const roadmapSortOptions: { value: RoadmapSortOption; label: string }[] = [
+  { value: 'recent', label: 'Recently studied' },
+  { value: 'newest', label: 'Newest created' },
+  { value: 'oldest', label: 'Oldest created' },
+  { value: 'title', label: 'Title A–Z' },
+  { value: 'progress-high', label: 'Progress: highest first' },
+  { value: 'progress-low', label: 'Progress: lowest first' },
+];
+
+function isRoadmapSortOption(value: string | null): value is RoadmapSortOption {
+  return roadmapSortOptions.some((option) => option.value === value);
+}
+
+function getStoredRoadmapDisplay(): 'grid' | 'list' {
+  try {
+    return window.localStorage.getItem('pathcraft-roadmap-display') === 'list' ? 'list' : 'grid';
+  } catch (error) {
+    console.warn('Unable to read the saved roadmap display preference:', error);
+    return 'grid';
   }
-  return date && Number.isFinite(date.getTime()) ? date : null;
+}
+
+function getAttemptDate(value: unknown): Date | null {
+  const timestamp = getTimestampMillis(value);
+  return timestamp > 0 ? new Date(timestamp) : null;
 }
 
 function formatAttemptDate(value: unknown): string | null {
@@ -64,58 +89,13 @@ function formatAttemptDate(value: unknown): string | null {
     : null;
 }
 
-function getTimestampMillis(value: unknown): number {
-  return getAttemptDate(value)?.getTime() || 0;
-}
-
-function getRoadmapActivityTimes(
-  attempts: AssessmentAttempt[],
-  subtopics: Subtopic[]
-): Map<string, number> {
-  const activityByRoadmap = new Map<string, number>();
-  const recordActivity = (roadmapId: string, timestamp: number) => {
-    if (timestamp > (activityByRoadmap.get(roadmapId) || 0)) {
-      activityByRoadmap.set(roadmapId, timestamp);
-    }
-  };
-
-  attempts.forEach((attempt) => {
-    recordActivity(attempt.roadmapId, getTimestampMillis(attempt.createdAt));
-  });
-  subtopics.forEach((subtopic) => {
-    if (subtopic.status !== 'current' && subtopic.status !== 'completed') return;
-    const updatedAt = getTimestampMillis(subtopic.updatedAt);
-    const createdAt = getTimestampMillis(subtopic.createdAt);
-    if (updatedAt > createdAt) recordActivity(subtopic.roadmapId, updatedAt);
-  });
-
-  return activityByRoadmap;
-}
-
-function getRecentRoadmaps(
-  roadmaps: Roadmap[],
-  mode: Roadmap['mode'],
-  activityByRoadmap: Map<string, number>,
-  limit: number
-): Roadmap[] {
-  const categoryRoadmaps = roadmaps.filter((roadmap) => roadmap.mode === mode);
-  const byRecentCreation = (a: Roadmap, b: Roadmap) =>
-    getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt);
-  const recentlyStudied = categoryRoadmaps
-    .filter((roadmap) => activityByRoadmap.has(roadmap.id))
-    .sort((a, b) => activityByRoadmap.get(b.id)! - activityByRoadmap.get(a.id)!);
-  const notYetStudied = categoryRoadmaps
-    .filter((roadmap) => !activityByRoadmap.has(roadmap.id))
-    .sort(byRecentCreation);
-
-  return [...recentlyStudied, ...notYetStudied].slice(0, limit);
-}
-
 function RecentRoadmapItem({
   roadmap,
+  topics,
   onDelete,
 }: {
   roadmap: Roadmap;
+  topics: Topic[];
   onDelete: (roadmap: Roadmap) => void;
 }) {
   const isAcademic = roadmap.mode === 'academic';
@@ -144,29 +124,13 @@ function RecentRoadmapItem({
             {roadmap.title}
           </Link>
           <p className="mt-0.5 text-[10px] leading-[14px] text-zinc-500 dark:text-zinc-400">
-            {isAcademic
-              ? `${roadmap.stagesOrUnits.length} units · ${roadmap.totalTopics} topics`
-              : `${roadmap.skillLevel} · ${roadmap.stagesOrUnits.length} stages`}
+            {getRoadmapMetadata(roadmap, topics)}
           </p>
         </div>
-        <details className="relative shrink-0">
-          <summary
-            aria-label={`Actions for ${roadmap.title}`}
-            className="flex h-7 w-7 cursor-pointer list-none items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
-          >
-            <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-          </summary>
-          <div className="absolute right-0 top-full z-20 mt-1 min-w-36 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
-            <button
-              type="button"
-              onClick={() => onDelete(roadmap)}
-              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Delete roadmap
-            </button>
-          </div>
-        </details>
+        <RoadmapActionsMenu
+          roadmapTitle={roadmap.title}
+          onDelete={() => onDelete(roadmap)}
+        />
       </div>
       <div className="mt-1 flex items-center gap-2">
         <div
@@ -196,12 +160,14 @@ function RecentRoadmapItem({
 function RoadmapCategorySection({
   mode,
   roadmaps,
+  topics,
   totalCount,
   onDelete,
   className = '',
 }: {
   mode: Roadmap['mode'];
   roadmaps: Roadmap[];
+  topics: Topic[];
   totalCount: number;
   onDelete: (roadmap: Roadmap) => void;
   className?: string;
@@ -246,7 +212,12 @@ function RoadmapCategorySection({
       ) : (
         <div className="grid flex-1 content-start xl:min-h-0">
           {roadmaps.map((roadmap) => (
-            <RecentRoadmapItem key={roadmap.id} roadmap={roadmap} onDelete={onDelete} />
+            <RecentRoadmapItem
+              key={roadmap.id}
+              roadmap={roadmap}
+              topics={topics}
+              onDelete={onDelete}
+            />
           ))}
         </div>
       )}
@@ -264,7 +235,8 @@ function RoadmapCategorySection({
 
 export function StudentDashboardPage() {
   const { user, profile, isAdmin } = useAuth();
-  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [roadmaps, setRoadmaps] = useState<Roadmap[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [subtopics, setSubtopics] = useState<Subtopic[]>([]);
@@ -276,12 +248,47 @@ export function StudentDashboardPage() {
   const [curriculumUpdateMessage, setCurriculumUpdateMessage] = useState<string | null>(null);
   const [insightTab, setInsightTab] = useState<InsightTab>('revision');
   const [showAllInsights, setShowAllInsights] = useState(false);
-  const [roadmapSearch, setRoadmapSearch] = useState('');
+  const [preferredDisplay, setPreferredDisplay] = useState<'grid' | 'list'>(getStoredRoadmapDisplay);
   const curriculumUpgradeStarted = useRef<string | null>(null);
   const showRoadmapList = searchParams.get('view') === 'roadmaps';
   const requestedMode = searchParams.get('mode');
   const roadmapModeFilter: Roadmap['mode'] | null =
     requestedMode === 'skill' || requestedMode === 'academic' ? requestedMode : null;
+  const roadmapSearch = searchParams.get('q') || '';
+  const requestedSort = searchParams.get('sort');
+  const roadmapSort = isRoadmapSortOption(requestedSort) ? requestedSort : 'recent';
+  const requestedDisplay = searchParams.get('display');
+  const displayMode =
+    requestedDisplay === 'grid' || requestedDisplay === 'list'
+      ? requestedDisplay
+      : preferredDisplay;
+
+  const updateRoadmapListParams = (
+    updates: Record<string, string | null>,
+    replace = false
+  ) => {
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        Object.entries(updates).forEach(([key, value]) => {
+          if (value) next.set(key, value);
+          else next.delete(key);
+        });
+        return next;
+      },
+      { replace }
+    );
+  };
+
+  const setRoadmapDisplay = (display: 'grid' | 'list') => {
+    setPreferredDisplay(display);
+    try {
+      window.localStorage.setItem('pathcraft-roadmap-display', display);
+    } catch (error) {
+      console.warn('Unable to save the roadmap display preference:', error);
+    }
+    updateRoadmapListParams({ display }, true);
+  };
 
   const loadData = async () => {
     if (!user) return;
@@ -395,46 +402,66 @@ export function StudentDashboardPage() {
     () => getRoadmapActivityTimes(attempts, subtopics),
     [attempts, subtopics]
   );
-  const currentRoadmap = useMemo(
-    () =>
-      roadmaps
-        .filter((roadmap) => activityByRoadmap.has(roadmap.id))
-        .sort(
-          (a, b) =>
-            (activityByRoadmap.get(b.id) || 0) - (activityByRoadmap.get(a.id) || 0)
-        )[0] || null,
-    [roadmaps, activityByRoadmap]
+  const continueSelection = useMemo(
+    () => selectContinueRoadmap(roadmaps, topics, subtopics, activityByRoadmap),
+    [roadmaps, topics, subtopics, activityByRoadmap]
   );
+  const currentRoadmap = continueSelection?.roadmap || null;
+  const currentRoadmapStatus = currentRoadmap
+    ? getRoadmapLearningStatus(currentRoadmap, activityByRoadmap)
+    : null;
   const recentSkillRoadmaps = useMemo(
-    () => getRecentRoadmaps(roadmaps, 'skill', activityByRoadmap, 2),
+    () =>
+      sortRoadmaps(
+        roadmaps.filter((roadmap) => roadmap.mode === 'skill'),
+        'recent',
+        activityByRoadmap
+      ).slice(0, 2),
     [roadmaps, activityByRoadmap]
   );
   const recentAcademicRoadmaps = useMemo(
-    () => getRecentRoadmaps(roadmaps, 'academic', activityByRoadmap, 2),
+    () =>
+      sortRoadmaps(
+        roadmaps.filter((roadmap) => roadmap.mode === 'academic'),
+        'recent',
+        activityByRoadmap
+      ).slice(0, 2),
     [roadmaps, activityByRoadmap]
   );
   const skillRoadmapCount = roadmaps.filter((roadmap) => roadmap.mode === 'skill').length;
   const academicRoadmapCount = roadmaps.filter((roadmap) => roadmap.mode === 'academic').length;
-  const roadmapListReturnTo = roadmapModeFilter
-    ? `/dashboard?view=roadmaps&mode=${roadmapModeFilter}`
-    : '/dashboard?view=roadmaps';
+  const roadmapListReturnTo = `/dashboard${location.search}`;
   const filteredRoadmaps = useMemo(() => {
     const queryText = roadmapSearch.trim().toLowerCase();
     return roadmaps.filter((roadmap) => {
       if (roadmapModeFilter && roadmap.mode !== roadmapModeFilter) return false;
       if (!queryText) return true;
-      return `${roadmap.title} ${roadmap.subjectOrSkill} ${roadmap.skillLevel}`
+      const searchableFields = [
+        roadmap.title,
+        roadmap.subjectOrSkill,
+        roadmap.skillLevel,
+        roadmap.mode,
+        roadmap.learningGoal || '',
+        ...roadmap.stagesOrUnits.map((stage) => stage.title),
+      ];
+      return searchableFields.join(' ')
         .toLowerCase()
         .includes(queryText);
     });
   }, [roadmaps, roadmapModeFilter, roadmapSearch]);
-  const recommendedTopic = useMemo(() => {
-    if (!currentRoadmap) return null;
-    return topics
-      .filter((topic) => topic.roadmapId === currentRoadmap.id)
-      .sort((a, b) => a.orderIndex - b.orderIndex)
-      .find((topic) => topic.status === 'unlocked') || null;
-  }, [currentRoadmap, topics]);
+  const sortedRoadmaps = useMemo(
+    () => sortRoadmaps(filteredRoadmaps, roadmapSort, activityByRoadmap),
+    [filteredRoadmaps, roadmapSort, activityByRoadmap]
+  );
+  const roadmapTopics = useMemo(
+    () =>
+      sortedRoadmaps.map((roadmap) => ({
+        roadmap,
+        topic: getAvailableLearningTopic(roadmap.id, topics, subtopics),
+      })),
+    [sortedRoadmaps, topics, subtopics]
+  );
+  const recommendedTopic = continueSelection?.topic || null;
   const currentRoadmapProgress = Math.max(0, Math.min(100, currentRoadmap?.progressPercent || 0));
 
   const topicMap = useMemo(() => {
@@ -473,96 +500,6 @@ export function StudentDashboardPage() {
     }
   };
 
-  const renderRoadmapRow = (roadmap: Roadmap) => {
-    const Icon = roadmap.mode === 'academic' ? GraduationCap : Compass;
-    const progress = Math.max(0, Math.min(100, roadmap.progressPercent || 0));
-    return (
-      <div
-        key={roadmap.id}
-        className="flex flex-wrap items-center gap-3 border-b border-zinc-100 py-3 last:border-b-0 dark:border-zinc-800 sm:flex-nowrap"
-      >
-        <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-          roadmap.mode === 'academic'
-            ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300'
-            : 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
-        }`}>
-          <Icon className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <div className="min-w-0 flex-1 basis-[45%]">
-          <Link
-            to={`/roadmaps/${roadmap.id}`}
-            state={{ from: roadmapListReturnTo }}
-            aria-current={roadmap.id === currentRoadmap?.id ? 'page' : undefined}
-            className="block whitespace-normal break-words text-sm font-semibold text-zinc-900 hover:text-blue-700 dark:text-zinc-100 dark:hover:text-blue-300"
-          >
-            {roadmap.title}
-          </Link>
-          <span className="mt-1 block text-xs text-zinc-500 dark:text-zinc-400">
-            {roadmap.mode === 'academic'
-              ? `${roadmap.stagesOrUnits.length} units · ${roadmap.totalTopics} topics`
-              : `${roadmap.skillLevel} · ${roadmap.stagesOrUnits.length} stages`}
-          </span>
-        </div>
-        <div className="hidden w-28 shrink-0 items-center gap-2 sm:flex lg:w-36">
-          <div
-            className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
-            role="progressbar"
-            aria-label={`${roadmap.title} progress`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progress}
-          >
-            <div className="h-full rounded-full bg-blue-600 dark:bg-blue-500" style={{ width: `${progress}%` }} />
-          </div>
-        </div>
-        <span className="hidden w-10 shrink-0 text-right text-xs tabular-nums text-zinc-500 dark:text-zinc-400 sm:block">
-          {progress}%
-        </span>
-        <Link
-          to={`/roadmaps/${roadmap.id}`}
-          state={{ from: roadmapListReturnTo }}
-          className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
-        >
-          Open
-          <ArrowRight className="h-3 w-3" aria-hidden="true" />
-        </Link>
-        <details className="relative shrink-0">
-          <summary
-            aria-label={`Actions for ${roadmap.title}`}
-            className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-          >
-            <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-          </summary>
-          <div className="absolute right-0 top-full z-20 mt-1 min-w-36 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
-            <button
-              type="button"
-              onClick={() => setDeleteTarget(roadmap)}
-              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Delete roadmap
-            </button>
-          </div>
-        </details>
-        <div className="flex basis-full items-center gap-2 sm:hidden">
-          <div
-            className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
-            role="progressbar"
-            aria-label={`${roadmap.title} progress`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progress}
-          >
-            <div className="h-full rounded-full bg-blue-600 dark:bg-blue-500" style={{ width: `${progress}%` }} />
-          </div>
-          <span className="shrink-0 text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
-            {progress}%
-          </span>
-        </div>
-      </div>
-    );
-  };
-
   const firstName =
     (profile?.displayName || user?.displayName || 'Learner').trim().split(/\s+/)[0] || 'Learner';
   const roadmapListTitle =
@@ -587,7 +524,11 @@ export function StudentDashboardPage() {
         )
       }
     >
-      <div className="mx-auto flex min-h-full w-full max-w-[1400px] flex-col gap-3 xl:h-full xl:min-h-0">
+      <div
+        className={`mx-auto flex min-h-full w-full max-w-[1400px] flex-col gap-3 ${
+          showRoadmapList ? '' : 'xl:h-full xl:min-h-0'
+        }`}
+      >
         {showRoadmapList ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -596,25 +537,53 @@ export function StudentDashboardPage() {
                   {roadmapListTitle}
                 </h1>
                 <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                  Browse and manage your learning roadmaps.
+                  Manage and continue your learning journeys.
                 </p>
               </div>
-              <div className="flex items-center gap-3">
-                <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
-                  {filteredRoadmaps.length} {filteredRoadmaps.length === 1 ? 'roadmap' : 'roadmaps'}
-                </span>
-                <Link
-                  to="/create-roadmap"
-                  state={{ from: roadmapListReturnTo }}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  Add Roadmap
-                </Link>
-              </div>
+              <Link
+                to="/create-roadmap"
+                state={{ from: roadmapListReturnTo }}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add Roadmap
+              </Link>
             </div>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <label className="relative block w-full sm:max-w-sm">
+
+            <section
+              aria-label="Roadmap counts"
+              aria-busy={loading}
+              className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+            >
+              {[
+                { label: 'Total Roadmaps', count: roadmaps.length, icon: Compass },
+                { label: 'Skill Roadmaps', count: skillRoadmapCount, icon: BookOpen },
+                { label: 'Academic Roadmaps', count: academicRoadmapCount, icon: GraduationCap },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.label}
+                    className="flex min-h-[68px] items-center gap-3 rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900/80"
+                  >
+                    <Icon className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">{item.label}</p>
+                      <p className="mt-0.5 text-lg font-semibold leading-5 tabular-nums text-zinc-950 dark:text-white">
+                        {loading ? (
+                          <span className="inline-block h-5 w-8 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
+                        ) : (
+                          item.count
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+              <label className="relative block min-w-0 flex-1 xl:max-w-md">
                 <Search
                   className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
                   aria-hidden="true"
@@ -622,56 +591,245 @@ export function StudentDashboardPage() {
                 <input
                   type="search"
                   value={roadmapSearch}
-                  onChange={(event) => setRoadmapSearch(event.target.value)}
+                  onChange={(event) => updateRoadmapListParams({ q: event.target.value || null }, true)}
                   aria-label="Search roadmaps"
-                  placeholder="Search by title, subject, or level"
-                  className="min-h-10 w-full pl-9 pr-3 text-sm"
+                  placeholder="Search title, subject, level, or category"
+                  className="min-h-10 w-full border border-zinc-200 bg-white pl-9 pr-10 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
                 />
+                {roadmapSearch && (
+                  <button
+                    type="button"
+                    aria-label="Clear roadmap search"
+                    onClick={() => updateRoadmapListParams({ q: null }, true)}
+                    className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
               </label>
-              <div className="flex flex-wrap gap-1 rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800">
-                {[
-                  { label: 'All', mode: null },
-                  { label: 'Skill', mode: 'skill' as const },
-                  { label: 'Academic', mode: 'academic' as const },
-                ].map((filter) => {
-                  const active = roadmapModeFilter === filter.mode;
-                  const to = filter.mode
-                    ? `/dashboard?view=roadmaps&mode=${filter.mode}`
-                    : '/dashboard?view=roadmaps';
-                  return (
-                    <Link
-                      key={filter.label}
-                      to={to}
-                      aria-current={active ? 'page' : undefined}
-                      className={`inline-flex min-h-8 items-center rounded-md px-3 text-xs font-medium transition-colors ${
-                        active
-                          ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-950 dark:text-white'
-                          : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white'
-                      }`}
-                    >
-                      {filter.label}
-                    </Link>
-                  );
-                })}
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="group"
+                  aria-label="Filter roadmaps by category"
+                  className="inline-flex gap-0.5 rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800"
+                >
+                  {[
+                    { label: 'All', mode: null },
+                    { label: 'Skill', mode: 'skill' as const },
+                    { label: 'Academic', mode: 'academic' as const },
+                  ].map((filter) => {
+                    const active = roadmapModeFilter === filter.mode;
+                    return (
+                      <button
+                        key={filter.label}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          updateRoadmapListParams({ mode: filter.mode }, false)
+                        }
+                        className={`inline-flex min-h-8 items-center rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                          active
+                            ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-950 dark:text-white'
+                            : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white'
+                        }`}
+                      >
+                        {filter.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <label className="flex min-h-9 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
+                  <ArrowDownUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="sr-only">Sort roadmaps</span>
+                  <select
+                    aria-label="Sort roadmaps"
+                    value={roadmapSort}
+                    onChange={(event) =>
+                      updateRoadmapListParams({ sort: event.target.value }, false)
+                    }
+                    className="max-w-[155px] border-0 bg-transparent py-1 pr-1 text-xs text-zinc-800 focus:outline-none focus:ring-0 dark:text-zinc-100"
+                  >
+                    {roadmapSortOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div
+                  role="group"
+                  aria-label="Roadmap display mode"
+                  className="inline-flex rounded-lg border border-zinc-200 bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+                >
+                  <button
+                    type="button"
+                    aria-label="Grid view"
+                    aria-pressed={displayMode === 'grid'}
+                    onClick={() => setRoadmapDisplay('grid')}
+                    className={`flex h-8 w-8 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      displayMode === 'grid'
+                        ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                        : 'text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="List view"
+                    aria-pressed={displayMode === 'list'}
+                    onClick={() => setRoadmapDisplay('list')}
+                    className={`flex h-8 w-8 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      displayMode === 'list'
+                        ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                        : 'text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    <List className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             </div>
+
             {error && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
-                {error}
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
+              >
+                <span>{error}</span>
+                <button
+                  type="button"
+                  onClick={() => void loadData()}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 font-semibold hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:hover:bg-red-900/40"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Retry
+                </button>
               </div>
             )}
+
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                {loading
+                  ? 'Loading roadmaps'
+                  : `${sortedRoadmaps.length} ${
+                      sortedRoadmaps.length === 1 ? 'roadmap' : 'roadmaps'
+                    }`}
+              </h2>
+              {(roadmapSearch || roadmapModeFilter) && !loading && (
+                <button
+                  type="button"
+                  onClick={() => updateRoadmapListParams({ q: null, mode: null }, false)}
+                  className="inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-blue-700 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-blue-950/40"
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+
             {loading ? (
-              <LoadingSkeleton rows={5} />
-            ) : filteredRoadmaps.length > 0 ? (
-              <section className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white px-3 dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900/80">
-                {filteredRoadmaps.map(renderRoadmapRow)}
+              <LoadingSkeleton rows={3} />
+            ) : error && roadmaps.length === 0 ? (
+              <div className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-400">
+                Roadmaps are unavailable until loading succeeds.
+              </div>
+            ) : roadmaps.length === 0 ? (
+              <section className="rounded-xl border border-dashed border-zinc-300 bg-white px-5 py-8 text-center dark:border-zinc-700 dark:bg-zinc-900/80">
+                <Compass className="mx-auto h-8 w-8 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                <h2 className="mt-3 text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                  Your learning library is ready
+                </h2>
+                <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
+                  Create a skill roadmap or add your academic syllabus to get started.
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <Link
+                    to="/create-roadmap/skill"
+                    state={{ from: roadmapListReturnTo }}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Create Skill Roadmap
+                  </Link>
+                  <Link
+                    to="/create-roadmap/syllabus"
+                    state={{ from: roadmapListReturnTo }}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-zinc-200 px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Create Academic Roadmap
+                  </Link>
+                </div>
+              </section>
+            ) : sortedRoadmaps.length === 0 ? (
+              <section className="rounded-xl border border-zinc-200 bg-white px-5 py-8 text-center dark:border-zinc-800 dark:bg-zinc-900/80">
+                <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                  {roadmapSearch.trim()
+                    ? 'No matching roadmaps'
+                    : `No ${roadmapModeFilter === 'skill' ? 'skill' : 'academic'} roadmaps yet`}
+                </h2>
+                <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                  {roadmapSearch.trim()
+                    ? 'Try another search or clear the current filters.'
+                    : 'Create a roadmap in this category to add it to your library.'}
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {roadmapSearch.trim() ? (
+                    <button
+                      type="button"
+                      onClick={() => updateRoadmapListParams({ q: null, mode: null }, false)}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-zinc-200 px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      Reset filters
+                    </button>
+                  ) : (
+                    <Link
+                      to={roadmapModeFilter === 'academic' ? '/create-roadmap/syllabus' : '/create-roadmap/skill'}
+                      state={{ from: roadmapListReturnTo }}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      Create {roadmapModeFilter === 'academic' ? 'Academic' : 'Skill'} Roadmap
+                    </Link>
+                  )}
+                  {roadmapModeFilter && (
+                    <button
+                      type="button"
+                      onClick={() => updateRoadmapListParams({ mode: null }, false)}
+                      className="inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-blue-950/40"
+                    >
+                      View all categories
+                    </button>
+                  )}
+                </div>
               </section>
             ) : (
-              <p className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-400">
-                {roadmapSearch.trim()
-                  ? 'No roadmaps match your search.'
-                  : `You have not created any ${roadmapModeFilter === 'skill' ? 'skill' : roadmapModeFilter === 'academic' ? 'academic' : ''} roadmaps yet.`}
-              </p>
+              <section aria-label="Roadmap results" className="@container">
+                <div
+                  className={
+                    displayMode === 'grid'
+                      ? 'grid grid-cols-1 gap-3 @2xl:grid-cols-2 @4xl:grid-cols-3'
+                      : 'flex flex-col gap-2'
+                  }
+                >
+                  {roadmapTopics.map(({ roadmap, topic }) => (
+                    <RoadmapLibraryCard
+                      key={roadmap.id}
+                      roadmap={roadmap}
+                      topics={topics}
+                      activityByRoadmap={activityByRoadmap}
+                      topic={topic}
+                      displayMode={displayMode}
+                      returnTo={roadmapListReturnTo}
+                      onDelete={() => setDeleteTarget(roadmap)}
+                    />
+                  ))}
+                </div>
+              </section>
             )}
           </>
         ) : (
@@ -685,9 +843,17 @@ export function StudentDashboardPage() {
             {error && (
               <div
                 role="alert"
-                className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
               >
-                {error}
+                <span>{error}</span>
+                <button
+                  type="button"
+                  onClick={() => void loadData()}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 font-semibold hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:hover:bg-red-900/40"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Retry
+                </button>
               </div>
             )}
             {curriculumUpdateMessage && (
@@ -787,34 +953,47 @@ export function StudentDashboardPage() {
                                   {recommendedTopic.stageOrUnitTitle}
                                 </p>
                                 <p className="mt-0.5 break-words text-sm font-medium text-zinc-700 dark:text-zinc-200">
-                                  Next: {recommendedTopic.title}
+                                  {currentRoadmapStatus === 'not-started' ? 'Start with: ' : 'Current topic: '}
+                                  {recommendedTopic.title}
                                 </p>
                               </div>
-                            ) : (
+                            ) : currentRoadmapStatus === 'completed' ? (
                               <p className="mt-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
                                 Roadmap completed
                               </p>
+                            ) : (
+                              <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
+                                Open the roadmap to review its available learning steps.
+                              </p>
                             )}
                           </div>
-                          {recommendedTopic ? (
-                            <Link
-                              to={`/roadmaps/${currentRoadmap.id}/topics/${recommendedTopic.id}`}
-                              state={{ from: '/dashboard' }}
-                              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800"
-                            >
-                              Continue Learning
-                              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                            </Link>
-                          ) : (
-                            <Link
-                              to={`/roadmaps/${currentRoadmap.id}`}
-                              state={{ from: '/dashboard' }}
-                              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800"
-                            >
-                              Review Roadmap
-                              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                            </Link>
-                          )}
+                          <Link
+                            to={
+                              currentRoadmapStatus === 'completed' || !recommendedTopic
+                                ? `/roadmaps/${currentRoadmap.id}`
+                                : `/roadmaps/${currentRoadmap.id}/topics/${recommendedTopic.id}`
+                            }
+                            state={{ from: '/dashboard' }}
+                            aria-label={`${
+                              currentRoadmapStatus === 'completed'
+                                ? 'Review'
+                                : currentRoadmapStatus === 'not-started'
+                                  ? 'Start learning'
+                                  : recommendedTopic
+                                    ? 'Continue learning'
+                                    : 'Open'
+                            } ${currentRoadmap.title}`}
+                            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900"
+                          >
+                            {currentRoadmapStatus === 'completed'
+                              ? 'Review Roadmap'
+                              : currentRoadmapStatus === 'not-started'
+                                ? 'Start Learning'
+                                : recommendedTopic
+                                  ? 'Continue Learning'
+                                  : 'Open Roadmap'}
+                            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                          </Link>
                         </div>
                         <div className="mt-auto flex flex-wrap items-center gap-3">
                           <div className="min-w-0 flex-1">
@@ -846,10 +1025,12 @@ export function StudentDashboardPage() {
                       <div className="flex flex-1 flex-col items-start justify-center gap-3">
                         <div>
                           <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                            Start your learning journey
+                            {roadmaps.length === 0 ? 'Start your learning journey' : 'Choose a learning roadmap'}
                           </h2>
                           <p className="mt-1 max-w-xl text-sm leading-5 text-zinc-600 dark:text-zinc-300">
-                            No recent learning activity yet. Choose a roadmap to start a lesson and your progress will appear here.
+                            {roadmaps.length === 0
+                              ? 'Create a skill roadmap or add your academic syllabus to get started.'
+                              : 'Your roadmaps do not currently have an available lesson. Open the library to review them.'}
                           </p>
                         </div>
                         <Link
@@ -939,6 +1120,7 @@ export function StudentDashboardPage() {
                       <RoadmapCategorySection
                         mode="skill"
                         roadmaps={recentSkillRoadmaps}
+                        topics={topics}
                         totalCount={skillRoadmapCount}
                         onDelete={setDeleteTarget}
                         className="p-3 sm:p-4 xl:pl-0 xl:pr-4"
@@ -946,6 +1128,7 @@ export function StudentDashboardPage() {
                       <RoadmapCategorySection
                         mode="academic"
                         roadmaps={recentAcademicRoadmaps}
+                        topics={topics}
                         totalCount={academicRoadmapCount}
                         onDelete={setDeleteTarget}
                         className="p-3 sm:p-4 xl:pl-4 xl:pr-0"
