@@ -104,7 +104,7 @@ function RecentRoadmapItem({
   const returnTo = '/dashboard';
 
   return (
-    <article className="min-w-0 border-b border-zinc-100 py-1 last:border-0 dark:border-zinc-800">
+    <article className="min-w-0 border-b border-zinc-100 py-2 last:border-0 dark:border-zinc-800">
       <div className="flex min-w-0 items-start gap-2">
         <span
           className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
@@ -132,7 +132,7 @@ function RecentRoadmapItem({
           onDelete={() => onDelete(roadmap)}
         />
       </div>
-      <div className="mt-1 flex items-center gap-2">
+      <div className="mt-2 flex items-center gap-2">
         <div
           className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
           role="progressbar"
@@ -179,8 +179,8 @@ function RoadmapCategorySection({
   const listPath = `/dashboard?view=roadmaps&mode=${mode}`;
 
   return (
-    <section className={`flex min-w-0 flex-col gap-1.5 xl:min-h-0 xl:py-2 ${className}`}>
-      <div className="flex items-center gap-2">
+    <section className={`flex min-w-0 flex-col gap-2 ${className}`}>
+      <header className="flex shrink-0 items-center gap-2">
         <span
           className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
             isAcademic
@@ -194,41 +194,40 @@ function RoadmapCategorySection({
           {title}
         </h3>
         <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{totalCount}</span>
+      </header>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        {roadmaps.length === 0 ? (
+          <div className="flex flex-1 flex-col items-start justify-center gap-2 rounded-lg border border-dashed border-zinc-200 px-3 py-3 dark:border-zinc-800">
+            <p className="text-xs text-zinc-600 dark:text-zinc-300">
+              No {isAcademic ? 'academic' : 'skill'} roadmaps yet.
+            </p>
+            <Link
+              to={createPath}
+              state={{ from: '/dashboard' }}
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-950"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Create {isAcademic ? 'academic' : 'skill'} roadmap
+            </Link>
+          </div>
+        ) : roadmaps.map((roadmap) => (
+          <RecentRoadmapItem
+            key={roadmap.id}
+            roadmap={roadmap}
+            topics={topics}
+            onDelete={onDelete}
+          />
+        ))}
       </div>
-      {roadmaps.length === 0 ? (
-        <div className="flex flex-1 flex-col items-start justify-center gap-2 rounded-lg border border-dashed border-zinc-200 px-3 py-3 dark:border-zinc-800">
-          <p className="text-xs text-zinc-600 dark:text-zinc-300">
-            No {isAcademic ? 'academic' : 'skill'} roadmaps yet.
-          </p>
-          <Link
-            to={createPath}
-            state={{ from: '/dashboard' }}
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-950"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Create {isAcademic ? 'academic' : 'skill'} roadmap
-          </Link>
-        </div>
-      ) : (
-        <div className="grid flex-1 content-start xl:min-h-0">
-          {roadmaps.map((roadmap) => (
-            <RecentRoadmapItem
-              key={roadmap.id}
-              roadmap={roadmap}
-              topics={topics}
-              onDelete={onDelete}
-            />
-          ))}
-        </div>
-      )}
-
-      <Link
-        to={listPath}
-        className="mt-auto inline-flex min-h-7 items-center gap-1 self-start text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300"
-      >
-        View all {isAcademic ? 'academic' : 'skill'} roadmaps
-        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-      </Link>
+      <footer className="mt-auto shrink-0 border-t border-zinc-100 pt-2 dark:border-zinc-800">
+        <Link
+          to={listPath}
+          className="inline-flex min-h-7 items-center gap-1 text-xs font-semibold text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300"
+        >
+          View all {isAcademic ? 'academic' : 'skill'} roadmaps
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
+      </footer>
     </section>
   );
 }
@@ -1098,8 +1097,8 @@ export function StudentDashboardPage() {
                   </section>
                 </div>
 
-                <div className="grid min-h-[16rem] grid-cols-1 gap-3 xl:col-span-12 xl:min-h-0 xl:grid-cols-12">
-                  <section className="flex min-h-[16rem] flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-4 xl:col-span-8 xl:min-h-0 xl:p-3">
+                <div className="grid min-h-[16rem] grid-cols-1 gap-3 xl:col-span-12 xl:grid-cols-12">
+                  <section className="flex min-h-[16rem] flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-4 xl:col-span-8 xl:p-3">
                     <div className="mb-1 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
                         <h2 className="text-base font-semibold text-zinc-950 dark:text-white">My Roadmaps</h2>
@@ -1116,7 +1115,7 @@ export function StudentDashboardPage() {
                       </Link>
                     </div>
 
-                    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 divide-y divide-zinc-100 dark:divide-zinc-800 xl:grid-cols-2 xl:divide-x xl:divide-y-0">
+                    <div className="grid min-w-0 flex-1 grid-cols-1 divide-y divide-zinc-100 dark:divide-zinc-800 xl:grid-cols-2 xl:divide-x xl:divide-y-0">
                       <RoadmapCategorySection
                         mode="skill"
                         roadmaps={recentSkillRoadmaps}

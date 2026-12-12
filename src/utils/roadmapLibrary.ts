@@ -213,26 +213,52 @@ export function getRoadmapMetadata(roadmap: Roadmap, topics: Topic[]): string {
   }
 
   const roadmapTopics = topics.filter((topic) => topic.roadmapId === roadmap.id);
-  const originalTopics = roadmapTopics.filter((topic) => !topic.isPrerequisiteBridge);
-  const originalStageIds = new Set(originalTopics.map((topic) => topic.stageOrUnitId));
-  const bridgeStageIds = new Set(
-    roadmapTopics.filter((topic) => topic.isPrerequisiteBridge).map((topic) => topic.stageOrUnitId)
-  );
   const isBridgeStage = (title: string) =>
     /prerequisite.*bridge|bridge.*prerequisite/i.test(title);
-  const unitCount = roadmapTopics.length > 0
+  const bridgeTopics = roadmapTopics.filter((topic) => topic.isPrerequisiteBridge);
+  const originalTopics = roadmapTopics.filter((topic) => !topic.isPrerequisiteBridge);
+  const originalStageIds = new Set(originalTopics.map((topic) => topic.stageOrUnitId));
+  const titledBridgeStageIds = new Set(
+    roadmap.stagesOrUnits
+      .filter((stage) => isBridgeStage(stage.title))
+      .map((stage) => stage.id)
+  );
+  const bridgeStageIds = new Set([
+    ...bridgeTopics.map((topic) => topic.stageOrUnitId),
+    ...titledBridgeStageIds,
+  ]);
+  const hasTopicData = roadmapTopics.length > 0;
+  const unitCount = hasTopicData
     ? originalStageIds.size
     : roadmap.stagesOrUnits.filter(
-        (stage) => !bridgeStageIds.has(stage.id) && !isBridgeStage(stage.title)
+        (stage) => !titledBridgeStageIds.has(stage.id) && !isBridgeStage(stage.title)
       ).length;
-  const topicCount = roadmapTopics.length > 0 ? originalTopics.length : roadmap.totalTopics;
-  const bridgeLabel =
-    roadmapTopics.some((topic) => topic.isPrerequisiteBridge) ||
-    roadmap.stagesOrUnits.some((stage) => isBridgeStage(stage.title))
-    ? ' · prerequisite bridge'
-    : '';
+  const hasBridge = bridgeStageIds.size > 0;
 
-  return `${unitCount} ${unitCount === 1 ? 'unit' : 'units'} · ${topicCount} ${
+  if (hasBridge) {
+    if (!hasTopicData) {
+      const bridgeUnitCount = titledBridgeStageIds.size;
+      return `Syllabus: ${unitCount} ${
+        unitCount === 1 ? 'unit' : 'units'
+      } · ${roadmap.totalTopics} total topics · Bridge: ${bridgeUnitCount} ${
+        bridgeUnitCount === 1 ? 'unit' : 'units'
+      }, topic count unavailable · progress includes both`;
+    }
+
+    const bridgeUnitCount = bridgeStageIds.size;
+    return `Syllabus: ${unitCount} ${
+      unitCount === 1 ? 'unit' : 'units'
+    } · ${originalTopics.length} ${
+      originalTopics.length === 1 ? 'topic' : 'topics'
+    } · Bridge: ${bridgeUnitCount} ${
+      bridgeUnitCount === 1 ? 'unit' : 'units'
+    } · ${bridgeTopics.length} ${
+      bridgeTopics.length === 1 ? 'topic' : 'topics'
+    } · progress includes both`;
+  }
+
+  const topicCount = hasTopicData ? originalTopics.length : roadmap.totalTopics;
+  return `${unitCount} syllabus ${unitCount === 1 ? 'unit' : 'units'} · ${topicCount} syllabus ${
     topicCount === 1 ? 'topic' : 'topics'
-  }${bridgeLabel}`;
+  }`;
 }

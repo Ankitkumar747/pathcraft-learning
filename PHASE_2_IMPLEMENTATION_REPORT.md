@@ -17,6 +17,7 @@ No Firebase schema, security rule, backend service, API contract, assessment log
 ## Dashboard refinements
 
 - Preserved the approved Dashboard structure, four statistics, Continue Learning, Weekly Activity, My Roadmaps, and Learning Insights tabs.
+- Skill and Academic roadmap sections use separate category-header, natural-height list, and normal-flow footer regions. Footers align when room is available; wrapped titles and additional rows increase content height instead of overlapping.
 - Dashboard roadmap categories show no more than two entries each. Recent learning activity is prioritized; remaining places are filled by recently created roadmaps. Existing category View All links preserve their Skill or Academic filter.
 - Continue Learning now prioritizes:
   1. The most recently studied incomplete roadmap with an unlocked topic.
@@ -34,7 +35,7 @@ No Firebase schema, security rule, backend service, API contract, assessment log
 - Summary counts use all roadmaps, independently of active filters. The result heading uses the actual filtered count.
 - Added Recently studied (default), Newest created, Oldest created, Title A–Z, highest progress, and lowest progress sorting. Recently studied orders roadmaps with recorded activity first; if activity is unavailable, creation dates provide the fallback. Missing timestamps are handled without synthesizing dates.
 - Grid and List modes use the same filtered roadmaps, sort order, metadata, actions, and delete confirmation. Grid columns are based on available content width (one column by default, two from 42rem, three from 56rem); list rows also switch layout based on the content container.
-- Academic unit counts exclude bridge stages using actual non-bridge topic data; bridge prerequisites are labeled separately. Skill and Academic metadata use existing roadmap/topic records.
+- Academic metadata separates original syllabus unit/topic counts from prerequisite bridge unit/topic counts when topic records are available, and notes that overall progress includes both. Stored total progress and completion counts remain unchanged. Skill and Academic metadata use existing roadmap/topic records.
 - Added distinct loading, error/retry, no-roadmaps, no-search-results, and empty-category states. Existing Delete Roadmap confirmation remains in use.
 
 ## Accessibility and responsive behavior
