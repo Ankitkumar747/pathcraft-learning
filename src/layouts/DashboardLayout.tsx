@@ -84,6 +84,7 @@ export function AppShell({
   const showCurrentLearning = isLearningRoute && Boolean(learningContext);
   const learningPanelVisible =
     showCurrentLearning && Boolean(learningPanel) && learningPanelOpen && !focusMode && !tutorOpen;
+  const hasLearningWorkspace = isLearningRoute && Boolean(learningPanel);
   const showTutorTrigger =
     !isLearningRoute && location.pathname !== '/assistant' && !hideTutorAction;
   const activeSubtopicTitle =
@@ -373,21 +374,25 @@ export function AppShell({
 
         <main
           id="main-content"
-          className={`mx-auto min-h-0 w-full max-w-[1440px] flex-1 overflow-y-auto overscroll-contain ${
-            isDashboardPage
-              ? 'px-4 py-4 sm:px-5 lg:px-6'
-              : isLearningRoute
-                ? 'px-3 py-4 sm:px-4 sm:py-5 lg:px-5'
-                : 'px-4 py-7 sm:px-6 lg:px-9'
+          className={`min-h-0 w-full flex-1 ${
+            hasLearningWorkspace
+              ? 'learning-main-shell px-3 sm:px-4 lg:px-5'
+              : `mx-auto max-w-[1440px] overflow-y-auto overscroll-contain ${
+                  isDashboardPage
+                    ? 'px-4 py-4 sm:px-5 lg:px-6'
+                    : 'px-4 py-7 sm:px-6 lg:px-9'
+                }`
           }`}
         >
-          {isLearningRoute && learningPanel ? (
+          {hasLearningWorkspace ? (
             <div
               className={`learning-workspace-grid ${
                 learningPanelVisible ? 'learning-workspace-grid-with-panel' : ''
               }`}
             >
-              <div className="learning-workspace-article">{children}</div>
+              <div id="learning-article-scroll" className="learning-workspace-article">
+                {children}
+              </div>
               <button
                 type="button"
                 aria-label="Close learning panel"

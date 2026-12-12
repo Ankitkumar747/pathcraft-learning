@@ -653,17 +653,43 @@ textarea:focus-visible {
   }
 }
 
+.learning-main-shell {
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .learning-workspace-grid {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  align-items: start;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
   min-width: 0;
   width: 100%;
 }
 
 .learning-workspace-article {
+  display: flex;
+  min-height: 0;
   min-width: 0;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.25rem clamp(0.75rem, 2vw, 1.5rem);
+  scroll-padding-block: 1.5rem;
+}
+
+.learning-workspace-article > * {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 900px;
+  margin-inline: auto;
 }
 
 .learning-context-panel {
@@ -702,6 +728,12 @@ textarea:focus-visible {
   padding: 0.75rem 1rem;
   scrollbar-color: #94a3b8 transparent;
   scrollbar-width: thin;
+}
+
+.learning-context-details:not([hidden]) + .learning-context-section {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--app-border);
 }
 
 .learning-context-scroll::-webkit-scrollbar {
@@ -1065,12 +1097,12 @@ textarea:focus-visible {
 }
 
 .learning-context-panel-visible {
-  position: fixed;
+  position: absolute;
   z-index: 65;
-  inset: 4rem 0 0 auto;
+  inset: 0 0 0 auto;
   display: block;
-  width: min(25rem, calc(100vw - 1rem));
-  height: calc(100dvh - 4rem);
+  width: min(25rem, 100%);
+  min-height: 0;
   overflow: hidden;
   border-left: 1px solid var(--app-border);
   background: var(--app-surface);
@@ -1080,9 +1112,9 @@ textarea:focus-visible {
 }
 
 .learning-context-backdrop-visible {
-  position: fixed;
+  position: absolute;
   z-index: 55;
-  inset: 4rem 0 0;
+  inset: 0;
   display: block;
   border: 0;
   background: rgb(15 23 42 / 35%);
@@ -1099,6 +1131,7 @@ textarea:focus-visible {
   .learning-workspace-grid-with-panel {
     grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
     gap: 1.5rem;
+    align-items: stretch;
   }
 
   .learning-context-panel {
@@ -1106,26 +1139,18 @@ textarea:focus-visible {
   }
 
   .learning-context-panel-visible {
-    position: sticky;
+    position: relative;
     z-index: auto;
-    top: 1rem;
     inset: auto;
     display: block;
     width: auto;
-    height: calc(100dvh - 6rem);
-    max-height: 52rem;
+    height: 100%;
+    min-height: 0;
     overflow: hidden;
     border: 1px solid var(--app-border);
     border-radius: 0.9rem;
     background: var(--app-surface);
     box-shadow: 0 8px 26px rgb(15 23 42 / 5%);
-    transform: translateX(1rem);
-    visibility: hidden;
-    pointer-events: none;
-  }
-
-  .learning-context-panel-visible {
-    transform: translateX(0);
     visibility: visible;
     pointer-events: auto;
   }

@@ -388,7 +388,7 @@ export function TopicLearningPage() {
       sections.some((section) => section.id === currentId) ? currentId : sections[0]?.id || null
     );
 
-    const scrollRoot = document.getElementById('main-content');
+    const scrollRoot = document.getElementById('learning-article-scroll');
     if (!scrollRoot || sectionElements.length === 0) return;
 
     const observer = new IntersectionObserver(

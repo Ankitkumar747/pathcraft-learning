@@ -52,8 +52,8 @@ export function LearningContextPanel({
     : !assessmentUnlocked
       ? `Complete ${remainingSubtopics} more ${remainingSubtopics === 1 ? 'lesson' : 'lessons'} to unlock this assessment.`
       : topic.status === 'completed'
-        ? `Topic completed · Best score ${topic.bestScore}% · Passing threshold ${topic.passingScore}%.`
-        : `Assessment available · Passing threshold ${topic.passingScore}%.`;
+        ? `Topic completed · Best score ${topic.bestScore}%.`
+        : 'Assessment available.';
 
   return (
     <div className="learning-context-content">
@@ -84,107 +84,118 @@ export function LearningContextPanel({
             style={{ width: `${progress}%` }}
           />
         </div>
-        <ol aria-label="Sequential lesson progress" className="mt-3 flex flex-wrap gap-1.5">
-          {subtopics.map((subtopic, index) => {
-            const isCompleted = subtopic.status === 'completed';
-            const isCurrent = subtopic.id === activeSubtopicId;
-            const isLocked = topicLocked;
-            const label = isLocked
-              ? 'Locked'
-              : isCompleted
-                ? 'Completed'
-                : isCurrent
-                  ? 'Current'
-                  : 'Available';
-            return (
-              <li key={subtopic.id}>
-                <span
-                  title={`Lesson ${index + 1}: ${subtopic.title} — ${label}`}
-                  aria-label={`Lesson ${index + 1}: ${subtopic.title} — ${label}`}
-                  className={`inline-flex h-5 min-w-5 items-center justify-center rounded px-1 text-[10px] font-semibold tabular-nums ${
-                    isLocked
-                      ? 'bg-zinc-100 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500'
-                      : isCompleted
-                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                        : isCurrent
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'
-                  }`}
-                >
-                  {index + 1}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+        <button
+          type="button"
+          aria-expanded={lessonDetailsOpen}
+          aria-controls="learning-lesson-details"
+          onClick={() => setLessonDetailsOpen((open) => !open)}
+          className="mt-3 flex min-h-9 w-full items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-zinc-800 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-zinc-200 dark:hover:text-indigo-300"
+        >
+          <span>{lessonDetailsOpen ? 'Hide lesson details' : 'View lesson details'}</span>
+          <ChevronDown
+            aria-hidden="true"
+            className={`h-4 w-4 shrink-0 transition-transform ${lessonDetailsOpen ? 'rotate-180' : ''}`}
+          />
+        </button>
       </header>
 
       <div className="learning-context-scroll">
-        <section aria-labelledby="lesson-details-title" className="learning-context-section">
-          <button
-            type="button"
-            aria-expanded={lessonDetailsOpen}
-            aria-controls="learning-lesson-details"
-            onClick={() => setLessonDetailsOpen((open) => !open)}
-            className="flex min-h-9 w-full items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-zinc-800 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-zinc-200 dark:hover:text-indigo-300"
-          >
-            <span id="lesson-details-title">View lesson details</span>
-            <ChevronDown
-              aria-hidden="true"
-              className={`h-4 w-4 shrink-0 transition-transform ${lessonDetailsOpen ? 'rotate-180' : ''}`}
-            />
-          </button>
+        <div id="learning-lesson-details" className="learning-context-details" hidden={!lessonDetailsOpen}>
           {lessonDetailsOpen && (
-            <ol id="learning-lesson-details" className="mt-1 space-y-1">
-              {subtopics.map((subtopic, index) => {
-                const isCurrent = subtopic.id === activeSubtopicId;
-                const isCompleted = subtopic.status === 'completed';
-                const isLocked = topicLocked;
-                const StateIcon = isLocked ? Lock : isCompleted ? CheckCircle2 : isCurrent ? CircleDot : Circle;
-                const stateLabel = isLocked
-                  ? 'Locked'
-                  : isCompleted
-                    ? 'Completed'
-                    : isCurrent
-                      ? 'Current lesson'
-                      : 'Available';
-                return (
-                  <li key={subtopic.id}>
-                    <button
-                      type="button"
-                      disabled={isLocked || navigationDisabled}
-                      aria-current={isCurrent ? 'step' : undefined}
-                      aria-label={`${stateLabel}: lesson ${index + 1}, ${subtopic.title}`}
-                      onClick={() => onSelectSubtopic(subtopic)}
-                      className={`flex min-h-10 w-full min-w-0 items-start gap-2 rounded-lg px-2 py-2 text-left text-xs leading-5 transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                        isCurrent
-                          ? 'bg-indigo-50 font-semibold text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200'
-                          : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
-                      }`}
-                    >
-                      <StateIcon
-                        aria-hidden="true"
-                        className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+            <section aria-labelledby="lesson-details-title" className="learning-context-section">
+              <h2 id="lesson-details-title" className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                Lessons
+              </h2>
+              <ol aria-label="Sequential lesson progress" className="mt-3 flex flex-wrap gap-1.5">
+                {subtopics.map((subtopic, index) => {
+                  const isCompleted = subtopic.status === 'completed';
+                  const isCurrent = subtopic.id === activeSubtopicId;
+                  const isLocked = topicLocked;
+                  const label = isLocked
+                    ? 'Locked'
+                    : isCompleted
+                      ? 'Completed'
+                      : isCurrent
+                        ? 'Current'
+                        : 'Available';
+                  return (
+                    <li key={subtopic.id}>
+                      <span
+                        title={`Lesson ${index + 1}: ${subtopic.title} — ${label}`}
+                        aria-label={`Lesson ${index + 1}: ${subtopic.title} — ${label}`}
+                        className={`inline-flex h-5 min-w-5 items-center justify-center rounded px-1 text-[10px] font-semibold tabular-nums ${
                           isLocked
-                            ? 'text-zinc-400'
+                            ? 'bg-zinc-100 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500'
                             : isCompleted
-                              ? 'text-emerald-600 dark:text-emerald-400'
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
                               : isCurrent
-                                ? 'text-indigo-600 dark:text-indigo-400'
-                                : 'text-zinc-400 dark:text-zinc-500'
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'
                         }`}
-                      />
-                      <span className="min-w-0 flex-1 break-words">
-                        <span className="mr-1 tabular-nums text-zinc-400">{index + 1}.</span>
-                        {subtopic.title}
+                      >
+                        {index + 1}
                       </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
+                    </li>
+                  );
+                })}
+              </ol>
+              <ol className="mt-3 space-y-1">
+                {subtopics.map((subtopic, index) => {
+                  const isCurrent = subtopic.id === activeSubtopicId;
+                  const isCompleted = subtopic.status === 'completed';
+                  const isLocked = topicLocked;
+                  const StateIcon = isLocked
+                    ? Lock
+                    : isCompleted
+                      ? CheckCircle2
+                      : isCurrent
+                        ? CircleDot
+                        : Circle;
+                  const stateLabel = isLocked
+                    ? 'Locked'
+                    : isCompleted
+                      ? 'Completed'
+                      : isCurrent
+                        ? 'Current lesson'
+                        : 'Available';
+                  return (
+                    <li key={subtopic.id}>
+                      <button
+                        type="button"
+                        disabled={isLocked || navigationDisabled}
+                        aria-current={isCurrent ? 'step' : undefined}
+                        aria-label={`${stateLabel}: lesson ${index + 1}, ${subtopic.title}`}
+                        onClick={() => onSelectSubtopic(subtopic)}
+                        className={`flex min-h-10 w-full min-w-0 items-start gap-2 rounded-lg px-2 py-2 text-left text-xs leading-5 transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                          isCurrent
+                            ? 'bg-indigo-50 font-semibold text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200'
+                            : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        <StateIcon
+                          aria-hidden="true"
+                          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                            isLocked
+                              ? 'text-zinc-400'
+                              : isCompleted
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : isCurrent
+                                  ? 'text-indigo-600 dark:text-indigo-400'
+                                  : 'text-zinc-400 dark:text-zinc-500'
+                          }`}
+                        />
+                        <span className="min-w-0 flex-1 break-words">
+                          <span className="mr-1 tabular-nums text-zinc-400">{index + 1}.</span>
+                          {subtopic.title}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
           )}
-        </section>
+        </div>
 
         <section aria-labelledby="on-this-page-title" className="learning-context-section">
           <h2 id="on-this-page-title" className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
@@ -236,6 +247,9 @@ export function LearningContextPanel({
             </h2>
             <p className="mt-1 text-[11px] leading-4 text-zinc-600 dark:text-zinc-400">
               {assessmentDescription}
+            </p>
+            <p className="mt-1 text-[11px] leading-4 text-zinc-600 dark:text-zinc-400">
+              Passing threshold: {topic.passingScore}%.
             </p>
           </div>
         </div>
