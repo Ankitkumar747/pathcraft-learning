@@ -35,7 +35,7 @@ interface LearningSidebarContext {
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
-  breadcrumb?: string;
+  breadcrumb?: React.ReactNode;
   hideTutorAction?: boolean;
   primaryAction?:
     | React.ReactNode
@@ -444,9 +444,9 @@ export function DashboardLayout({
                 </nav>
               </>
             ) : (
-              <span className="min-w-0 truncate text-xs font-semibold text-zinc-600 dark:text-zinc-300 sm:text-sm">
+              <div className="min-w-0 truncate text-xs font-semibold text-zinc-600 dark:text-zinc-300 sm:text-sm">
                 {breadcrumb || 'Student Workspace'}
-              </span>
+              </div>
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
