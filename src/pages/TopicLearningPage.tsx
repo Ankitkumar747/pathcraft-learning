@@ -3,15 +3,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   CheckCircle2,
   CircleDot,
   ExternalLink,
   FileText,
   Flag,
   Focus,
-  HelpCircle,
-  Lightbulb,
   Loader2,
   Lock,
   MessageSquare,
@@ -38,7 +35,7 @@ import {
 } from '../services/firestoreService';
 import type { LearningResource, Roadmap, Subtopic, Topic } from '../types/models';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
-import { LessonCodeBlock } from '../components/LessonCodeBlock';
+import { LessonFrameworkContent } from '../components/LessonFrameworkContent';
 import { LearningContextPanel } from '../components/LearningContextPanel';
 import type { LessonSectionNavigationItem } from '../components/LearningContextPanel';
 import { isValidHttpUrl } from '../utils/cn';
@@ -799,54 +796,46 @@ export function TopicLearningPage() {
           {activeSubtopic && (
             <div className="min-w-0">
               <header className="lesson-header">
-                <div>
+                <div className="lesson-header-meta">
                   <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-700 dark:text-indigo-300">
                     Lesson {activeSubtopicIndex + 1} of {subtopics.length}
                   </p>
-                  <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-[32px]">
-                    {activeSubtopic.title}
-                  </h1>
-                  {topic.description && (
-                    <p className="mt-3 max-w-3xl text-base leading-7 text-zinc-600 dark:text-zinc-300">
-                      {topic.description}
-                    </p>
-                  )}
+                  <p className="lesson-header-status">
+                    {activeSubtopic.status === 'completed' ? (
+                      <>
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                        Lesson completed
+                      </>
+                    ) : (
+                      <>
+                        <CircleDot className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                        In progress
+                      </>
+                    )}
+                  </p>
                 </div>
-                <p className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                  {activeSubtopic.status === 'completed' ? (
-                    <>
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                      Lesson completed
-                    </>
-                  ) : (
-                    <>
-                      <CircleDot className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                      In progress
-                    </>
-                  )}
-                </p>
+                <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-[32px]">
+                  {activeSubtopic.title}
+                </h1>
+                {topic.description && (
+                  <p className="lesson-header-description whitespace-pre-line">
+                    {topic.description}
+                  </p>
+                )}
+                {topic.learningObjectives?.length > 0 && (
+                  <div className="lesson-header-objectives">
+                    <h2>Learning objectives</h2>
+                    <ul className="lesson-objectives-list">
+                      {topic.learningObjectives.map((objective, index) => (
+                        <li key={index}>
+                          <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-indigo-500" aria-hidden="true" />
+                          <span>{objective}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </header>
-
-              {topic.learningObjectives?.length > 0 && (
-                <section
-                  id={getLessonSectionId('objectives')}
-                  data-lesson-nav="Learning objectives"
-                  className="lesson-section"
-                  aria-labelledby={getLessonSectionId('objectives-heading')}
-                >
-                  <h2 id={getLessonSectionId('objectives-heading')} className="lesson-section-heading">
-                    Learning objectives
-                  </h2>
-                  <ul className="lesson-objectives-list">
-                    {topic.learningObjectives.map((objective, index) => (
-                      <li key={index}>
-                        <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-indigo-500" aria-hidden="true" />
-                        <span>{objective}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
 
               {generatingContent ? (
                 <div role="status" className="flex items-center gap-3 py-8 text-sm text-slate-600 dark:text-slate-300">
@@ -856,373 +845,21 @@ export function TopicLearningPage() {
                   </p>
                 </div>
               ) : subContent ? (
-                <article className="lesson-reading lesson-article">
-                  {(subContent.overview?.curiosityHook || subContent.overview?.introduction) && (
-                    <section
-                      id={getLessonSectionId('overview')}
-                      data-lesson-nav="Overview"
-                      className="lesson-section"
-                      aria-labelledby={getLessonSectionId('overview-heading')}
-                    >
-                      {subContent.overview?.curiosityHook && (
-                        <blockquote className="lesson-question-callout">
-                          <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
-                          <div>
-                            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-indigo-700 dark:text-indigo-300">
-                              Start with a question
-                            </span>
-                            <p className="mt-1 font-medium text-zinc-800 dark:text-zinc-100">
-                              {subContent.overview.curiosityHook}
-                            </p>
-                          </div>
-                        </blockquote>
-                      )}
-                      <h2 id={getLessonSectionId('overview-heading')} className="lesson-section-heading">
-                        Overview
-                      </h2>
-                      <p>{subContent.overview?.introduction}</p>
-                    </section>
-                  )}
-
-                  {(subContent.whyLearn?.problemItSolves ||
-                    subContent.whyLearn?.whyItWasNeeded ||
-                    subContent.whyLearn?.whatIfMissing) && (
-                    <section
-                      id={getLessonSectionId('why-it-matters')}
-                      data-lesson-nav="The why behind it"
-                      className="lesson-section"
-                      aria-labelledby={getLessonSectionId('why-heading')}
-                    >
-                      <h2 id={getLessonSectionId('why-heading')} className="lesson-section-heading">
-                        The why behind it
-                      </h2>
-                      <div className="lesson-why-list">
-                        {subContent.whyLearn.problemItSolves && (
-                          <div className="lesson-why-item">
-                            <HelpCircle className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                            <div>
-                              <h3>What problem does it solve?</h3>
-                              <p>{subContent.whyLearn.problemItSolves}</p>
-                            </div>
-                          </div>
-                        )}
-                        {subContent.whyLearn.whyItWasNeeded && (
-                          <div className="lesson-why-item">
-                            <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                            <div>
-                              <h3>Why was it needed?</h3>
-                              <p>{subContent.whyLearn.whyItWasNeeded}</p>
-                            </div>
-                          </div>
-                        )}
-                        {subContent.whyLearn.whatIfMissing && (
-                          <div className="lesson-why-item">
-                            <CircleDot className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                            <div>
-                              <h3>What if it did not exist?</h3>
-                              <p>{subContent.whyLearn.whatIfMissing}</p>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </section>
-                  )}
-
-                  {(subContent.overview?.detailedExplanation ||
-                    (subContent.overview?.importantConcepts || []).length > 0) && (
-                    <section
-                      id={getLessonSectionId('explanation')}
-                      data-lesson-nav="Simple explanation"
-                      className="lesson-section"
-                      aria-labelledby={getLessonSectionId('explanation-heading')}
-                    >
-                      <h2 id={getLessonSectionId('explanation-heading')} className="lesson-section-heading">
-                        Simple explanation
-                      </h2>
-                      {subContent.overview?.detailedExplanation && (
-                        <p>{subContent.overview.detailedExplanation}</p>
-                      )}
-                      {(subContent.overview?.importantConcepts || []).length > 0 && (
-                        <ul className="lesson-concept-list">
-                      {subContent.overview.importantConcepts.map((concept, index) => (
-                            <li key={index}>{concept}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </section>
-                  )}
-
-                  {(subContent.whyLearn?.importance ||
-                    subContent.whyLearn?.knowledgeProvided ||
-                    subContent.whyLearn?.goalContribution ||
-                    subContent.whyLearn?.dependentFutureTopics?.length > 0 ||
-                    subContent.realLifeApplications?.useCases?.length > 0 ||
-                    subContent.realLifeApplications?.industryApplications ||
-                    subContent.realLifeApplications?.projectExamples) && (
-                    <section
-                      id={getLessonSectionId('purpose')}
-                      data-lesson-nav="Why learn this?"
-                      className="lesson-section"
-                      aria-labelledby={getLessonSectionId('purpose-heading')}
-                    >
-                      <h2 id={getLessonSectionId('purpose-heading')} className="lesson-section-heading">
-                        Why learn this?
-                      </h2>
-                      <div className="lesson-purpose-grid">
-                        {subContent.whyLearn?.importance && (
-                          <div className="lesson-purpose-item">
-                            <h3>
-                              What it helps you do
-                            </h3>
-                            <p>{subContent.whyLearn.importance}</p>
-                          </div>
-                        )}
-                        {subContent.whyLearn?.knowledgeProvided && (
-                          <div className="lesson-purpose-item">
-                            <h3>Knowledge provided</h3>
-                            <p>{subContent.whyLearn.knowledgeProvided}</p>
-                          </div>
-                        )}
-                        {subContent.whyLearn?.goalContribution && (
-                          <div className="lesson-purpose-personal">
-                            <h3>For your goal</h3>
-                            <p>{subContent.whyLearn.goalContribution}</p>
-                          </div>
-                        )}
-                        {(subContent.realLifeApplications?.useCases || []).length > 0 && (
-                          <div className="lesson-purpose-item">
-                            <h3>
-                              Where you will see it
-                            </h3>
-                            <ul className="lesson-use-case-list">
-                              {subContent.realLifeApplications.useCases.map((useCase, index) => (
-                                <li key={index}>{useCase}</li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                        {subContent.whyLearn?.dependentFutureTopics &&
-                          subContent.whyLearn.dependentFutureTopics.length > 0 && (
-                            <div className="lesson-purpose-item">
-                              <h3>Dependent future topics</h3>
-                              <ul className="lesson-use-case-list">
-                                {subContent.whyLearn.dependentFutureTopics.map((futureTopic, index) => (
-                                  <li key={index}>{futureTopic}</li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                      </div>
-                      {subContent.realLifeApplications?.industryApplications && (
-                        <div className="lesson-purpose-card">
-                          <h3>
-                            Industry applications
-                          </h3>
-                          <p>{subContent.realLifeApplications.industryApplications}</p>
-                        </div>
-                      )}
-                      {subContent.realLifeApplications?.projectExamples && (
-                        <div className="lesson-purpose-card">
-                          <h3>
-                            Real-world projects
-                          </h3>
-                          <p>{subContent.realLifeApplications.projectExamples}</p>
-                        </div>
-                      )}
-                    </section>
-                  )}
-
-                  {subContent.practicalExamples?.examples?.length > 0 && (
-                    <section
-                      id={getLessonSectionId('examples')}
-                      data-lesson-nav={subContent.practicalExamples.isProgramming
-                        ? 'Practical and code examples'
-                        : 'Practical examples'}
-                      className="lesson-section"
-                      aria-labelledby={getLessonSectionId('examples-heading')}
-                    >
-                      <h2 id={getLessonSectionId('examples-heading')} className="lesson-section-heading">
-                        {subContent.practicalExamples.isProgramming
-                          ? 'Practical and code examples'
-                          : 'Practical examples'}
-                      </h2>
-                      <div className="space-y-6">
-                        {subContent.practicalExamples.examples.map((example, index) => (
-                          <article key={index} className="lesson-example">
-                            <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                              {example.title}
-                            </h3>
-                            <p>{example.explanation}</p>
-                            {example.scenarioContext && (
-                              <blockquote className="lesson-scenario">
-                                <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400">
-                                  Real-world example
-                                </span>
-                                <p>{example.scenarioContext}</p>
-                              </blockquote>
-                            )}
-                            {example.codeSnippet && (
-                              <LessonCodeBlock
-                                key={`${activeSubtopic.id}-${index}`}
-                                code={example.codeSnippet}
-                                title={example.title}
-                              />
-                            )}
-                            {example.expectedOutput && (
-                              <div className="lesson-expected-output">
-                                <span>Expected output:</span>
-                                <pre>{example.expectedOutput}</pre>
-                              </div>
-                            )}
-                          </article>
-                        ))}
-                      </div>
-                    </section>
-                  )}
-
-                  {subContent.practiceExercises?.length > 0 && (
-                    <section
-                      id={getLessonSectionId('practice')}
-                      data-lesson-nav="Quick practice"
-                      className="lesson-section"
-                      aria-labelledby={getLessonSectionId('practice-heading')}
-                    >
-                      <h2 id={getLessonSectionId('practice-heading')} className="lesson-section-heading">
-                        Quick practice
-                      </h2>
-                      <div>
-                        {subContent.practiceExercises.map((exercise, index) => (
-                          <article key={index} className="lesson-practice-item">
-                            {exercise.title && (
-                              <h3 className="mb-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                                {exercise.title}
-                              </h3>
-                            )}
-                            <p className="font-medium text-zinc-800 dark:text-zinc-100">
-                              {exercise.prompt}
-                            </p>
-                            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
-                              <button
-                                type="button"
-                                aria-expanded={Boolean(openHints[index])}
-                                onClick={() => setOpenHints((prev) => ({ ...prev, [index]: !prev[index] }))}
-                                className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-indigo-300"
-                              >
-                                <HelpCircle aria-hidden="true" className="h-3.5 w-3.5" />
-                                {openHints[index] ? 'Hide hint' : 'Show hint'}
-                              </button>
-                              <button
-                                type="button"
-                                aria-expanded={Boolean(openSolutions[index])}
-                                onClick={() =>
-                                  setOpenSolutions((prev) => ({ ...prev, [index]: !prev[index] }))
-                                }
-                                className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-zinc-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-zinc-300"
-                              >
-                                <BookOpen aria-hidden="true" className="h-3.5 w-3.5" />
-                                {openSolutions[index] ? 'Hide answer' : 'Show answer'}
-                              </button>
-                            </div>
-                            {openHints[index] && (
-                              <p className="mt-3 whitespace-pre-line text-sm">
-                                <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                                  Hint:
-                                </span>{' '}
-                                {exercise.hint}
-                              </p>
-                            )}
-                            {openSolutions[index] && (
-                              <p className="mt-3 whitespace-pre-line text-sm">
-                                <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                                  Answer:
-                                </span>{' '}
-                                {exercise.sampleSolution}
-                              </p>
-                            )}
-                          </article>
-                        ))}
-                      </div>
-                    </section>
-                  )}
-
-                  {(topic.practicalTasks?.length || topic.suggestedProjects?.length) ? (
-                    <section
-                      id={getLessonSectionId('projects')}
-                      data-lesson-nav="Practical tasks and projects"
-                      className="lesson-section"
-                      aria-labelledby={getLessonSectionId('projects-heading')}
-                    >
-                      <h2 id={getLessonSectionId('projects-heading')} className="lesson-section-heading">
-                        Practical tasks and projects
-                      </h2>
-                      {topic.practicalTasks && topic.practicalTasks.length > 0 && (
-                        <div className="mb-6">
-                          <h3 className="mb-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                            Practical tasks
-                          </h3>
-                          <ul className="lesson-task-list">
-                            {topic.practicalTasks.map((task, index) => (
-                              <li key={index}>
-                                <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-indigo-500" aria-hidden="true" />
-                                <span>{task}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                      {topic.suggestedProjects && topic.suggestedProjects.length > 0 && (
-                        <div className="lesson-project-grid">
-                          <h3 className="mb-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                            Suggested projects
-                          </h3>
-                          <ul className="lesson-project-list">
-                            {topic.suggestedProjects.map((project, index) => (
-                              <li key={index}>
-                                <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                                <span>{project}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </section>
-                  ) : null}
-
-                  {(subContent.studyMaterials?.topicNotes ||
-                    subContent.studyMaterials?.revisionPoints?.length > 0) && (
-                    <section
-                      id={getLessonSectionId('summary')}
-                      data-lesson-nav="Summary and revision"
-                      className="lesson-section"
-                      aria-labelledby={getLessonSectionId('summary-heading')}
-                    >
-                      <h2 id={getLessonSectionId('summary-heading')} className="lesson-section-heading">
-                        Summary and revision
-                      </h2>
-                      {subContent.studyMaterials.topicNotes && (
-                        <div className="lesson-revision-panel">
-                          <p className="whitespace-pre-line">{subContent.studyMaterials.topicNotes}</p>
-                        </div>
-                      )}
-                      {subContent.studyMaterials.revisionPoints?.length > 0 && (
-                        <ul className="lesson-revision-list">
-                          {subContent.studyMaterials.revisionPoints.map((point, index) => (
-                            <li key={index}>
-                              <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                              <span>{point}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </section>
-                  )}
-                </article>
+                <LessonFrameworkContent
+                  content={subContent}
+                  topic={topic}
+                  lessonId={activeSubtopic.id}
+                  openHints={openHints}
+                  openSolutions={openSolutions}
+                  onToggleHint={(index) => setOpenHints((prev) => ({ ...prev, [index]: !prev[index] }))}
+                  onToggleSolution={(index) => setOpenSolutions((prev) => ({ ...prev, [index]: !prev[index] }))}
+                />
               ) : null}
 
               {/* Study Resources (YouTube & Official Docs) */}
               <section
                 id={getLessonSectionId('resources')}
-                data-lesson-nav="Study videos and docs"
+                data-lesson-nav="Learning resources"
                 className="lesson-section lesson-resources"
                 aria-labelledby={getLessonSectionId('resources-heading')}
               >
