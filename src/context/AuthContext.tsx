@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   getRedirectResult,
@@ -12,8 +12,7 @@ import {
   updateProfile,
   User,
 } from 'firebase/auth';
-import { auth, googleProvider } from '../firebase/config';
-import { checkIsAdmin, syncPrebuiltTemplatesToFirestore, upsertUserProfile } from '../services/firestoreService';
+import { auth, googleProvider } from '../firebase/auth';
 import type { UserProfile } from '../types/models';
 import { formatFriendlyError } from '../utils/errorFormat';
 
@@ -21,6 +20,7 @@ interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
   isAdmin: boolean;
+  adminAccessError: string | null;
   loading: boolean;
   googleSignInError: string | null;
   clearGoogleSignInError: () => void;
@@ -39,14 +39,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [adminAccessError, setAdminAccessError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [googleSignInError, setGoogleSignInError] = useState<string | null>(null);
+  const authStateVersion = useRef(0);
 
   const syncUserState = async (firebaseUser: User | null) => {
+    const requestVersion = ++authStateVersion.current;
+    const isCurrentRequest = () => authStateVersion.current === requestVersion;
     if (!firebaseUser) {
       setUser(null);
       setProfile(null);
       setIsAdmin(false);
+      setAdminAccessError(null);
       setLoading(false);
       return;
     }
@@ -54,27 +59,71 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLoading(true);
     setUser(firebaseUser);
     setIsAdmin(false);
+    setAdminAccessError(null);
     try {
-      const [userProf, adminStatus] = await Promise.all([
-        upsertUserProfile({
+      let authServices: typeof import('../services/authService');
+      try {
+        authServices = await import('../services/authService');
+      } catch (error) {
+        if (isCurrentRequest()) {
+          setProfile(null);
+          setAdminAccessError(
+            formatFriendlyError(error, 'Unable to verify your account. Retry the access check.'),
+          );
+          console.error('Error loading account services:', error);
+        }
+        return;
+      }
+      if (!isCurrentRequest()) return;
+
+      const [profileResult, adminResult] = await Promise.allSettled([
+        authServices.upsertUserProfile({
           uid: firebaseUser.uid,
           displayName: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Learner',
           email: firebaseUser.email || '',
           photoURL: firebaseUser.photoURL || undefined,
         }),
-        checkIsAdmin(firebaseUser.uid, firebaseUser.email, firebaseUser.emailVerified),
+        authServices.checkIsAdmin(
+          firebaseUser.uid,
+          firebaseUser.email,
+          firebaseUser.emailVerified,
+        ),
       ]);
-      setProfile(userProf);
-      setIsAdmin(adminStatus);
-      if (adminStatus) {
-        void syncPrebuiltTemplatesToFirestore(true).catch((err) => {
-          console.error('Error syncing prebuilt roadmap templates:', err);
-        });
+      if (!isCurrentRequest()) return;
+
+      if (profileResult.status === 'fulfilled') {
+        setProfile(profileResult.value);
+      } else {
+        setProfile(null);
+        console.error('Error syncing user profile:', profileResult.reason);
       }
-    } catch (err) {
-      console.error('Error syncing user profile:', err);
+
+      if (adminResult.status === 'fulfilled') {
+        setIsAdmin(adminResult.value);
+        setAdminAccessError(null);
+      } else {
+        setIsAdmin(false);
+        setAdminAccessError(
+          formatFriendlyError(
+            adminResult.reason,
+            'Unable to verify administrator access. Retry the access check.',
+          ),
+        );
+        console.error('Error checking administrator access:', adminResult.reason);
+      }
+
+      if (adminResult.status === 'fulfilled' && adminResult.value) {
+        void import('../services/firestoreService')
+          .then(({ syncPrebuiltTemplatesToFirestore }) => {
+            if (!isCurrentRequest()) return;
+            return syncPrebuiltTemplatesToFirestore(true);
+          })
+          .catch((err: unknown) => {
+            console.error('Error syncing prebuilt roadmap templates:', err);
+          });
+      }
     } finally {
-      setLoading(false);
+      if (isCurrentRequest()) setLoading(false);
     }
   };
 
@@ -144,6 +193,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         profile,
         isAdmin,
+        adminAccessError,
         loading,
         googleSignInError,
         clearGoogleSignInError: () => setGoogleSignInError(null),

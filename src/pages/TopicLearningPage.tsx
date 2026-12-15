@@ -566,11 +566,25 @@ export function TopicLearningPage() {
       res.resourceType === 'youtube' &&
       (resourceHost === 'youtube.com' || resourceHost.endsWith('.youtube.com')) &&
       resourceUrl?.pathname === '/results';
-    const verificationLabel = {
-      verified: youtubeSearchUrl ? 'Verified link · search results only' : 'Verified source',
-      ai_suggested: 'AI suggested',
-      unable_to_verify: 'Unable to verify',
-    }[res.verificationStatus];
+    const verificationDetail =
+      'verificationDetail' in res && typeof res.verificationDetail === 'string'
+        ? res.verificationDetail
+        : '';
+    const verificationLabel =
+      res.verificationStatus === 'verified'
+        ? youtubeSearchUrl
+          ? 'Reachable search link'
+          : 'Reachable link · quality not assessed'
+        : res.verificationStatus === 'ai_suggested'
+          ? 'AI suggested'
+          : {
+              invalid_url: 'Invalid URL',
+              unsafe_destination: 'Unsafe destination blocked',
+              timeout: 'Verification timed out',
+              temporarily_unavailable: 'Temporarily unavailable',
+              unreachable: 'Link unreachable',
+              inconclusive: 'Could not confirm reachability',
+            }[verificationDetail] || 'Unable to verify';
 
     return (
       <article key={res.id} className="lesson-resource-row">
@@ -588,7 +602,15 @@ export function TopicLearningPage() {
                 {res.resourceType === 'youtube' ? 'YouTube' : res.platform}
               </span>
               <span aria-hidden="true">·</span>
-              <span>{verificationLabel}</span>
+              <span
+                title={
+                  res.verificationStatus === 'verified'
+                    ? 'Only HTTP reachability was checked. Educational accuracy and quality were not assessed.'
+                    : undefined
+                }
+              >
+                {verificationLabel}
+              </span>
             </div>
             <h4 className="lesson-resource-title break-words">{res.title}</h4>
             <p className="max-w-2xl break-words text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">

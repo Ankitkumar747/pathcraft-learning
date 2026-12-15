@@ -18,12 +18,14 @@ export function AdminLoginPage() {
   const {
     user,
     isAdmin,
+    adminAccessError,
     loading: authLoading,
     googleSignInError,
     clearGoogleSignInError,
     signInWithGoogle,
     signInWithEmail,
     logout,
+    refreshProfile,
   } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -49,6 +51,10 @@ export function AdminLoginPage() {
   useEffect(() => {
     if (googleSignInError) setError(googleSignInError);
   }, [googleSignInError]);
+
+  useEffect(() => {
+    setError(adminAccessError);
+  }, [adminAccessError]);
 
   const beginSubmission = () => {
     if (submissionInProgress.current) return false;
@@ -101,6 +107,18 @@ export function AdminLoginPage() {
     }
   };
 
+  const handleRefreshAdminAccess = async () => {
+    if (!beginSubmission()) return;
+    setError(null);
+    try {
+      await refreshProfile();
+    } catch (cause) {
+      setError(formatFriendlyError(cause, 'Unable to refresh administrator access.'));
+    } finally {
+      finishSubmission();
+    }
+  };
+
   return (
     <div className="flex min-h-dvh flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       <a
@@ -139,14 +157,27 @@ export function AdminLoginPage() {
             </div>
             <h1 className="text-xl font-bold tracking-tight text-zinc-950 dark:text-white">Admin access required</h1>
             <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
-              {user.email} is signed in, but this account does not have administrator access.
+              {adminAccessError
+                ? 'Administrator access could not be verified.'
+                : !user.emailVerified
+                  ? 'Verify this account’s email, then refresh the administrator access check.'
+                  : `${user.email} is signed in, but this account does not have administrator access.`}
             </p>
             {error && <div className="mt-5"><AuthErrorMessage>{error}</AuthErrorMessage></div>}
             <button
               type="button"
               disabled={submitting}
+              onClick={() => void handleRefreshAdminAccess()}
+              className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-zinc-300 px-4 text-sm font-semibold text-zinc-700 hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              {submitting && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              {submitting ? 'Checking access…' : 'Refresh administrator access'}
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
               onClick={() => void handleSignOut()}
-              className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+              className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
             >
               {submitting && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {submitting ? 'Signing out…' : 'Sign out and use an admin account'}

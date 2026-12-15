@@ -1,5 +1,5 @@
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { db } from '../firebase/firestore';
 
 export type GeneratedContentCacheKind = 'skill-roadmap' | 'topic-content' | 'syllabus-extraction';
 export type GeneratedContentCacheScope = 'shared' | 'private';

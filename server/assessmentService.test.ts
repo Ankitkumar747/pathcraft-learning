@@ -1,0 +1,291 @@
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, test } from 'node:test';
+import { deleteApp, initializeApp } from 'firebase-admin/app';
+import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import {
+  AssessmentService,
+  AssessmentServiceError,
+  type GeneratedQuestion,
+} from './assessmentService';
+
+if (!process.env.FIRESTORE_EMULATOR_HOST || !(process.env.GCLOUD_PROJECT || '').startsWith('demo-')) {
+  throw new Error('Assessment tests must run in the demo-project Firestore emulator.');
+}
+
+const PROJECT_ID = process.env.GCLOUD_PROJECT!;
+const app = initializeApp({ projectId: PROJECT_ID }, `assessment-tests-${process.pid}`);
+const db = getFirestore(app);
+let generationCalls = 0;
+
+function makeQuestions(count: number): GeneratedQuestion[] {
+  return Array.from({ length: count }, (_, index) => ({
+    prompt: `Question ${index + 1}`,
+    questionType: 'multiple_choice',
+    options: ['First', 'Second', 'Third', 'Fourth'],
+    correctIndex: index % 4,
+    explanation: `Explanation ${index + 1}`,
+    conceptTag: `Concept ${index + 1}`,
+  }));
+}
+
+const service = new AssessmentService(db, async ({ questionCount }) => {
+  generationCalls += 1;
+  return makeQuestions(questionCount);
+});
+
+async function clearTestCollections(): Promise<void> {
+  for (const name of [
+    'roadmaps',
+    'topics',
+    'subtopics',
+    'assessmentSessions',
+    'activeAssessmentSessions',
+    'assessmentAttempts',
+  ]) {
+    const snapshot = await db.collection(name).get();
+    for (let index = 0; index < snapshot.docs.length; index += 400) {
+      const batch = db.batch();
+      snapshot.docs.slice(index, index + 400).forEach((document) => batch.delete(document.ref));
+      await batch.commit();
+    }
+  }
+}
+
+async function seedRoadmap(
+  topics: Array<{
+    id: string;
+    status: 'locked' | 'unlocked' | 'completed';
+    prerequisites?: string[];
+    subtopics?: string[];
+  }>,
+): Promise<void> {
+  const timestamp = Timestamp.now();
+  await db.collection('roadmaps').doc('roadmap1').set({
+    id: 'roadmap1',
+    userId: 'student1',
+    title: 'Test Roadmap',
+    totalTopics: topics.length,
+    completedTopics: 0,
+    progressPercent: 0,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  });
+
+  const batch = db.batch();
+  for (const [orderIndex, item] of topics.entries()) {
+    const topic = {
+      id: item.id,
+      userId: 'student1',
+      roadmapId: 'roadmap1',
+      stageOrUnitId: 'stage1',
+      stageOrUnitTitle: 'Stage 1',
+      orderIndex,
+      title: item.id,
+      subtopics: item.subtopics ?? (item.id === 'topic1' ? ['Lesson 1'] : []),
+      prerequisites: item.prerequisites ?? [],
+      isPrerequisiteBridge: false,
+      learningObjectives: ['Understand the test'],
+      status: item.status,
+      passingScore: item.id === 'topic1' ? 80 : 70,
+      bestScore: 0,
+      attemptsCount: 0,
+      contentCached: false,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    batch.set(db.collection('topics').doc(item.id), topic);
+  }
+  await batch.commit();
+  await db.collection('subtopics').doc('subtopic1').set({
+    id: 'subtopic1',
+    userId: 'student1',
+    roadmapId: 'roadmap1',
+    topicId: 'topic1',
+    orderIndex: 0,
+    title: 'Lesson 1',
+    status: 'completed',
+    contentCached: false,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  });
+}
+
+before(async () => {
+  await clearTestCollections();
+});
+
+beforeEach(async () => {
+  generationCalls = 0;
+  await clearTestCollections();
+});
+
+after(async () => {
+  await clearTestCollections();
+  await deleteApp(app);
+});
+
+test('keeps answer keys private and grades, progresses, and retries atomically', async () => {
+  await seedRoadmap([
+    { id: 'topic1', status: 'unlocked' },
+    { id: 'topic2', status: 'locked', prerequisites: ['topic1'] },
+  ]);
+
+  const session = await service.startAssessment('student1', 'topic1', 5);
+  assert.equal(session.passingScore, 80);
+  assert.equal(session.questions.length, 5);
+  assert.ok(session.questions.every((question) => !('correctIndex' in question) && !('explanation' in question)));
+  assert.deepEqual(session.answers, {});
+
+  const privateSession = await db.collection('assessmentSessions').doc(session.assessmentId).get();
+  assert.ok(privateSession.data()?.answerKey);
+
+  const answerKey = privateSession.data()?.answerKey as GeneratedQuestion[];
+  const answers = Object.fromEntries(
+    answerKey.map((question, index) => [
+      `q_${index + 1}`,
+      index === answerKey.length - 1 ? (question.correctIndex + 1) % 4 : question.correctIndex,
+    ]),
+  );
+  await service.saveProgress('student1', session.assessmentId, { q_1: answers.q_1, q_2: answers.q_2 });
+  const restored = await service.restoreAssessment('student1', 'topic1');
+  assert.deepEqual(restored?.answers, { q_1: answers.q_1, q_2: answers.q_2 });
+  assert.equal(generationCalls, 1);
+
+  const grade = await service.gradeAssessment('student1', session.assessmentId, answers);
+  assert.equal(grade.score, 80);
+  assert.equal(grade.passed, true);
+  assert.deepEqual(grade.unlockedTopicTitles, ['topic2']);
+  assert.equal(grade.attemptId, session.assessmentId);
+
+  const [topic, nextTopic, roadmap, attempt, gradedSession] = await Promise.all([
+    db.collection('topics').doc('topic1').get(),
+    db.collection('topics').doc('topic2').get(),
+    db.collection('roadmaps').doc('roadmap1').get(),
+    db.collection('assessmentAttempts').doc(session.assessmentId).get(),
+    db.collection('assessmentSessions').doc(session.assessmentId).get(),
+  ]);
+  assert.equal(topic.data()?.status, 'completed');
+  assert.equal(topic.data()?.attemptsCount, 1);
+  assert.equal(nextTopic.data()?.status, 'unlocked');
+  assert.equal(roadmap.data()?.completedTopics, 1);
+  assert.equal(roadmap.data()?.progressPercent, 50);
+  assert.equal(attempt.data()?.passed, true);
+  assert.equal(gradedSession.data()?.answerKey, undefined);
+
+  const retriedGrade = await service.gradeAssessment(
+    'student1',
+    session.assessmentId,
+    Object.fromEntries(Object.entries(answers).reverse()),
+  );
+  assert.deepEqual(retriedGrade, grade);
+  assert.equal((await db.collection('assessmentAttempts').get()).size, 1);
+});
+
+test('rejects incomplete or invalid answers without recording an attempt', async () => {
+  await seedRoadmap([{ id: 'topic1', status: 'unlocked' }]);
+  const session = await service.startAssessment('student1', 'topic1', 5);
+
+  await assert.rejects(
+    service.gradeAssessment('student1', session.assessmentId, { q_1: 0 }),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 400,
+  );
+  await assert.rejects(
+    service.saveProgress('student1', session.assessmentId, { q_1: 4 }),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 400,
+  );
+  assert.equal((await db.collection('assessmentAttempts').get()).size, 0);
+
+  await assert.rejects(
+    service.restoreAssessment('anotherUser', 'topic1'),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 403,
+  );
+});
+
+test('assessment generation, progress, restoration, and grading stop once roadmap cleanup begins', async () => {
+  await seedRoadmap([{ id: 'topic1', status: 'unlocked' }]);
+  const session = await service.startAssessment('student1', 'topic1', 5);
+  const answers = Object.fromEntries(session.questions.map((question, index) => [`q_${index + 1}`, 0]));
+  await db.collection('roadmaps').doc('roadmap1').update({ deletionStatus: 'deleting' });
+
+  await assert.rejects(
+    service.startAssessment('student1', 'topic1'),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 409,
+  );
+  await assert.rejects(
+    service.restoreAssessment('student1', 'topic1'),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 409,
+  );
+  await assert.rejects(
+    service.saveProgress('student1', session.assessmentId, { q_1: 0 }),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 409,
+  );
+  await assert.rejects(
+    service.gradeAssessment('student1', session.assessmentId, answers),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 409,
+  );
+  assert.equal((await db.collection('assessmentAttempts').get()).size, 0);
+});
+
+test('checks every supported prerequisite and rejects cycles and missing references', async () => {
+  const prerequisiteIds = Array.from({ length: 10 }, (_, index) => `prerequisite${index}`);
+  await seedRoadmap([
+    ...prerequisiteIds.map((id, index) => ({
+      id,
+      status: index === 9 ? ('locked' as const) : ('completed' as const),
+      subtopics: [],
+    })),
+    { id: 'topic1', status: 'unlocked', prerequisites: prerequisiteIds },
+  ]);
+
+  await assert.rejects(
+    service.startAssessment('student1', 'topic1'),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 409,
+  );
+  assert.equal(generationCalls, 0);
+
+  await db.collection('topics').doc('topic1').update({ prerequisites: ['missingTopic'] });
+  await assert.rejects(
+    service.startAssessment('student1', 'topic1'),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 409,
+  );
+  assert.equal(generationCalls, 0);
+});
+
+test('rejects cyclic prerequisites even when the requested topic is unlocked', async () => {
+  await seedRoadmap([
+    { id: 'topic1', status: 'unlocked', prerequisites: ['topic2'] },
+    { id: 'topic2', status: 'completed', prerequisites: ['topic1'], subtopics: [] },
+  ]);
+
+  await assert.rejects(
+    service.startAssessment('student1', 'topic1'),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 409,
+  );
+  assert.equal(generationCalls, 0);
+});
+
+test('concurrent duplicate grading submissions create only one attempt and progression update', async () => {
+  await seedRoadmap([{ id: 'topic1', status: 'unlocked' }]);
+  const session = await service.startAssessment('student1', 'topic1', 5);
+  const privateSession = await db.collection('assessmentSessions').doc(session.assessmentId).get();
+  const answerKey = privateSession.data()?.answerKey as GeneratedQuestion[];
+  const answers = Object.fromEntries(
+    answerKey.map((question, index) => [`q_${index + 1}`, question.correctIndex]),
+  );
+
+  const [firstGrade, duplicateGrade] = await Promise.all([
+    service.gradeAssessment('student1', session.assessmentId, answers),
+    service.gradeAssessment('student1', session.assessmentId, answers),
+  ]);
+  assert.deepEqual(duplicateGrade, firstGrade);
+
+  const [topic, roadmap, attempts] = await Promise.all([
+    db.collection('topics').doc('topic1').get(),
+    db.collection('roadmaps').doc('roadmap1').get(),
+    db.collection('assessmentAttempts').get(),
+  ]);
+  assert.equal(topic.data()?.attemptsCount, 1);
+  assert.equal(topic.data()?.status, 'completed');
+  assert.equal(roadmap.data()?.completedTopics, 1);
+  assert.equal(attempts.size, 1);
+});

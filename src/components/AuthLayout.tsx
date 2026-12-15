@@ -86,10 +86,10 @@ export function AuthLayout({
       </aside>
 
       <div className="flex min-h-dvh flex-col">
-        <header className="flex items-center justify-between gap-3 px-4 py-4 sm:px-8 lg:px-10">
+        <header className="auth-page-header flex items-center justify-between gap-3 px-4 py-4 sm:px-8 lg:px-10">
           <BrandHomeLink
             to="/"
-            className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-zinc-950 dark:text-white lg:hidden"
+            className="auth-header-brand inline-flex min-w-0 items-center gap-2 text-sm font-bold text-zinc-950 dark:text-white lg:hidden"
           >
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
               <Compass className="h-4 w-4" aria-hidden="true" />
@@ -97,7 +97,7 @@ export function AuthLayout({
             <span>PathCraft</span>
           </BrandHomeLink>
 
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="auth-header-actions ml-auto flex shrink-0 items-center gap-2">
             <Link
               to="/"
               aria-label="Back to Home"
@@ -111,7 +111,7 @@ export function AuthLayout({
           </div>
         </header>
 
-        <main id="auth-main-content" tabIndex={-1} className="flex flex-1 items-center justify-center px-5 py-8 sm:px-8 lg:px-12">
+        <main id="auth-main-content" tabIndex={-1} className="auth-page-main flex flex-1 items-center justify-center px-5 py-8 sm:px-8 lg:px-12">
           <section className="w-full max-w-[440px]" aria-labelledby="auth-page-title">
             <div className="mb-7">
               <h1 id="auth-page-title" className="text-3xl font-bold tracking-tight text-zinc-950 dark:text-white">

@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": "^20.19.0 || ^22.12.0 || >=24.0.0"
+  },
   "scripts": {
     "dev": "tsx server.ts",
     "start": "NODE_ENV=production tsx server.ts",
@@ -10,7 +13,14 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "lint:rules": "eslint firestore.rules"
+    "lint:rules": "eslint firestore.rules storage.rules",
+    "test:utilities": "tsx --test src/utils/adminAuthorization.test.ts src/utils/landingRoadmapPreviews.test.ts src/utils/roadmapLibrary.test.ts src/utils/routeNavigation.test.ts src/utils/syllabusSave.test.ts",
+    "test:assessment": "firebase emulators:exec --config firebase.test.json --project demo-pathcraft --only firestore \"tsx --test server/assessmentService.test.ts\"",
+    "test:rules": "firebase emulators:exec --config firebase.test.json --project demo-pathcraft --only firestore \"tsx --test firestore.rules.test.ts\"",
+    "test:security": "firebase emulators:exec --config firebase.test.json --project demo-pathcraft --only firestore \"tsx --test server/security.test.ts\"",
+    "test:deletion": "firebase emulators:exec --config firebase.test.json --project demo-pathcraft --only firestore \"tsx --test server/roadmapDeletionService.test.ts\"",
+    "test:storage": "firebase emulators:exec --config firebase.test.json --project demo-pathcraft --only auth,storage \"tsx --test storage.rules.test.ts\"",
+    "test": "npm run test:utilities && npm run test:assessment && npm run test:rules && npm run test:security && npm run test:deletion && npm run test:storage"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
@@ -20,7 +30,9 @@
     "dotenv": "^17.2.3",
     "eslint": "^10.16.0",
     "express": "^4.21.2",
-    "firebase": "^13.4.0",
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.6.0",
+    "ipaddr.js": "^2.5.0",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.1",
@@ -29,14 +41,16 @@
     "vite": "^8.3.0"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.2",
+    "firebase-tools": "^15.40.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "typescript": "^7.0.2"
   }
 }

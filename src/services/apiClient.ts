@@ -1,6 +1,6 @@
-import { auth } from '../firebase/config';
+import { auth } from '../firebase/auth';
 import { TOPIC_CONTENT_CACHE_VERSION } from '../constants/studyContent';
-import type { TopicContent } from '../types/models';
+import type { AssessmentQuestion, GradedQuestionResult, TopicContent } from '../types/models';
 import {
   generateWithContentCache,
   type GeneratedContentCacheResult,
@@ -8,16 +8,59 @@ import {
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+    readonly retryAfterSeconds?: number,
+    readonly category?: string,
+  ) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
+}
+
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const user = auth.currentUser;
   if (!user) {
-    throw new Error('Please sign in to use AI features.');
+    throw new Error('Please sign in to continue.');
   }
   const token = await user.getIdToken();
   return {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${token}`,
   };
+}
+
+async function parseJsonResponse<TResponse>(resp: Response): Promise<TResponse> {
+  let data: unknown;
+  try {
+    data = await resp.json();
+  } catch {
+    if (resp.ok) throw new Error('The server returned an invalid response.');
+    data = {};
+  }
+  if (!resp.ok) {
+    const errorData = isRecord(data) ? data : {};
+    const headerRetryAfter = Number(resp.headers.get('Retry-After'));
+    const retryAfterSeconds =
+      typeof errorData.retryAfterSeconds === 'number'
+        ? errorData.retryAfterSeconds
+        : Number.isFinite(headerRetryAfter) && headerRetryAfter > 0
+          ? headerRetryAfter
+          : undefined;
+    throw new ApiRequestError(
+      typeof errorData.error === 'string'
+        ? errorData.error
+        : `Request failed (${resp.status})`,
+      resp.status,
+      typeof errorData.code === 'string' ? errorData.code : undefined,
+      retryAfterSeconds,
+      typeof errorData.category === 'string' ? errorData.category : undefined,
+    );
+  }
+  return data as TResponse;
 }
 
 async function postJson<TResponse>(url: string, body: unknown): Promise<TResponse> {
@@ -27,11 +70,16 @@ async function postJson<TResponse>(url: string, body: unknown): Promise<TRespons
     headers,
     body: JSON.stringify(body),
   });
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok) {
-    throw new Error((data as { error?: string }).error || `Request failed (${resp.status})`);
-  }
-  return data as TResponse;
+  return parseJsonResponse<TResponse>(resp);
+}
+
+async function deleteJson<TResponse>(url: string): Promise<TResponse> {
+  const headers = await getAuthHeaders();
+  const resp = await fetch(`${API_BASE_URL}${url}`, {
+    method: 'DELETE',
+    headers,
+  });
+  return parseJsonResponse<TResponse>(resp);
 }
 
 export interface GeneratedSkillRoadmapResponse {
@@ -189,6 +237,10 @@ function getTopicContentCacheKey(payload: TopicContentPayload) {
 }
 
 export const apiClient = {
+  deleteRoadmap(roadmapId: string): Promise<{ ok: boolean }> {
+    return deleteJson(`/api/roadmaps/${encodeURIComponent(roadmapId)}`);
+  },
+
   generateSkillRoadmap(payload: {
     skill: string;
     skillLevel: string;
@@ -292,36 +344,53 @@ export const apiClient = {
         relevantTopic: string;
         description: string;
         verificationStatus: 'verified' | 'ai_suggested' | 'unable_to_verify';
+        verificationDetail:
+          | 'reachable'
+          | 'unreachable'
+          | 'invalid_url'
+          | 'unsafe_destination'
+          | 'timeout'
+          | 'temporarily_unavailable'
+          | 'inconclusive'
+          | 'safe';
       }>;
     }>('/api/ai/topic-resources', payload);
   },
 
   generateAssessment(payload: {
     topicId: string;
-    topicTitle: string;
-    subtopics: string[];
-    learningObjectives: string[];
-    passingScore: number;
     questionCount?: number;
   }) {
     return postJson<{
       assessmentId: string;
       passingScore: number;
-      questions: Array<{
-        id: string;
-        prompt: string;
-        questionType: string;
-        options: string[];
-        conceptTag: string;
-      }>;
-      answerToken: string;
+      questions: AssessmentQuestion[];
+      answers: Record<string, number>;
+      expiresAt: string;
     }>('/api/ai/generate-assessment', payload);
+  },
+
+  restoreAssessment(payload: { topicId: string }) {
+    return postJson<{
+      session: {
+        assessmentId: string;
+        passingScore: number;
+        questions: AssessmentQuestion[];
+        answers: Record<string, number>;
+        expiresAt: string;
+      } | null;
+    }>('/api/assessments/restore', payload);
+  },
+
+  saveAssessmentProgress(payload: {
+    assessmentId: string;
+    answers: Record<string, number>;
+  }) {
+    return postJson<{ ok: boolean }>('/api/assessments/progress', payload);
   },
 
   gradeAssessment(payload: {
     assessmentId: string;
-    topicId: string;
-    answerToken: string;
     answers: Record<string, number>;
   }) {
     return postJson<{
@@ -333,30 +402,25 @@ export const apiClient = {
       correctCount: number;
       totalQuestions: number;
       weakConcepts: string[];
-      resultsSummary: Array<{
-        questionId: string;
-        prompt: string;
-        selectedIndex: number;
-        selectedText: string;
-        correctIndex: number;
-        correctText: string;
-        isCorrect: boolean;
-        explanation: string;
-        conceptTag: string;
-      }>;
+      resultsSummary: GradedQuestionResult[];
+      unlockedTopicTitles: string[];
+      attemptId: string;
     }>('/api/assessments/grade', payload);
   },
 
   askAssistant(payload: {
-    roadmapTitle: string;
-    roadmapMode: string;
-    topicTitle: string;
+    roadmapId: string;
+    topicId: string;
     subtopicTitle?: string;
-    subtopics: string[];
-    topicContext: string;
     message: string;
     history: Array<{ role: 'user' | 'assistant'; text: string }>;
   }) {
-    return postJson<{ reply: string }>('/api/ai/assistant', payload);
+    return postJson<{ reply: string }>('/api/ai/assistant', {
+      ...payload,
+      history: payload.history.slice(-8).map((item) => ({
+        role: item.role,
+        text: item.text.slice(0, 1000),
+      })),
+    });
   },
 };

@@ -1,0 +1,1085 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { after, afterEach, before, beforeEach, test } from 'node:test';
+import { deleteApp, initializeApp } from 'firebase-admin/app';
+import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import type { AddressInfo, Server } from 'node:net';
+import type { GoogleGenAI } from '@google/genai';
+import { AiAbuseService, AiProtectionError } from './aiAbuseService';
+import {
+  loadAiSecurityConfig,
+  MAX_SYLLABUS_PDF_BYTES,
+  type AiEndpointCategory,
+  type AiSecurityConfig,
+} from './aiSecurityConfig';
+import {
+  getRequestValidationFailure,
+} from './requestValidation';
+import {
+  ResourceUrlVerifier,
+  type ResourceHttpResponse,
+  type ResourceResolver,
+  type ResourceTransport,
+} from './resourceUrlVerifier';
+import { createApp, type ServerDependencies } from '../server';
+
+if (!process.env.FIRESTORE_EMULATOR_HOST || !(process.env.GCLOUD_PROJECT || '').startsWith('demo-')) {
+  throw new Error('Security tests must run against the isolated Firestore emulator.');
+}
+
+const PROJECT_ID = process.env.GCLOUD_PROJECT!;
+const adminApp = initializeApp({ projectId: PROJECT_ID }, `security-tests-${process.pid}`);
+const db = getFirestore(adminApp);
+const baseSecurityConfig = loadAiSecurityConfig({});
+const apiSecurityConfig = loadAiSecurityConfig({});
+apiSecurityConfig.userConcurrency = 1;
+apiSecurityConfig.globalConcurrency = 8;
+apiSecurityConfig.endpoints['skill-roadmap'] = {
+  requestsPerWindow: 10,
+  unitsPerRequest: 1,
+};
+
+const validRoadmapResponse = JSON.stringify({
+  title: 'TypeScript roadmap',
+  stages: [
+    {
+      title: 'Foundations',
+      description: 'Learn core concepts.',
+      topics: [
+        {
+          title: 'Types',
+          description: 'Use static types.',
+          subtopics: ['Primitive types'],
+          learningObjectives: ['Explain primitive types'],
+          practicalTasks: ['Annotate variables'],
+          suggestedProjects: ['Build a typed calculator'],
+          prerequisiteTopicTitles: [],
+        },
+      ],
+    },
+  ],
+});
+
+const validSyllabusResponse = JSON.stringify({
+  subjectName: 'Mathematics',
+  units: [{ title: 'Algebra', topics: [] }],
+  prerequisiteConcepts: [],
+});
+
+let server: Server;
+let apiBaseUrl = '';
+let apiFirestore: Firestore;
+let providerCalls = 0;
+let providerText = validRoadmapResponse;
+let providerErrors: Array<Error | null> = [];
+let providerGate: Promise<void> | null = null;
+let providerStarted: (() => void) | null = null;
+let useRealAbuseService = false;
+let nextProtectionError: AiProtectionError | null = null;
+let reservationCalls: Array<{ userId: string; category: AiEndpointCategory }> = [];
+let releasedReservations = 0;
+let assessmentCalls: string[] = [];
+let verifierCalls = 0;
+let deletionCalls: Array<{ uid: string; roadmapId: string }> = [];
+
+const realAbuseService = new AiAbuseService(db, apiSecurityConfig);
+
+const mockAiClient = {
+  models: {
+    generateContent: async () => {
+      providerCalls += 1;
+      providerStarted?.();
+      if (providerGate) await providerGate;
+      const error = providerErrors.shift();
+      if (error) throw error;
+      return { text: providerText };
+    },
+  },
+} as unknown as GoogleGenAI;
+
+const fakeAssessmentService = {
+  startAssessment: async () => {
+    assessmentCalls.push('generate');
+    return { assessmentId: 'test-assessment' };
+  },
+  restoreAssessment: async () => {
+    assessmentCalls.push('restore');
+    return null;
+  },
+  saveProgress: async () => {
+    assessmentCalls.push('progress');
+  },
+  gradeAssessment: async () => {
+    assessmentCalls.push('grade');
+    return { attemptId: 'test-attempt' };
+  },
+} as unknown as NonNullable<ServerDependencies['assessmentService']>;
+
+const fakeRoadmapDeletionService = {
+  deleteRoadmap: async (requester: { uid: string }, roadmapId: string) => {
+    deletionCalls.push({ uid: requester.uid, roadmapId });
+  },
+} as NonNullable<ServerDependencies['roadmapDeletionService']>;
+
+const apiAbuseService = {
+  reserve: async (userId: string, category: AiEndpointCategory) => {
+    reservationCalls.push({ userId, category });
+    if (nextProtectionError) {
+      const error = nextProtectionError;
+      nextProtectionError = null;
+      throw error;
+    }
+    if (useRealAbuseService) return realAbuseService.reserve(userId, category);
+    return {
+      release: async () => {
+        releasedReservations += 1;
+      },
+    };
+  },
+};
+
+const fakeVerifier = new ResourceUrlVerifier(apiSecurityConfig, {
+  resolve: async () => [{ address: '8.8.8.8', family: 4 }],
+  transport: async () => {
+    verifierCalls += 1;
+    return { statusCode: 200 };
+  },
+});
+
+async function clearCollections() {
+  for (const collectionName of [
+    'aiUsageDaily',
+    'aiConcurrencyLeases',
+    'roadmaps',
+    'topics',
+  ]) {
+    const snapshot = await db.collection(collectionName).get();
+    await Promise.all(snapshot.docs.map((document) => document.ref.delete()));
+  }
+}
+
+async function requestApi(
+  pathname: string,
+  token?: string,
+  body?: unknown,
+  method: 'POST' | 'DELETE' = 'POST',
+): Promise<Response> {
+  return fetch(`${apiBaseUrl}${pathname}`, {
+    method,
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+
+function makeAbuseConfig(overrides: Partial<AiSecurityConfig> = {}): AiSecurityConfig {
+  return {
+    ...baseSecurityConfig,
+    ...overrides,
+    endpoints: {
+      ...baseSecurityConfig.endpoints,
+      ...overrides.endpoints,
+    },
+  };
+}
+
+function makeVerifier(
+  options: {
+    config?: AiSecurityConfig;
+    resolve?: ResourceResolver;
+    transport?: ResourceTransport;
+  } = {},
+) {
+  const calls: Array<{
+    url: string;
+    method: 'HEAD' | 'GET';
+    address: string;
+    maxResponseBytes: number;
+  }> = [];
+  const resolver =
+    options.resolve ||
+    (async () => [{ address: '8.8.8.8', family: 4 as const }]);
+  const transport: ResourceTransport =
+    options.transport ||
+    (async (url, method, address, requestOptions) => {
+      calls.push({
+        url: url.href,
+        method,
+        address: address.address,
+        maxResponseBytes: requestOptions.maxResponseBytes,
+      });
+      return { statusCode: 200 };
+    });
+  return {
+    verifier: new ResourceUrlVerifier(options.config || baseSecurityConfig, {
+      resolve: resolver,
+      transport,
+    }),
+    calls,
+  };
+}
+
+before(async () => {
+  const app = await createApp({
+    firestore: db,
+    assessmentService: fakeAssessmentService,
+    roadmapDeletionService: fakeRoadmapDeletionService,
+    aiAbuseService: apiAbuseService,
+    getAiClient: () => mockAiClient,
+    verifyIdToken: async (token) => {
+      if (token === 'expired') {
+        throw Object.assign(new Error('invalid'), { code: 'auth/id-token-expired' });
+      }
+      return { uid: token, email: `${token}@example.test`, emailVerified: true };
+    },
+    resourceUrlVerifier: fakeVerifier,
+    securityConfig: apiSecurityConfig,
+    serveFrontend: false,
+  });
+  server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve, reject) => {
+    server.once('listening', resolve);
+    server.once('error', reject);
+  });
+  const address = server.address() as AddressInfo;
+  apiBaseUrl = `http://127.0.0.1:${address.port}`;
+  apiFirestore = db;
+});
+
+after(async () => {
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()));
+  });
+  await clearCollections();
+  await deleteApp(adminApp);
+});
+
+beforeEach(async () => {
+  await clearCollections();
+  providerCalls = 0;
+  providerText = validRoadmapResponse;
+  providerErrors = [];
+  providerGate = null;
+  providerStarted = null;
+  useRealAbuseService = false;
+  nextProtectionError = null;
+  reservationCalls = [];
+  releasedReservations = 0;
+  assessmentCalls = [];
+  verifierCalls = 0;
+  deletionCalls = [];
+  apiSecurityConfig.userDailyUnits = 100;
+  apiSecurityConfig.globalDailyUnits = 20000;
+  apiSecurityConfig.globalRequestsPerWindow = 300;
+});
+
+test('public health is lightweight and protected AI routes reject unauthenticated callers', async () => {
+  const health = await fetch(`${apiBaseUrl}/api/health`);
+  assert.equal(health.status, 200);
+  assert.equal((await health.json()).ok, true);
+
+  const response = await requestApi('/api/ai/skill-roadmap', undefined, { skill: 'TypeScript' });
+  assert.equal(response.status, 401);
+  assert.equal(providerCalls, 0);
+  assert.equal(reservationCalls.length, 0);
+});
+
+test('invalid Firebase credentials are rejected before reserving quota or invoking Gemini', async () => {
+  const response = await requestApi('/api/ai/skill-roadmap', 'expired', {
+    skill: 'TypeScript',
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).code, 'INVALID_TOKEN');
+  assert.equal(providerCalls, 0);
+  assert.equal(reservationCalls.length, 0);
+});
+
+test('roadmap deletion requires authentication and uses the verified token UID', async () => {
+  const anonymous = await requestApi('/api/roadmaps/roadmap1', undefined, undefined, 'DELETE');
+  assert.equal(anonymous.status, 401);
+  assert.equal(deletionCalls.length, 0);
+
+  const response = await requestApi(
+    '/api/roadmaps/roadmap1',
+    'alice',
+    { userId: 'victim' },
+    'DELETE',
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(deletionCalls, [{ uid: 'alice', roadmapId: 'roadmap1' }]);
+});
+
+test('invalid request fields are rejected before reserving quota or invoking Gemini', async () => {
+  const response = await requestApi('/api/ai/skill-roadmap', 'alice', {
+    skill: 'TypeScript',
+    userId: 'victim',
+  });
+  assert.equal(response.status, 400);
+  assert.equal(providerCalls, 0);
+  assert.equal(reservationCalls.length, 0);
+});
+
+test('API returns structured 429 responses and does not invoke Gemini when denied', async () => {
+  nextProtectionError = new AiProtectionError(
+    'RATE_LIMITED',
+    'Too many requests. Please try again shortly.',
+    42,
+    'skill-roadmap',
+  );
+  const response = await requestApi('/api/ai/skill-roadmap', 'alice', { skill: 'TypeScript' });
+  const data = await response.json();
+
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get('retry-after'), '42');
+  assert.equal(data.code, 'RATE_LIMITED');
+  assert.equal(data.retryAfterSeconds, 42);
+  assert.equal(data.category, 'skill-roadmap');
+  assert.equal(providerCalls, 0);
+});
+
+test('authenticated requests use the verified UID and release concurrency reservations', async () => {
+  const response = await requestApi('/api/ai/skill-roadmap', 'alice', { skill: 'TypeScript' });
+  assert.equal(response.status, 200);
+  assert.equal(reservationCalls[0].userId, 'alice');
+  assert.equal(reservationCalls[0].category, 'skill-roadmap');
+  assert.equal(releasedReservations, 1);
+});
+
+test('provider failures return safe errors and release reservations', async () => {
+  providerErrors = [Object.assign(new Error('private prompt and credential details'), { status: 400 })];
+  const response = await requestApi('/api/ai/skill-roadmap', 'alice', { skill: 'TypeScript' });
+  const data = await response.json();
+  assert.equal(response.status, 502);
+  assert.equal(data.error, 'AI generation failed. Please try again.');
+  assert.equal(data.error.includes('private prompt'), false);
+  assert.equal(releasedReservations, 1);
+});
+
+test('malformed Gemini output is rejected with a safe response', async () => {
+  providerText = JSON.stringify({ title: 'Invalid roadmap', stages: [] });
+  const response = await requestApi('/api/ai/skill-roadmap', 'alice', { skill: 'TypeScript' });
+  const data = await response.json();
+  assert.equal(response.status, 502);
+  assert.equal(data.code, 'AI_PROVIDER_ERROR');
+  assert.equal(data.error.includes('Invalid roadmap'), false);
+  assert.equal(releasedReservations, 1);
+});
+
+test('assessment restoration, draft saving, and grading stay independent of AI quotas', async () => {
+  nextProtectionError = new AiProtectionError(
+    'QUOTA_EXCEEDED',
+    'Your AI generation limit has been reached. Please try again later.',
+    3600,
+    'skill-roadmap',
+  );
+  const restore = await requestApi('/api/assessments/restore', 'alice', { topicId: 'topic1' });
+  const progress = await requestApi('/api/assessments/progress', 'alice', {
+    assessmentId: 'assessment1',
+    answers: { q_1: 1 },
+  });
+  const grade = await requestApi('/api/assessments/grade', 'alice', {
+    assessmentId: 'assessment1',
+    answers: { q_1: 1 },
+  });
+
+  assert.equal(restore.status, 200);
+  assert.equal(progress.status, 200);
+  assert.equal(grade.status, 200);
+  assert.deepEqual(assessmentCalls, ['restore', 'progress', 'grade']);
+  assert.equal(reservationCalls.length, 0);
+});
+
+test('invalid and oversized PDF payloads never reach Gemini', async () => {
+  const malformed = await requestApi('/api/ai/extract-syllabus', 'alice', {
+    subjectName: 'Mathematics',
+    pdfMimeType: 'application/pdf',
+    pdfBase64: Buffer.from('not a PDF').toString('base64'),
+  });
+  assert.equal(malformed.status, 400);
+  assert.equal(providerCalls, 0);
+
+  const maxEncodedLength = 4 * Math.ceil(MAX_SYLLABUS_PDF_BYTES / 3);
+  const oversized = await requestApi('/api/ai/extract-syllabus', 'alice', {
+    subjectName: 'Mathematics',
+    pdfMimeType: 'application/pdf',
+    pdfBase64: 'A'.repeat(maxEncodedLength + 4),
+  });
+  assert.equal(oversized.status, 413);
+  assert.equal(providerCalls, 0);
+});
+
+test('valid PDF and pasted syllabus input remain supported', async () => {
+  providerText = validSyllabusResponse;
+  const pdfResponse = await requestApi('/api/ai/extract-syllabus', 'alice', {
+    subjectName: 'Mathematics',
+    pdfMimeType: 'application/pdf',
+    pdfBase64: Buffer.from('%PDF-1.7\nsample').toString('base64'),
+  });
+  assert.equal(pdfResponse.status, 200);
+  assert.equal(providerCalls, 1);
+
+  const textResponse = await requestApi('/api/ai/extract-syllabus', 'bob', {
+    subjectName: 'Mathematics',
+    syllabusText: 'A legitimate text syllabus with at least twenty characters.',
+    pdfMimeType: 'application/pdf',
+  });
+  assert.equal(textResponse.status, 200);
+  assert.equal(providerCalls, 2);
+});
+
+test('AI Tutor loads learning context only after verifying roadmap and topic ownership', async () => {
+  await apiFirestore.collection('roadmaps').doc('roadmap1').set({
+    id: 'roadmap1',
+    userId: 'alice',
+    title: 'Private roadmap',
+    mode: 'skill',
+  });
+  await apiFirestore.collection('topics').doc('topic1').set({
+    id: 'topic1',
+    userId: 'alice',
+    roadmapId: 'roadmap1',
+    title: 'Private topic',
+    subtopics: Array.from({ length: 12 }, (_, index) => `Verified subtopic ${index + 1}`),
+    description: 'Trusted topic description.',
+  });
+  providerText = 'Tutor response';
+
+  const denied = await requestApi('/api/ai/assistant', 'bob', {
+    roadmapId: 'roadmap1',
+    topicId: 'topic1',
+    message: 'Explain this topic.',
+    history: [],
+  });
+  assert.equal(denied.status, 404);
+  assert.equal(providerCalls, 0);
+
+  const accepted = await requestApi('/api/ai/assistant', 'alice', {
+    roadmapId: 'roadmap1',
+    topicId: 'topic1',
+    subtopicTitle: 'Verified subtopic 12',
+    message: 'Explain this topic.',
+    history: [],
+  });
+  assert.equal(accepted.status, 200);
+  assert.equal((await accepted.json()).reply, 'Tutor response');
+  assert.equal(providerCalls, 1);
+});
+
+test('AI Tutor rejects forged subtopic context and bounds history before Gemini', async () => {
+  await apiFirestore.collection('roadmaps').doc('roadmap1').set({
+    id: 'roadmap1',
+    userId: 'alice',
+    title: 'Private roadmap',
+    mode: 'academic',
+  });
+  await apiFirestore.collection('topics').doc('topic1').set({
+    id: 'topic1',
+    userId: 'alice',
+    roadmapId: 'roadmap1',
+    title: 'Private topic',
+    subtopics: ['Verified subtopic'],
+  });
+  const forged = await requestApi('/api/ai/assistant', 'alice', {
+    roadmapId: 'roadmap1',
+    topicId: 'topic1',
+    subtopicTitle: 'Unrelated private lesson',
+    message: 'Explain this topic.',
+    history: [],
+  });
+  assert.equal(forged.status, 400);
+  assert.equal(providerCalls, 0);
+
+  const tooMuchHistory = await requestApi('/api/ai/assistant', 'alice', {
+    roadmapId: 'roadmap1',
+    topicId: 'topic1',
+    message: 'Explain this topic.',
+    history: Array.from({ length: 9 }, () => ({ role: 'user', text: 'Recent question' })),
+  });
+  assert.equal(tooMuchHistory.status, 400);
+  assert.equal(providerCalls, 0);
+});
+
+test('resource recommendation API exposes safe verification detail without direct network access', async () => {
+  providerText = JSON.stringify({
+    resources: [
+      {
+        title: 'Reference',
+        resourceType: 'documentation',
+        platform: 'Example',
+        url: 'https://example.com/docs',
+        relevantTopic: 'Types',
+        description: 'A useful reference.',
+      },
+    ],
+  });
+  const response = await requestApi('/api/ai/topic-resources', 'alice', {
+    subjectOrSkill: 'TypeScript',
+    topicTitle: 'Types',
+    subtopics: ['Primitive types'],
+  });
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.resources[0].verificationStatus, 'verified');
+  assert.equal(data.resources[0].verificationDetail, 'reachable');
+  assert.equal(verifierCalls, 1);
+});
+
+test('distributed reservations enforce per-user limits across service instances', async () => {
+  const config = makeAbuseConfig({
+    geminiMaxRetries: 0,
+    userConcurrency: 2,
+    userDailyUnits: 100,
+    endpoints: {
+      ...baseSecurityConfig.endpoints,
+      'skill-roadmap': { requestsPerWindow: 1, unitsPerRequest: 2 },
+    },
+  });
+  const instanceA = new AiAbuseService(db, config);
+  const instanceB = new AiAbuseService(db, config);
+  const first = await instanceA.reserve('same-user', 'skill-roadmap');
+  await first.release();
+
+  await assert.rejects(
+    instanceB.reserve('same-user', 'skill-roadmap'),
+    (error: unknown) =>
+      error instanceof AiProtectionError &&
+      error.code === 'RATE_LIMITED' &&
+      error.retryAfterSeconds > 0,
+  );
+  const otherUser = await instanceB.reserve('other-user', 'skill-roadmap');
+  await otherUser.release();
+});
+
+test('atomic daily quotas and application-wide budgets hold under concurrent reservations', async () => {
+  const config = makeAbuseConfig({
+    geminiMaxRetries: 0,
+    userConcurrency: 2,
+    globalConcurrency: 5,
+    userDailyUnits: 3,
+    globalDailyUnits: 100,
+    endpoints: {
+      ...baseSecurityConfig.endpoints,
+      'skill-roadmap': { requestsPerWindow: 10, unitsPerRequest: 2 },
+    },
+  });
+  const instanceA = new AiAbuseService(db, config);
+  const instanceB = new AiAbuseService(db, config);
+  const outcomes = await Promise.allSettled([
+    instanceA.reserve('same-user', 'skill-roadmap'),
+    instanceB.reserve('same-user', 'skill-roadmap'),
+  ]);
+  const successes = outcomes.filter(
+    (outcome): outcome is PromiseFulfilledResult<Awaited<ReturnType<AiAbuseService['reserve']>>> =>
+      outcome.status === 'fulfilled',
+  );
+  const failures = outcomes.filter((outcome) => outcome.status === 'rejected');
+  assert.equal(successes.length, 1);
+  assert.equal(failures.length, 1);
+  const failure = (failures[0] as PromiseRejectedResult).reason;
+  assert.ok(failure instanceof AiProtectionError);
+  assert.equal(failure.code, 'QUOTA_EXCEEDED');
+  await successes[0].value.release();
+
+  await clearCollections();
+  const globalConfig = makeAbuseConfig({
+    geminiMaxRetries: 0,
+    globalDailyUnits: 2,
+    endpoints: {
+      ...baseSecurityConfig.endpoints,
+      'skill-roadmap': { requestsPerWindow: 10, unitsPerRequest: 2 },
+    },
+  });
+  const globalA = new AiAbuseService(db, globalConfig);
+  const globalB = new AiAbuseService(db, globalConfig);
+  const firstGlobal = await globalA.reserve('student-a', 'skill-roadmap');
+  await firstGlobal.release();
+  await assert.rejects(
+    globalB.reserve('student-b', 'skill-roadmap'),
+    (error: unknown) => error instanceof AiProtectionError && error.code === 'QUOTA_EXCEEDED',
+  );
+});
+
+test('concurrency leases are shared across instances and released after failures', async () => {
+  const config = makeAbuseConfig({
+    userConcurrency: 1,
+    userDailyUnits: 100,
+    endpoints: {
+      ...baseSecurityConfig.endpoints,
+      'skill-roadmap': { requestsPerWindow: 10, unitsPerRequest: 1 },
+    },
+  });
+  const instanceA = new AiAbuseService(db, config);
+  const instanceB = new AiAbuseService(db, config);
+  const first = await instanceA.reserve('same-user', 'skill-roadmap');
+  await assert.rejects(
+    instanceB.reserve('same-user', 'skill-roadmap'),
+    (error: unknown) => error instanceof AiProtectionError && error.code === 'CONCURRENT_LIMIT',
+  );
+  await first.release();
+  const afterFailure = await instanceB.reserve('same-user', 'skill-roadmap');
+  await afterFailure.release();
+});
+
+test('application-wide rate and concurrency controls apply across users and instances', async () => {
+  const rateConfig = makeAbuseConfig({
+    geminiMaxRetries: 0,
+    globalRequestsPerWindow: 1,
+    endpoints: {
+      ...baseSecurityConfig.endpoints,
+      'skill-roadmap': { requestsPerWindow: 10, unitsPerRequest: 1 },
+    },
+  });
+  const rateA = new AiAbuseService(db, rateConfig);
+  const rateB = new AiAbuseService(db, rateConfig);
+  const firstRate = await rateA.reserve('student-a', 'skill-roadmap');
+  await firstRate.release();
+  await assert.rejects(
+    rateB.reserve('student-b', 'skill-roadmap'),
+    (error: unknown) =>
+      error instanceof AiProtectionError &&
+      error.code === 'RATE_LIMITED' &&
+      error.retryAfterSeconds > 0,
+  );
+
+  await clearCollections();
+  const concurrencyConfig = makeAbuseConfig({
+    geminiMaxRetries: 0,
+    globalConcurrency: 1,
+    userConcurrency: 2,
+    endpoints: {
+      ...baseSecurityConfig.endpoints,
+      'skill-roadmap': { requestsPerWindow: 10, unitsPerRequest: 1 },
+    },
+  });
+  const concurrencyA = new AiAbuseService(db, concurrencyConfig);
+  const concurrencyB = new AiAbuseService(db, concurrencyConfig);
+  const firstLease = await concurrencyA.reserve('student-a', 'skill-roadmap');
+  await assert.rejects(
+    concurrencyB.reserve('student-b', 'skill-roadmap'),
+    (error: unknown) =>
+      error instanceof AiProtectionError && error.code === 'CONCURRENT_LIMIT',
+  );
+  await firstLease.release();
+});
+
+test('default weighted budget covers a representative learning workflow', async () => {
+  const config = makeAbuseConfig({ geminiMaxRetries: 2 });
+  const abuseService = new AiAbuseService(db, config);
+  const userId = 'quota-workflow-user';
+  const categories: AiEndpointCategory[] = [
+    'skill-roadmap',
+    'topic-content',
+    'topic-resources',
+    'assessment-generation',
+    'assessment-generation',
+    'ai-tutor',
+    'ai-tutor',
+    'ai-tutor',
+  ];
+
+  for (const category of categories) {
+    const reservation = await abuseService.reserve(userId, category);
+    await reservation.release();
+  }
+
+  const day = new Date().toISOString().slice(0, 10);
+  const userHash = createHash('sha256').update(userId).digest('hex');
+  const usageRef = db.collection('aiUsageDaily').doc(`user_${day}_${userHash}`);
+  assert.equal((await usageRef.get()).data()?.units, 84);
+
+  for (let index = 0; index < 5; index += 1) {
+    const reservation = await abuseService.reserve(userId, 'ai-tutor');
+    await reservation.release();
+  }
+  assert.equal((await usageRef.get()).data()?.units, 99);
+  await assert.rejects(
+    abuseService.reserve(userId, 'ai-tutor'),
+    (error: unknown) => error instanceof AiProtectionError && error.code === 'QUOTA_EXCEEDED',
+  );
+  assert.equal((await usageRef.get()).data()?.units, 99);
+});
+
+test('worst-case bounded retries are charged before provider invocation', async () => {
+  useRealAbuseService = true;
+  apiSecurityConfig.userDailyUnits = 3;
+  apiSecurityConfig.endpoints['skill-roadmap'] = {
+    requestsPerWindow: 10,
+    unitsPerRequest: 1,
+  };
+  providerErrors = [
+    Object.assign(new Error('temporary provider failure'), { status: 503 }),
+    Object.assign(new Error('temporary provider failure'), { status: 503 }),
+  ];
+
+  const first = await requestApi('/api/ai/skill-roadmap', 'alice', { skill: 'TypeScript' });
+  assert.equal(first.status, 200);
+  assert.equal(providerCalls, 3);
+
+  const second = await requestApi('/api/ai/skill-roadmap', 'alice', { skill: 'TypeScript' });
+  assert.equal(second.status, 429);
+  assert.equal(providerCalls, 3);
+
+  const userHash = createHash('sha256').update('alice').digest('hex');
+  const day = new Date().toISOString().slice(0, 10);
+  const usage = await db.collection('aiUsageDaily').doc(`user_${day}_${userHash}`).get();
+  assert.equal(usage.data()?.units, 3);
+});
+
+test('valid public HTTP and HTTPS destinations are checked using pinned addresses', async () => {
+  const { verifier, calls } = makeVerifier();
+  const http = await verifier.verify('http://example.com/page');
+  const https = await verifier.verify('https://example.com/page');
+  assert.equal(http.detail, 'reachable');
+  assert.equal(https.detail, 'reachable');
+  assert.deepEqual(calls.map((call) => call.method), ['HEAD', 'HEAD']);
+  assert.deepEqual(calls.map((call) => call.address), ['8.8.8.8', '8.8.8.8']);
+});
+
+test('malformed URLs, unsupported protocols, credentials, internal hosts, and ports are rejected', async () => {
+  const { verifier, calls } = makeVerifier();
+  for (const value of [
+    'not a URL',
+    'ftp://example.com/file',
+    'https://user:password@example.com/',
+    'http://localhost/',
+    'http://service.internal/',
+    'https://example.com:8443/',
+  ]) {
+    const result = await verifier.verify(value);
+    assert.ok(
+      result.detail === 'invalid_url' || result.detail === 'unsafe_destination',
+      `${value} should be rejected`,
+    );
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('loopback, private, link-local, metadata, multicast, unspecified, and reserved IPv4 are rejected', async () => {
+  const { verifier, calls } = makeVerifier();
+  for (const address of [
+    '127.0.0.1',
+    '10.0.0.1',
+    '172.16.0.1',
+    '192.168.1.1',
+    '169.254.169.254',
+    '0.0.0.0',
+    '224.0.0.1',
+    '192.0.2.1',
+    '198.18.0.1',
+    '255.255.255.255',
+  ]) {
+    assert.equal((await verifier.verify(`http://${address}/`)).detail, 'unsafe_destination');
+  }
+  for (const alternate of ['0177.0.0.1', '2130706433', '0x7f000001']) {
+    assert.equal(
+      (await verifier.verify(`http://${alternate}/`)).detail,
+      'unsafe_destination',
+    );
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('IPv6 loopback, unique-local, link-local, multicast, reserved, and mapped private addresses are rejected', async () => {
+  const { verifier, calls } = makeVerifier();
+  for (const address of [
+    '[::1]',
+    '[fc00::1]',
+    '[fe80::1]',
+    '[ff02::1]',
+    '[2001:db8::1]',
+    '[::ffff:127.0.0.1]',
+    '[::ffff:10.0.0.1]',
+  ]) {
+    assert.equal((await verifier.verify(`https://${address}/`)).detail, 'unsafe_destination');
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('DNS errors and empty DNS answers fail closed without outbound requests', async () => {
+  const dnsFailure = makeVerifier({
+    resolve: async () => {
+      throw new Error('DNS unavailable');
+    },
+  });
+  assert.equal((await dnsFailure.verifier.verify('https://example.com/')).detail, 'temporarily_unavailable');
+  assert.equal(dnsFailure.calls.length, 0);
+
+  const noAddresses = makeVerifier({ resolve: async () => [] });
+  assert.equal((await noAddresses.verifier.verify('https://example.com/')).detail, 'inconclusive');
+  assert.equal(noAddresses.calls.length, 0);
+});
+
+test('hostnames resolving to private or mixed public/private addresses are blocked before transport', async () => {
+  const privateAddress = makeVerifier({
+    resolve: async () => [{ address: '10.0.0.5', family: 4 }],
+  });
+  const mixedAddresses = makeVerifier({
+    resolve: async () => [
+      { address: '8.8.8.8', family: 4 },
+      { address: 'fd00::1', family: 6 },
+    ],
+  });
+  assert.equal(
+    (await privateAddress.verifier.verify('https://example.com/')).detail,
+    'unsafe_destination',
+  );
+  assert.equal(
+    (await mixedAddresses.verifier.verify('https://example.com/')).detail,
+    'unsafe_destination',
+  );
+  assert.equal(privateAddress.calls.length, 0);
+  assert.equal(mixedAddresses.calls.length, 0);
+});
+
+test('public IPv6 destinations are supported', async () => {
+  const { verifier, calls } = makeVerifier({
+    resolve: async () => [{ address: '2606:4700:4700::1111', family: 6 }],
+  });
+  const result = await verifier.verify('https://example.com/');
+  assert.equal(result.detail, 'reachable');
+  assert.equal(calls[0].address, '2606:4700:4700::1111');
+});
+
+test('relative redirects are revalidated and followed with a freshly pinned destination', async () => {
+  const calls: string[] = [];
+  const verifier = new ResourceUrlVerifier(baseSecurityConfig, {
+    resolve: async () => [{ address: '8.8.8.8', family: 4 }],
+    transport: async (url) => {
+      calls.push(url.href);
+      return calls.length === 1
+        ? { statusCode: 302, location: '/docs' }
+        : { statusCode: 200 };
+    },
+  });
+  const result = await verifier.verify('https://example.com/start');
+  assert.equal(result.detail, 'reachable');
+  assert.equal(result.redirects, 1);
+  assert.deepEqual(calls, ['https://example.com/start', 'https://example.com/docs']);
+});
+
+test('redirects to unsafe hosts are rejected before making a second request', async () => {
+  let requests = 0;
+  const verifier = new ResourceUrlVerifier(baseSecurityConfig, {
+    resolve: async () => [{ address: '8.8.8.8', family: 4 }],
+    transport: async () => {
+      requests += 1;
+      return { statusCode: 302, location: 'http://127.0.0.1/admin' };
+    },
+  });
+  const result = await verifier.verify('https://example.com/');
+  assert.equal(result.detail, 'unsafe_destination');
+  assert.equal(requests, 1);
+});
+
+test('redirect hostnames are resolved again before the redirected request', async () => {
+  let resolutionCount = 0;
+  let requestCount = 0;
+  const verifier = new ResourceUrlVerifier(baseSecurityConfig, {
+    resolve: async () => {
+      resolutionCount += 1;
+      return resolutionCount === 1
+        ? [{ address: '8.8.8.8', family: 4 }]
+        : [{ address: '10.0.0.7', family: 4 }];
+    },
+    transport: async () => {
+      requestCount += 1;
+      return { statusCode: 302, location: 'https://next.pathcraft-demo.net/docs' };
+    },
+  });
+  assert.equal(
+    (await verifier.verify('https://first.pathcraft-demo.net/')).detail,
+    'unsafe_destination',
+  );
+  assert.equal(resolutionCount, 2);
+  assert.equal(requestCount, 1);
+});
+
+test('redirect loops and redirect-limit exhaustion are inconclusive', async () => {
+  let loopRequests = 0;
+  const loopVerifier = new ResourceUrlVerifier(baseSecurityConfig, {
+    resolve: async () => [{ address: '8.8.8.8', family: 4 }],
+    transport: async () => {
+      loopRequests += 1;
+      return { statusCode: 302, location: '/' };
+    },
+  });
+  const loop = await loopVerifier.verify('https://example.com/');
+  assert.equal(loop.detail, 'inconclusive');
+  assert.equal(loopRequests, 1);
+
+  let redirectRequests = 0;
+  const limitedConfig = makeAbuseConfig({ resourceMaxRedirects: 1 });
+  const limitVerifier = new ResourceUrlVerifier(limitedConfig, {
+    resolve: async () => [{ address: '8.8.8.8', family: 4 }],
+    transport: async () => {
+      redirectRequests += 1;
+      return { statusCode: 302, location: `/hop-${redirectRequests + 1}` };
+    },
+  });
+  const limited = await limitVerifier.verify('https://example.com/start');
+  assert.equal(limited.detail, 'inconclusive');
+  assert.equal(redirectRequests, 2);
+});
+
+test('DNS rebinding cannot change the pinned outbound address after validation', async () => {
+  let resolutions = 0;
+  const addressesUsed: string[] = [];
+  const verifier = new ResourceUrlVerifier(baseSecurityConfig, {
+    resolve: async () => {
+      resolutions += 1;
+      return resolutions === 1
+        ? [{ address: '8.8.8.8', family: 4 }]
+        : [{ address: '127.0.0.1', family: 4 }];
+    },
+    transport: async (_url, _method, address) => {
+      addressesUsed.push(address.address);
+      return { statusCode: 200 };
+    },
+  });
+  assert.equal((await verifier.verify('https://example.com/')).detail, 'reachable');
+  assert.equal(resolutions, 1);
+  assert.deepEqual(addressesUsed, ['8.8.8.8']);
+});
+
+test('timeouts, response bounds, and verifier concurrency are enforced', async () => {
+  const timeoutVerifier = new ResourceUrlVerifier(
+    makeAbuseConfig({ resourceTimeoutMs: 250, resourceConnectTimeoutMs: 100 }),
+    {
+      resolve: async () => [{ address: '8.8.8.8', family: 4 }],
+      transport: async () => new Promise<ResourceHttpResponse>(() => {}),
+    },
+  );
+  assert.equal(
+    (await timeoutVerifier.verify('https://example.com/')).detail,
+    'timeout',
+  );
+
+  const boundedConfig = makeAbuseConfig({
+    resourceMaxResponseBytes: 2048,
+    resourceConcurrency: 1,
+  });
+  const boundedCalls: Array<{ method: string; maxResponseBytes: number }> = [];
+  let allowFirstRequest!: () => void;
+  let signalFirstRequest!: () => void;
+  const firstRequestStarted = new Promise<void>((resolve) => {
+    signalFirstRequest = resolve;
+  });
+  const waitForFirstRequest = new Promise<void>((resolve) => {
+    allowFirstRequest = resolve;
+  });
+  const verifier = new ResourceUrlVerifier(boundedConfig, {
+    resolve: async () => [{ address: '8.8.8.8', family: 4 }],
+    transport: async (_url, method, _address, options) => {
+      boundedCalls.push({ method, maxResponseBytes: options.maxResponseBytes });
+      if (method === 'HEAD') {
+        signalFirstRequest();
+        await waitForFirstRequest;
+        return { statusCode: 405 };
+      }
+      return { statusCode: 206 };
+    },
+  });
+
+  const first = verifier.verify('https://example.com/bounded');
+  await firstRequestStarted;
+  assert.equal(
+    (await verifier.verify('https://example.com/second')).detail,
+    'inconclusive',
+  );
+  allowFirstRequest();
+  assert.equal((await first).detail, 'reachable');
+  assert.deepEqual(boundedCalls, [
+    { method: 'HEAD', maxResponseBytes: 2048 },
+    { method: 'GET', maxResponseBytes: 2048 },
+  ]);
+});
+
+test('verification cancellation stops in-flight work and releases a concurrency slot', async () => {
+  const config = makeAbuseConfig({ resourceConcurrency: 1 });
+  const controller = new AbortController();
+  let calls = 0;
+  const verifier = new ResourceUrlVerifier(config, {
+    resolve: async () => [{ address: '8.8.8.8', family: 4 }],
+    transport: async (_url, _method, _address, options) =>
+      new Promise<ResourceHttpResponse>((_resolve, reject) => {
+        calls += 1;
+        if (calls === 1) {
+          options.signal.addEventListener('abort', () => reject(new Error('aborted')), {
+            once: true,
+          });
+        } else {
+          _resolve({ statusCode: 200 });
+        }
+      }),
+  });
+  const pending = verifier.verify('https://example.com/', { signal: controller.signal });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  controller.abort();
+  assert.equal((await pending).detail, 'inconclusive');
+  assert.equal((await verifier.verify('https://example.com/')).detail, 'reachable');
+  assert.equal(calls, 2);
+
+  const alreadyAborted = new AbortController();
+  alreadyAborted.abort();
+  assert.equal(
+    (await verifier.verify('https://example.com/', { signal: alreadyAborted.signal })).detail,
+    'inconclusive',
+  );
+  assert.equal(calls, 2);
+});
+
+test('PDF validation checks MIME, canonical base64, size, and signature', () => {
+  const validPdf = {
+    subjectName: 'Mathematics',
+    pdfMimeType: 'application/pdf',
+    pdfBase64: Buffer.from('%PDF-1.7\ncontent').toString('base64'),
+  };
+  assert.equal(getRequestValidationFailure('/api/ai/extract-syllabus', validPdf), null);
+  assert.equal(
+    getRequestValidationFailure('/api/ai/extract-syllabus', {
+      ...validPdf,
+      pdfMimeType: 'application/octet-stream',
+    })?.code,
+    'INVALID_PDF',
+  );
+  assert.equal(
+    getRequestValidationFailure('/api/ai/extract-syllabus', {
+      ...validPdf,
+      pdfBase64: Buffer.from('text file').toString('base64'),
+    })?.code,
+    'INVALID_PDF',
+  );
+});
+
+test('request validation bounds skill, topic, and assessment inputs and rejects extra fields', () => {
+  assert.equal(
+    getRequestValidationFailure('/api/ai/skill-roadmap', {
+      skill: 'TypeScript',
+      skillLevel: 'Beginner',
+    }),
+    null,
+  );
+  assert.equal(
+    getRequestValidationFailure('/api/ai/skill-roadmap', {
+      skill: 'TypeScript',
+      isAdmin: true,
+    })?.code,
+    'INVALID_INPUT',
+  );
+  assert.equal(
+    getRequestValidationFailure('/api/ai/generate-assessment', {
+      topicId: '../private',
+      questionCount: 5,
+    })?.code,
+    'INVALID_INPUT',
+  );
+  assert.equal(
+    getRequestValidationFailure('/api/assessments/grade', {
+      assessmentId: 'assessment1',
+      answers: { q_1: 9 },
+    })?.code,
+    'INVALID_INPUT',
+  );
+});

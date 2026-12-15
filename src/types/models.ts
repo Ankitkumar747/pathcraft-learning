@@ -36,6 +36,8 @@ export interface Roadmap {
   preferredLanguage?: string;
   syllabusFileName?: string;
   syllabusStorageUrl?: string;
+  syllabusStoragePath?: string;
+  deletionStatus?: 'deleting' | 'cleanup_pending';
   totalTopics: number;
   completedTopics: number;
   progressPercent: number;
@@ -139,19 +141,6 @@ export interface AssessmentQuestion {
   questionType: string;
   options: string[];
   conceptTag: string;
-}
-
-export interface Assessment {
-  id: string;
-  userId: string;
-  roadmapId: string;
-  topicId: string;
-  topicTitle: string;
-  passingScore: number;
-  questionsCount: number;
-  questions: AssessmentQuestion[];
-  answerToken: string;
-  createdAt?: unknown;
 }
 
 export interface GradedQuestionResult {

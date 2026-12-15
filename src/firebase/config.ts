@@ -1,31 +1,25 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { BOOTSTRAPPED_ADMIN_EMAIL } from '../constants/admin';
 
-const appConfig = {
+export const firebaseEmulatorsEnabled =
+  import.meta.env.DEV && import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true';
+
+export const appConfig = {
   ...firebaseConfig,
-  ...(typeof window !== 'undefined' && window.location.hostname === 'pathcraft-learning.vercel.app'
+  ...(firebaseEmulatorsEnabled
+    ? {
+        projectId: 'demo-pathcraft',
+        authDomain: 'demo-pathcraft.firebaseapp.com',
+        storageBucket: 'demo-pathcraft.appspot.com',
+      }
+    : {}),
+  ...(typeof window !== 'undefined' &&
+  !firebaseEmulatorsEnabled &&
+  window.location.hostname === 'pathcraft-learning.vercel.app'
     ? { authDomain: window.location.hostname }
     : {}),
 };
-const app = initializeApp(appConfig);
-export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const storage = getStorage(app);
-export const googleProvider = new GoogleAuthProvider();
+export const app = initializeApp(appConfig);
 
-export const BOOTSTRAPPED_ADMIN_EMAIL = 'emailankitkumar747@gmail.com';
-
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration: the client is offline.');
-    }
-  }
-}
-
-void testConnection();
+export { BOOTSTRAPPED_ADMIN_EMAIL };

@@ -1,33 +1,115 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { RoadmapCreationDraftProvider } from './context/RoadmapCreationDraftContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { LoadingSkeleton } from './components/LoadingSkeleton';
 import { ProtectedRoute } from './routes/ProtectedRoute';
 
-import { LandingPage } from './pages/LandingPage';
-import { LoginPage } from './pages/LoginPage';
-import { AdminLoginPage } from './pages/AdminLoginPage';
-import { SignupPage } from './pages/SignupPage';
-import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+const LandingPage = lazy(() =>
+  import('./pages/LandingPage').then(({ LandingPage }) => ({ default: LandingPage })),
+);
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then(({ LoginPage }) => ({ default: LoginPage })),
+);
+const AdminLoginPage = lazy(() =>
+  import('./pages/AdminLoginPage').then(({ AdminLoginPage }) => ({ default: AdminLoginPage })),
+);
+const SignupPage = lazy(() =>
+  import('./pages/SignupPage').then(({ SignupPage }) => ({ default: SignupPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/ForgotPasswordPage').then(({ ForgotPasswordPage }) => ({
+    default: ForgotPasswordPage,
+  })),
+);
+const StudentDashboardPage = lazy(() =>
+  import('./pages/StudentDashboardPage').then(({ StudentDashboardPage }) => ({
+    default: StudentDashboardPage,
+  })),
+);
+const CreateRoadmapHubPage = lazy(() =>
+  import('./pages/CreateRoadmapHubPage').then(({ CreateRoadmapHubPage }) => ({
+    default: CreateRoadmapHubPage,
+  })),
+);
+const RoadmapTemplateLibraryPage = lazy(() =>
+  import('./pages/RoadmapTemplateLibraryPage').then(({ RoadmapTemplateLibraryPage }) => ({
+    default: RoadmapTemplateLibraryPage,
+  })),
+);
+const CreateSkillRoadmapPage = lazy(() =>
+  import('./pages/CreateSkillRoadmapPage').then(({ CreateSkillRoadmapPage }) => ({
+    default: CreateSkillRoadmapPage,
+  })),
+);
+const CreateSyllabusRoadmapPage = lazy(() =>
+  import('./pages/CreateSyllabusRoadmapPage').then(({ CreateSyllabusRoadmapPage }) => ({
+    default: CreateSyllabusRoadmapPage,
+  })),
+);
+const RoadmapViewPage = lazy(() =>
+  import('./pages/RoadmapViewPage').then(({ RoadmapViewPage }) => ({
+    default: RoadmapViewPage,
+  })),
+);
+const TopicLearningPage = lazy(() =>
+  import('./pages/TopicLearningPage').then(({ TopicLearningPage }) => ({
+    default: TopicLearningPage,
+  })),
+);
+const TopicAssessmentPage = lazy(() =>
+  import('./pages/TopicAssessmentPage').then(({ TopicAssessmentPage }) => ({
+    default: TopicAssessmentPage,
+  })),
+);
+const AssistantPage = lazy(() =>
+  import('./pages/AssistantPage').then(({ AssistantPage }) => ({ default: AssistantPage })),
+);
+const ProfilePage = lazy(() =>
+  import('./pages/ProfilePage').then(({ ProfilePage }) => ({ default: ProfilePage })),
+);
+const AdminOverviewPage = lazy(() =>
+  import('./pages/admin/AdminOverviewPage').then(({ AdminOverviewPage }) => ({
+    default: AdminOverviewPage,
+  })),
+);
+const AdminUsersPage = lazy(() =>
+  import('./pages/admin/AdminUsersPage').then(({ AdminUsersPage }) => ({
+    default: AdminUsersPage,
+  })),
+);
+const AdminTemplatesPage = lazy(() =>
+  import('./pages/admin/AdminTemplatesPage').then(({ AdminTemplatesPage }) => ({
+    default: AdminTemplatesPage,
+  })),
+);
+const AdminResourcesPage = lazy(() =>
+  import('./pages/admin/AdminResourcesPage').then(({ AdminResourcesPage }) => ({
+    default: AdminResourcesPage,
+  })),
+);
+const AdminTopicsPage = lazy(() =>
+  import('./pages/admin/AdminTopicsPage').then(({ AdminTopicsPage }) => ({
+    default: AdminTopicsPage,
+  })),
+);
+const AdminReportsPage = lazy(() =>
+  import('./pages/admin/AdminReportsPage').then(({ AdminReportsPage }) => ({
+    default: AdminReportsPage,
+  })),
+);
 
-import { StudentDashboardPage } from './pages/StudentDashboardPage';
-import { CreateRoadmapHubPage } from './pages/CreateRoadmapHubPage';
-import { RoadmapTemplateLibraryPage } from './pages/RoadmapTemplateLibraryPage';
-import { CreateSkillRoadmapPage } from './pages/CreateSkillRoadmapPage';
-import { CreateSyllabusRoadmapPage } from './pages/CreateSyllabusRoadmapPage';
-import { RoadmapViewPage } from './pages/RoadmapViewPage';
-import { TopicLearningPage } from './pages/TopicLearningPage';
-import { TopicAssessmentPage } from './pages/TopicAssessmentPage';
-import { AssistantPage } from './pages/AssistantPage';
-import { ProfilePage } from './pages/ProfilePage';
-
-import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
-import { AdminUsersPage } from './pages/admin/AdminUsersPage';
-import { AdminTemplatesPage } from './pages/admin/AdminTemplatesPage';
-import { AdminResourcesPage } from './pages/admin/AdminResourcesPage';
-import { AdminTopicsPage } from './pages/admin/AdminTopicsPage';
-import { AdminReportsPage } from './pages/admin/AdminReportsPage';
+function RouteLoadingFallback() {
+  return (
+    <div className="min-h-screen bg-slate-50 p-8 dark:bg-slate-950">
+      <div className="mx-auto max-w-4xl">
+        <LoadingSkeleton rows={4} />
+      </div>
+    </div>
+  );
+}
 
 export default function App() {
   return (
@@ -36,7 +118,8 @@ export default function App() {
         <AuthProvider>
           <RoadmapCreationDraftProvider>
             <BrowserRouter>
-              <Routes>
+              <Suspense fallback={<RouteLoadingFallback />}>
+                <Routes>
               {/* Public Routes */}
               <Route path="/" element={<LandingPage />} />
               <Route path="/login" element={<LoginPage />} />
@@ -185,7 +268,8 @@ export default function App() {
               />
 
               <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
+                </Routes>
+              </Suspense>
             </BrowserRouter>
           </RoadmapCreationDraftProvider>
         </AuthProvider>

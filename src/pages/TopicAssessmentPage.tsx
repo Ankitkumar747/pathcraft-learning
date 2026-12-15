@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -26,8 +26,6 @@ import {
   ensureTopicSubtopics,
   getRoadmapWithTopics,
   getTopicAttempts,
-  recordAssessmentOutcome,
-  saveGeneratedAssessment,
   saveTopicResources,
 } from '../services/firestoreService';
 import type {
@@ -73,8 +71,9 @@ export function TopicAssessmentPage() {
   const [passingScore, setPassingScore] = useState(70);
   const [assessmentId, setAssessmentId] = useState<string | null>(null);
   const [questions, setQuestions] = useState<AssessmentQuestion[]>([]);
-  const [answerToken, setAnswerToken] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const answersRef = useRef<Record<string, number>>({});
+  const progressSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [reviewLaterIds, setReviewLaterIds] = useState<Set<string>>(new Set());
   const [submitDialogOpen, setSubmitDialogOpen] = useState(false);
@@ -109,6 +108,21 @@ export function TopicAssessmentPage() {
         setPassingScore(current.passingScore || 70);
         const subs = await ensureTopicSubtopics({ userId: user.uid, topic: current });
         setSubtopics(subs);
+        const eligible =
+          current.status === 'completed' ||
+          (current.status === 'unlocked' && subs.every((item) => item.status === 'completed'));
+        if (eligible) {
+          const { session } = await apiClient.restoreAssessment({ topicId: current.id });
+          if (session) {
+            setAssessmentId(session.assessmentId);
+            setQuestions(session.questions);
+            answersRef.current = session.answers;
+            setAnswers(session.answers);
+            setPassingScore(session.passingScore);
+            setCurrentQuestionIndex(0);
+            setGradedResult(null);
+          }
+        }
       }
       setAttempts(topicAttempts);
     } catch (err) {
@@ -153,38 +167,27 @@ export function TopicAssessmentPage() {
   const currentQuestion = questions[currentQuestionIndex] || null;
 
   const handleStartAssessment = async () => {
-    if (!user || !roadmap || !topic) return;
+    if (!user || !topic) return;
     setError(null);
     setGradedResult(null);
+    answersRef.current = {};
     setAnswers({});
+    setAssessmentId(null);
+    setQuestions([]);
     setReviewLaterIds(new Set());
     setCurrentQuestionIndex(0);
+    progressSaveQueue.current = Promise.resolve();
     setGenerating(true);
     try {
       const generated = await apiClient.generateAssessment({
         topicId: topic.id,
-        topicTitle: topic.title,
-        subtopics: topic.subtopics,
-        learningObjectives: topic.learningObjectives,
-        passingScore,
         questionCount: 5,
-      });
-
-      await saveGeneratedAssessment({
-        id: generated.assessmentId,
-        userId: user.uid,
-        roadmapId: roadmap.id,
-        topicId: topic.id,
-        topicTitle: topic.title,
-        passingScore: generated.passingScore,
-        questionsCount: generated.questions.length,
-        questions: generated.questions,
-        answerToken: generated.answerToken,
       });
 
       setAssessmentId(generated.assessmentId);
       setQuestions(generated.questions);
-      setAnswerToken(generated.answerToken);
+      answersRef.current = generated.answers;
+      setAnswers(generated.answers);
       setPassingScore(generated.passingScore);
     } catch (err) {
       setError(formatFriendlyError(err, 'Failed to generate assessment.'));
@@ -225,7 +228,7 @@ export function TopicAssessmentPage() {
   };
 
   const handleSubmitAssessment = async () => {
-    if (!user || !roadmap || !topic || !assessmentId || !answerToken || submitting) return;
+    if (!user || !roadmap || !topic || !assessmentId || submitting) return;
     if (unansweredCount > 0) {
       setSubmitDialogOpen(true);
       return;
@@ -235,26 +238,13 @@ export function TopicAssessmentPage() {
     setError(null);
     setSubmitting(true);
     try {
+      await progressSaveQueue.current;
       const graded = await apiClient.gradeAssessment({
         assessmentId,
-        topicId: topic.id,
-        answerToken,
         answers,
       });
 
-      const outcome = await recordAssessmentOutcome({
-        userId: user.uid,
-        roadmap,
-        topic,
-        allTopics,
-        assessmentId,
-        score: graded.score,
-        passed: graded.passed,
-        weakConcepts: graded.weakConcepts,
-        resultsSummary: graded.resultsSummary,
-      });
-
-      setGradedResult({ ...graded, unlockedTopicTitles: outcome.unlockedTopicTitles });
+      setGradedResult(graded);
       setResultTab('overview');
       setAnswerFilter('all');
       if (graded.weakConcepts.length > 0 || !graded.passed) {
@@ -293,11 +283,24 @@ export function TopicAssessmentPage() {
     });
   };
 
+  const saveAnswer = (questionId: string, selectedIndex: number) => {
+    if (!assessmentId) return;
+    const updatedAnswers = { ...answersRef.current, [questionId]: selectedIndex };
+    answersRef.current = updatedAnswers;
+    setAnswers(updatedAnswers);
+    progressSaveQueue.current = progressSaveQueue.current
+      .then(() => apiClient.saveAssessmentProgress({ assessmentId, answers: updatedAnswers }))
+      .then(() => undefined)
+      .catch((err: unknown) => {
+        setError(formatFriendlyError(err, 'Unable to save your assessment progress.'));
+      });
+  };
+
   const nextTopic =
     topic && allTopics.length > 0
       ? [...allTopics]
           .sort((a, b) => a.orderIndex - b.orderIndex)
-          .find((item) => item.orderIndex > topic.orderIndex && item.status !== 'locked')
+          .find((item) => item.orderIndex > topic.orderIndex && item.status === 'unlocked')
       : null;
 
   const sortedAttempts = [...attempts].sort((a, b) => b.attemptNumber - a.attemptNumber);
@@ -685,6 +688,37 @@ export function TopicAssessmentPage() {
                 )}
               </div>
             </div>
+
+            {attempts.length > 0 && (
+              <section className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h2 className="text-sm font-bold">Assessment History</h2>
+                  {sortedAttempts.length > 5 && (
+                    <button
+                      type="button"
+                      onClick={() => setAttemptHistoryExpanded((expanded) => !expanded)}
+                      className="text-xs font-medium text-indigo-700 hover:text-indigo-800 dark:text-indigo-300"
+                    >
+                      {attemptHistoryExpanded ? 'Show Less' : `Show All ${sortedAttempts.length}`}
+                    </button>
+                  )}
+                </div>
+                <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {(attemptHistoryExpanded ? sortedAttempts : sortedAttempts.slice(0, 5)).map((attempt) => (
+                    <div key={attempt.id} className="flex items-center justify-between gap-3 py-3 text-sm">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="shrink-0 text-xs text-zinc-500">Attempt #{attempt.attemptNumber}</span>
+                        <strong className="tabular-nums">{attempt.score}%</strong>
+                        <span className={attempt.passed ? 'text-xs font-medium text-emerald-700 dark:text-emerald-400' : 'text-xs font-medium text-amber-700 dark:text-amber-400'}>
+                          {attempt.passed ? 'Passed' : 'Revision required'}
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-xs text-zinc-500">{formatDate(attempt.createdAt)}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
           </section>
         </div>
       ) : questions.length > 0 && currentQuestion ? (
@@ -728,7 +762,7 @@ export function TopicAssessmentPage() {
                         type="radio"
                         name={currentQuestion.id}
                         checked={selected}
-                        onChange={() => setAnswers((previous) => ({ ...previous, [currentQuestion.id]: optionIndex }))}
+                        onChange={() => saveAnswer(currentQuestion.id, optionIndex)}
                         className="mt-1 h-4 w-4 accent-indigo-600"
                       />
                       <span className="min-w-0 break-words text-[15px] leading-6 text-zinc-800 dark:text-zinc-200 sm:text-[16px]">{option}</span>
@@ -811,7 +845,7 @@ export function TopicAssessmentPage() {
             </div>
             <h1 className="mt-4 text-[28px] font-bold tracking-tight text-zinc-950 dark:text-white">{topic.title}</h1>
             <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-zinc-600 dark:text-zinc-300">
-              This assessment verifies the knowledge from this topic and is graded securely on the server.
+              {topic.description?.trim() || 'This assessment verifies the knowledge from this topic and is graded securely on the server.'}
             </p>
             <div className="mx-auto mt-5 grid max-w-md grid-cols-2 gap-3 text-left">
               <div className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
@@ -876,7 +910,7 @@ export function TopicAssessmentPage() {
       <ConfirmDialog
         open={leaveDialogOpen}
         title="Leave active assessment?"
-        description="Your selected answers are only held for this attempt. Leaving now will discard the unsaved assessment answers."
+        description="Your active assessment and selected answers are saved securely and will be available when you return."
         confirmLabel="Leave Assessment"
         cancelLabel="Keep Working"
         destructive

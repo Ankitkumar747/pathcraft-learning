@@ -1,4 +1,4 @@
-import { auth } from './config';
+import { auth } from './auth';
 
 export enum OperationType {
   CREATE = 'create',

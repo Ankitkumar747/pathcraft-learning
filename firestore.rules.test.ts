@@ -2,6 +2,110 @@
  * Payload-First Security TDD Spec Runner for PathCraft Learning
  * Verifies that all "Dirty Dozen" adversarial payloads are rejected by firestore.rules.
  */
+import { readFileSync } from 'node:fs';
+import { after, before, beforeEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  type RulesTestEnvironment,
+} from '@firebase/rules-unit-testing';
+import firebase from 'firebase/compat/app';
+import 'firebase/compat/firestore';
+
+if (!process.env.FIRESTORE_EMULATOR_HOST || !(process.env.GCLOUD_PROJECT || '').startsWith('demo-')) {
+  throw new Error('Firestore Rules tests must run in the demo-project Firestore emulator.');
+}
+
+const PROJECT_ID = process.env.GCLOUD_PROJECT!;
+const testEnv: Promise<RulesTestEnvironment> = initializeTestEnvironment({
+  projectId: PROJECT_ID,
+  firestore: {
+    host: process.env.FIRESTORE_EMULATOR_HOST.split(':')[0],
+    port: Number(process.env.FIRESTORE_EMULATOR_HOST.split(':')[1]),
+    rules: readFileSync(fileURLToPath(new URL('./firestore.rules', import.meta.url)), 'utf8'),
+  },
+});
+
+const testTimestamp = new Date();
+
+function validRoadmap() {
+  return {
+    id: 'roadmap1',
+    userId: 'student1',
+    title: 'Test Roadmap',
+    mode: 'skill',
+    subjectOrSkill: 'Testing',
+    skillLevel: 'Beginner',
+    totalTopics: 1,
+    completedTopics: 0,
+    progressPercent: 0,
+    stagesOrUnits: [{ id: 'stage1', title: 'Stage 1', order: 0 }],
+    createdAt: testTimestamp,
+    updatedAt: testTimestamp,
+  };
+}
+
+function validUserProfile(uid = 'student1') {
+  return {
+    uid,
+    displayName: 'Test Learner',
+    email: `${uid}@example.test`,
+    createdAt: testTimestamp,
+    updatedAt: testTimestamp,
+  };
+}
+
+function validTopic(status: 'locked' | 'unlocked' | 'completed' = 'unlocked') {
+  return {
+    id: 'topic1',
+    userId: 'student1',
+    roadmapId: 'roadmap1',
+    stageOrUnitId: 'stage1',
+    stageOrUnitTitle: 'Stage 1',
+    orderIndex: 0,
+    title: 'Topic 1',
+    subtopics: ['Subtopic 1'],
+    prerequisites: [],
+    prerequisiteTitles: [],
+    isPrerequisiteBridge: false,
+    learningObjectives: ['Understand the test'],
+    status,
+    passingScore: 70,
+    bestScore: 0,
+    attemptsCount: 0,
+    contentCached: false,
+    createdAt: testTimestamp,
+    updatedAt: testTimestamp,
+  };
+}
+
+function validConversation() {
+  return {
+    id: 'conversation1',
+    userId: 'student1',
+    roadmapId: 'roadmap1',
+    topicId: 'topic1',
+    topicTitle: 'Topic 1',
+    messages: [],
+    createdAt: testTimestamp,
+    updatedAt: testTimestamp,
+  };
+}
+
+before(async () => {
+  await testEnv;
+});
+
+after(async () => {
+  await (await testEnv).cleanup();
+});
+
+beforeEach(async () => {
+  await (await testEnv).clearFirestore();
+});
+
 export interface DirtyDozenCase {
   id: number;
   name: string;
@@ -133,3 +237,274 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     expectedOutcome: 'PERMISSION_DENIED',
   },
 ];
+
+test('learners can read historical attempts but cannot create or change outcomes', async () => {
+  const env = await testEnv;
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc('assessmentAttempts/attempt1').set({ userId: 'student1', score: 80 });
+  });
+  const db = env.authenticatedContext('student1').firestore();
+  await assertSucceeds(db.doc('assessmentAttempts/attempt1').get());
+  await assertFails(
+    db.doc('assessmentAttempts/forgedAttempt').set({
+      id: 'forgedAttempt',
+      userId: 'student1',
+      roadmapId: 'roadmap1',
+      topicId: 'topic1',
+      assessmentId: 'assessment1',
+      score: 100,
+      passed: true,
+      attemptNumber: 1,
+      weakConcepts: [],
+      resultsSummary: [],
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+  await assertFails(db.doc('assessmentAttempts/attempt1').update({ score: 100 }));
+});
+
+test('learners cannot create completed topics or change authoritative progression fields', async () => {
+  const env = await testEnv;
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc('roadmaps/roadmap1').set(validRoadmap());
+    await context.firestore().doc('topics/topic1').set(validTopic());
+  });
+  const db = env.authenticatedContext('student1').firestore();
+  await assertFails(
+    db.doc('topics/topic1').update({
+      status: 'completed',
+      attemptsCount: 1,
+      bestScore: 100,
+      passedAttemptId: 'forgedAttempt',
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    db.doc('topics/topic2').set({
+      ...validTopic('completed'),
+      id: 'topic2',
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    db.doc('topics/topic2').set({
+      ...validTopic('unlocked'),
+      id: 'topic2',
+      orderIndex: 1,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    db.doc('roadmaps/roadmap1').update({
+      completedTopics: 1,
+      progressPercent: 100,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+});
+
+test('assessment sessions and legacy answer-token documents are private to the server', async () => {
+  const env = await testEnv;
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.doc('assessmentSessions/private1').set({ userId: 'student1', answerKey: [{ correctIndex: 1 }] });
+    await db.doc('activeAssessmentSessions/private1').set({ userId: 'student1' });
+    await db.doc('assessments/legacy1').set({ userId: 'student1', answerToken: 'legacy-token' });
+  });
+  const db = env.authenticatedContext('student1').firestore();
+  await assertFails(db.doc('assessmentSessions/private1').get());
+  await assertFails(db.doc('activeAssessmentSessions/private1').get());
+  await assertFails(db.doc('assessments/legacy1').get());
+  await assertFails(db.doc('assessmentSessions/forged1').set({ answerKey: [] }));
+});
+
+test('owners can still create the first unlocked topic', async () => {
+  const env = await testEnv;
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc('roadmaps/roadmap1').set(validRoadmap());
+  });
+  const db = env.authenticatedContext('student1').firestore();
+  const topic = validTopic();
+  await assertSucceeds(
+    db.doc('topics/topic1').set({
+      ...topic,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+});
+
+test('AI usage budgets and concurrency leases are server-only', async () => {
+  const db = (await testEnv).authenticatedContext('student1').firestore();
+  await assertFails(db.doc('aiUsageDaily/user_2026-12-15_abc').get());
+  await assertFails(db.doc('aiUsageDaily/user_2026-12-15_abc').set({ units: 1 }));
+  await assertFails(db.doc('aiConcurrencyLeases/user_abc').get());
+  await assertFails(db.doc('aiConcurrencyLeases/user_abc').set({ leases: {} }));
+});
+
+test('anonymous and cross-user reads are denied for private learner records', async () => {
+  const env = await testEnv;
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.doc('users/student1').set(validUserProfile());
+    await db.doc('roadmaps/roadmap1').set(validRoadmap());
+    await db.doc('topics/topic1').set(validTopic());
+    await db.doc('assessmentAttempts/attempt1').set({ userId: 'student1', score: 80 });
+    await db.doc('conversations/conversation1').set(validConversation());
+  });
+
+  const paths = [
+    'users/student1',
+    'roadmaps/roadmap1',
+    'topics/topic1',
+    'assessmentAttempts/attempt1',
+    'conversations/conversation1',
+  ];
+  const owner = env.authenticatedContext('student1').firestore();
+  const otherUser = env.authenticatedContext('student2').firestore();
+  const anonymous = env.unauthenticatedContext().firestore();
+
+  for (const path of paths) {
+    await assertSucceeds(owner.doc(path).get());
+    await assertFails(otherUser.doc(path).get());
+    await assertFails(anonymous.doc(path).get());
+  }
+});
+
+test('owners can create profiles and edit preferences without changing account identity', async () => {
+  const db = (await testEnv).authenticatedContext('student1').firestore();
+  const profile = db.doc('users/student1');
+  await assertSucceeds(
+    profile.set({
+      ...validUserProfile(),
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+  await assertSucceeds(
+    profile.update({
+      displayName: 'Updated Learner',
+      preferredLanguage: 'Hindi',
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    profile.update({
+      email: 'changed@example.test',
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+});
+
+test('conversation owners can save messages while other users remain denied', async () => {
+  const env = await testEnv;
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc('roadmaps/roadmap1').set(validRoadmap());
+    await context.firestore().doc('topics/topic1').set(validTopic());
+  });
+  const owner = env.authenticatedContext('student1').firestore();
+  const conversation = owner.doc('conversations/conversation1');
+  await assertSucceeds(
+    conversation.set({
+      ...validConversation(),
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+  await assertSucceeds(
+    conversation.update({
+      messages: [{ role: 'user', text: 'Help me understand this topic.' }],
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    env.authenticatedContext('student2').firestore()
+      .doc('conversations/conversation1')
+      .get(),
+  );
+  await assertFails(
+    env.authenticatedContext('student2').firestore()
+      .doc('conversations/conversation1')
+      .update({ messages: [], updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
+  );
+});
+
+test('learners can look up only their own missing deterministic Tutor conversation', async () => {
+  const env = await testEnv;
+  const owner = env.authenticatedContext('student1').firestore();
+  const otherUser = env.authenticatedContext('student2').firestore();
+
+  await assertSucceeds(owner.doc('conversations/conv_student1_topic1').get());
+  await assertFails(otherUser.doc('conversations/conv_student1_topic1').get());
+  await assertFails(owner.doc('conversations/conv_student2_topic1').get());
+});
+
+test('a roadmap marked for deletion rejects client updates and direct cascade bypasses', async () => {
+  const env = await testEnv;
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc('roadmaps/roadmap1').set({
+      ...validRoadmap(),
+      deletionStatus: 'cleanup_pending',
+      deletionUpdatedAt: testTimestamp,
+      deletionRequestedBy: 'student1',
+    });
+    await context.firestore().doc('topics/topic1').set(validTopic());
+    await context.firestore().doc('conversations/conversation1').set(validConversation());
+  });
+
+  const owner = env.authenticatedContext('student1').firestore();
+  await assertSucceeds(owner.doc('roadmaps/roadmap1').get());
+  await assertFails(
+    owner.doc('roadmaps/roadmap1').update({
+      title: 'Updated while deleting',
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+  await assertFails(owner.doc('roadmaps/roadmap1').delete());
+  await assertFails(
+    owner.doc('topics/topic1').update({
+      content: { overview: { introduction: 'New content' } },
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+  await assertFails(owner.doc('topics/topic1').delete());
+  await assertFails(
+    owner.doc('conversations/conversation1').update({
+      messages: [{ role: 'user', text: 'Write during deletion.' }],
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    owner.doc('topics/topic2').set({
+      ...validTopic(),
+      id: 'topic2',
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+});
+
+test('verified admin documents grant privileges but unverified records do not', async () => {
+  const env = await testEnv;
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.doc('admins/verifiedAdmin').set({ uid: 'verifiedAdmin' });
+    await db.doc('admins/unverifiedAdmin').set({ uid: 'unverifiedAdmin' });
+    await db.doc('users/student1').set(validUserProfile());
+  });
+
+  const verifiedAdmin = env.authenticatedContext('verifiedAdmin', {
+    email: 'admin@example.test',
+    email_verified: true,
+  }).firestore();
+  const unverifiedAdmin = env.authenticatedContext('unverifiedAdmin', {
+    email: 'admin@example.test',
+    email_verified: false,
+  }).firestore();
+
+  await assertSucceeds(verifiedAdmin.doc('users/student1').get());
+  await assertSucceeds(unverifiedAdmin.doc('admins/unverifiedAdmin').get());
+  await assertFails(unverifiedAdmin.doc('users/student1').get());
+});

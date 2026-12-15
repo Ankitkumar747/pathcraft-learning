@@ -1,10 +1,36 @@
 import dotenv from 'dotenv';
 import express, { Request, Response, NextFunction } from 'express';
-import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
+import type { Firestore } from 'firebase-admin/firestore';
+import {
+  getFirebaseAdminAuth,
+  getFirebaseAdminFirestore,
+  getFirebaseAdminStorageBucket,
+  getFirebaseAdminStorageBucketName,
+} from './server/firebaseAdmin';
+import {
+  AssessmentService,
+  AssessmentServiceError,
+  type AssessmentGenerationInput,
+} from './server/assessmentService';
+import {
+  RoadmapDeletionError,
+  RoadmapDeletionService,
+} from './server/roadmapDeletionService';
+import { AiAbuseService, AiProtectionError, type AiUsageReservation } from './server/aiAbuseService';
+import {
+  loadAiSecurityConfig,
+  type AiEndpointCategory,
+  type AiSecurityConfig,
+} from './server/aiSecurityConfig';
+import { getRequestValidationFailure } from './server/requestValidation';
+import {
+  ResourceUrlVerifier,
+  type ResourceVerificationDetail,
+} from './server/resourceUrlVerifier';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,32 +48,15 @@ if (envPaths.length > 0) {
 const PORT = Number(process.env.PORT) || 3000;
 const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
-// Load public Firebase Web config to verify Firebase ID tokens via Identity Toolkit REST API
-const firebaseConfigPath = path.resolve(__dirname, 'firebase-applet-config.json');
-let firebaseApiKey = '';
-if (fs.existsSync(firebaseConfigPath)) {
-  try {
-    const raw = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf-8'));
-    firebaseApiKey = raw.apiKey || '';
-  } catch (err) {
-    console.error('Failed to read firebase-applet-config.json:', err);
-  }
-}
-
-// Server-side HMAC secret for sealing assessment answer keys (never exposed to browser)
-const EPHEMERAL_HMAC_KEY = crypto.randomBytes(32).toString('hex');
-function getHmacSecret(): string {
-  return process.env.ASSESSMENT_HMAC_SECRET || EPHEMERAL_HMAC_KEY;
-}
-
-function getAiClient(): GoogleGenAI {
+function createGeminiClient(timeoutMs: number): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
+    throw new Error('AI provider is not configured.');
   }
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
+      timeout: timeoutMs,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -65,56 +74,80 @@ interface AuthenticatedRequest extends Request {
   user?: AuthenticatedUser;
 }
 
-async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      res.status(401).json({ error: 'Authentication required. Missing Bearer token.' });
-      return;
-    }
-    const idToken = authHeader.slice('Bearer '.length).trim();
-    if (!idToken || idToken.length > 8192) {
-      res.status(401).json({ error: 'Invalid authentication token.' });
-      return;
-    }
-    if (!firebaseApiKey) {
-      res.status(500).json({ error: 'Firebase configuration is missing on the server.' });
-      return;
-    }
+type TokenVerifier = (token: string) => Promise<AuthenticatedUser>;
 
-    const verifyResp = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken }),
+type AssessmentApi = Pick<
+  AssessmentService,
+  'startAssessment' | 'restoreAssessment' | 'saveProgress' | 'gradeAssessment'
+>;
+
+export interface ServerDependencies {
+  firestore?: Firestore;
+  assessmentService?: AssessmentApi;
+  roadmapDeletionService?: Pick<RoadmapDeletionService, 'deleteRoadmap'>;
+  aiAbuseService?: Pick<AiAbuseService, 'reserve'>;
+  verifyIdToken?: TokenVerifier;
+  getAiClient?: () => GoogleGenAI;
+  resourceUrlVerifier?: ResourceUrlVerifier;
+  securityConfig?: AiSecurityConfig;
+  serveFrontend?: boolean;
+}
+
+function createRequireAuth(
+  verifyToken: TokenVerifier,
+  allowAnonymousRequest: () => number | null,
+) {
+  const rejectAnonymous = (res: Response) => {
+    const retryAfterSeconds = allowAnonymousRequest();
+    if (retryAfterSeconds !== null) {
+      console.warn(JSON.stringify({ event: 'unauthenticated_api_rate_limited' }));
+      res.setHeader('Retry-After', String(retryAfterSeconds));
+      res.status(429).json({
+        error: 'Too many requests. Please try again shortly.',
+        code: 'RATE_LIMITED',
+        retryAfterSeconds,
+      });
+      return true;
+    }
+    return false;
+  };
+
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const authHeader = req.headers.authorization;
+      if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        if (rejectAnonymous(res)) return;
+        res.status(401).json({ error: 'Authentication required.', code: 'AUTH_REQUIRED' });
+        return;
       }
-    );
-
-    if (!verifyResp.ok) {
-      res.status(401).json({ error: 'Your session is invalid or expired. Please sign in again.' });
-      return;
+      const idToken = authHeader.slice('Bearer '.length).trim();
+      if (!idToken || idToken.length > 8192) {
+        if (rejectAnonymous(res)) return;
+        res.status(401).json({ error: 'Invalid authentication token.', code: 'INVALID_TOKEN' });
+        return;
+      }
+      req.user = await verifyToken(idToken);
+      next();
+    } catch (err) {
+      const errorCode =
+        typeof err === 'object' && err !== null && 'code' in err ? String(err.code) : '';
+      const isTokenError = errorCode.startsWith('auth/');
+      if (isTokenError) {
+        if (rejectAnonymous(res)) return;
+        console.warn(JSON.stringify({ event: 'auth_rejected', reason: 'invalid_token' }));
+      } else {
+        console.error(JSON.stringify({ event: 'auth_verification_failed' }));
+      }
+      res
+        .status(isTokenError ? 401 : 503)
+        .json({
+          error: isTokenError
+            ? 'Your session is invalid or expired. Please sign in again.'
+            : 'Authentication service is temporarily unavailable.',
+          code: isTokenError ? 'INVALID_TOKEN' : 'AUTH_UNAVAILABLE',
+        });
     }
-
-    const data = (await verifyResp.json()) as {
-      users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
-    };
-    const fbUser = data.users?.[0];
-    if (!fbUser?.localId) {
-      res.status(401).json({ error: 'Unable to verify user identity.' });
-      return;
-    }
-
-    req.user = {
-      uid: fbUser.localId,
-      email: fbUser.email || '',
-      emailVerified: Boolean(fbUser.emailVerified),
-    };
-    next();
-  } catch (err) {
-    console.error('Auth verification error:', err);
-    res.status(401).json({ error: 'Authentication verification failed.' });
-  }
+  };
 }
 
 function safeJsonParse<T>(raw: string | undefined): T {
@@ -125,127 +158,447 @@ function safeJsonParse<T>(raw: string | undefined): T {
   return JSON.parse(cleaned) as T;
 }
 
-async function callGeminiWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
+function getProviderStatus(error: unknown): number | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  if ('status' in error && typeof error.status === 'number') return error.status;
+  if ('code' in error && typeof error.code === 'number') return error.code;
+  return undefined;
+}
+
+async function callGeminiWithRetry<T>(
+  fn: () => Promise<T>,
+  maxRetries: number,
+): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       return await fn();
     } catch (err: unknown) {
       lastError = err;
-      const msg = err instanceof Error ? err.message : String(err);
-      const isRetryable = msg.includes('429') || msg.includes('503') || msg.includes('RESOURCE_EXHAUSTED');
+      const status = getProviderStatus(err);
+      const message = err instanceof Error ? err.message : '';
+      const isRetryable =
+        status === 408 ||
+        status === 429 ||
+        status === 500 ||
+        status === 502 ||
+        status === 503 ||
+        status === 504 ||
+        message.includes('RESOURCE_EXHAUSTED');
       if (!isRetryable || attempt === maxRetries) {
         break;
       }
-      await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+      const backoffMs = Math.min(250 * 2 ** attempt + Math.floor(Math.random() * 150), 2000);
+      await new Promise((resolve) => setTimeout(resolve, backoffMs));
     }
   }
   throw lastError;
 }
 
-function signToken(payload: object): string {
-  const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
-  const sig = crypto.createHmac('sha256', getHmacSecret()).update(encoded).digest('base64url');
-  return `${encoded}.${sig}`;
+function formatGeminiError(err: unknown): { status: number; message: string; code: string } {
+  const status = getProviderStatus(err);
+  const errorMessage = err instanceof Error ? err.message : '';
+  if (status === 429 || errorMessage.includes('RESOURCE_EXHAUSTED')) {
+    return {
+      status: 429,
+      message: 'AI provider is busy. Please try again shortly.',
+      code: 'AI_PROVIDER_RATE_LIMITED',
+    };
+  }
+  if (status === 403 || errorMessage.includes('PERMISSION_DENIED')) {
+    return {
+      status: 503,
+      message: 'AI generation is temporarily unavailable.',
+      code: 'AI_PROVIDER_UNAVAILABLE',
+    };
+  }
+  if (errorMessage.includes('AI provider is not configured')) {
+    return {
+      status: 503,
+      message: 'AI generation is temporarily unavailable.',
+      code: 'AI_PROVIDER_UNAVAILABLE',
+    };
+  }
+  return {
+    status: 502,
+    message: 'AI generation failed. Please try again.',
+    code: 'AI_PROVIDER_ERROR',
+  };
 }
 
-function verifyToken<T>(token: string): T {
-  const parts = token.split('.');
-  if (parts.length !== 2) {
-    throw new Error('Malformed assessment token.');
-  }
-  const [encoded, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', getHmacSecret()).update(encoded).digest('base64url');
-  const sigBuf = Buffer.from(sig);
-  const expBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-    throw new Error('Invalid assessment signature.');
-  }
-  return JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8')) as T;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isSafePublicHttpUrl(urlStr: string): boolean {
-  try {
-    const parsed = new URL(urlStr);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-    const host = parsed.hostname.toLowerCase();
+function respondAssessmentError(err: unknown, res: Response): void {
+  if (err instanceof AssessmentServiceError) {
+    res.status(err.status).json({ error: err.message, code: 'ASSESSMENT_REQUEST_FAILED' });
+    return;
+  }
+  console.error(JSON.stringify({ event: 'assessment_service_failed' }));
+  res.status(500).json({
+    error: 'Unable to process this assessment. Please try again.',
+    code: 'ASSESSMENT_SERVICE_ERROR',
+  });
+}
+
+function readAllowedOrigins(): Set<string> {
+  const origins = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  if (process.env.NODE_ENV === 'production' && origins.length === 0) {
+    throw new Error('CORS_ORIGINS must contain the frontend origin in production.');
+  }
+  return new Set(
+    origins.map((origin) => {
+      let parsed: URL;
+      try {
+        parsed = new URL(origin);
+      } catch {
+        throw new Error('CORS_ORIGINS must contain exact http(s) origins.');
+      }
+      if (
+        (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+        parsed.origin !== origin ||
+        parsed.username ||
+        parsed.password ||
+        (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:')
+      ) {
+        throw new Error('CORS_ORIGINS must contain exact secure origins in production.');
+      }
+      return parsed.origin;
+    }),
+  );
+}
+
+function createBodyValidationMiddleware(pathname: string) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const failure = getRequestValidationFailure(pathname, req.body);
+    if (failure) {
+      console.warn(
+        JSON.stringify({ event: 'api_input_rejected', route: pathname, code: failure.code }),
+      );
+      res.status(failure.status).json({ error: failure.message, code: failure.code });
+      return;
+    }
+    next();
+  };
+}
+
+function createAnonymousRequestLimiter(limit: number, windowMs: number): () => number | null {
+  let windowStartedAt = Date.now();
+  let requestCount = 0;
+  return () => {
+    const now = Date.now();
+    if (now - windowStartedAt >= windowMs) {
+      windowStartedAt = now;
+      requestCount = 0;
+    }
+    if (requestCount >= limit) {
+      return Math.max(1, Math.ceil((windowStartedAt + windowMs - now) / 1000));
+    }
+    requestCount += 1;
+    return null;
+  };
+}
+
+function createAiReservationMiddleware(
+  category: AiEndpointCategory,
+  service: Pick<AiAbuseService, 'reserve'>,
+) {
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    let reservation: AiUsageReservation;
+    try {
+      reservation = await service.reserve(req.user!.uid, category);
+    } catch (error) {
+      if (error instanceof AiProtectionError) {
+        console.warn(
+          JSON.stringify({ event: 'ai_request_rejected', code: error.code, category }),
+        );
+        res.setHeader('Retry-After', String(error.retryAfterSeconds));
+        res.status(error.status).json({
+          error: error.message,
+          code: error.code,
+          retryAfterSeconds: error.retryAfterSeconds,
+          category,
+        });
+        return;
+      }
+      console.error(JSON.stringify({ event: 'ai_protection_unavailable', category }));
+      res.setHeader('Retry-After', '30');
+      res.status(503).json({
+        error: 'AI request controls are temporarily unavailable. Please try again later.',
+        code: 'AI_PROTECTION_UNAVAILABLE',
+        retryAfterSeconds: 30,
+        category,
+      });
+      return;
+    }
+
+    let released = false;
+    const release = async () => {
+      if (released) return;
+      released = true;
+      try {
+        await reservation.release();
+      } catch {
+        console.error(JSON.stringify({ event: 'ai_concurrency_lease_release_failed', category }));
+      }
+    };
+    const sendJson = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      void release().then(() => sendJson(body));
+      return res;
+    }) as Response['json'];
+    res.once('finish', () => void release());
+    next();
+  };
+}
+
+function sendGeminiError(err: unknown, res: Response): void {
+  const formatted = formatGeminiError(err);
+  if (formatted.status === 429) res.setHeader('Retry-After', '30');
+  console.error(
+    JSON.stringify({
+      event: 'gemini_request_failed',
+      status: formatted.status,
+      code: formatted.code,
+    }),
+  );
+  res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
+}
+
+function assertGeneratedShape(condition: boolean, message: string): void {
+  if (!condition) throw new Error(message);
+}
+
+function isStringList(value: unknown, maxItems: number, maxLength: number): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= maxItems &&
+    value.every((item) => typeof item === 'string' && item.trim().length > 0 && item.length <= maxLength)
+  );
+}
+
+function isSkillRoadmapShape(value: unknown): boolean {
+  if (!isRecord(value) || typeof value.title !== 'string' || !Array.isArray(value.stages)) return false;
+  return value.stages.length > 0 && value.stages.length <= 10 && value.stages.every((stage) => {
     if (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '0.0.0.0' ||
-      host === '::1' ||
-      host.endsWith('.local') ||
-      host.startsWith('10.') ||
-      host.startsWith('192.168.') ||
-      host === '169.254.169.254' ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+      !isRecord(stage) ||
+      typeof stage.title !== 'string' ||
+      typeof stage.description !== 'string' ||
+      !Array.isArray(stage.topics) ||
+      stage.topics.length > 10
     ) {
       return false;
     }
-    return true;
+    return stage.topics.every(
+      (topic) =>
+        isRecord(topic) &&
+        typeof topic.title === 'string' &&
+        typeof topic.description === 'string' &&
+        isStringList(topic.subtopics, 12, 180) &&
+        isStringList(topic.learningObjectives, 12, 240) &&
+        isStringList(topic.practicalTasks, 12, 300) &&
+        isStringList(topic.suggestedProjects, 12, 300) &&
+        isStringList(topic.prerequisiteTopicTitles, 10, 200),
+    );
+  });
+}
+
+function isExtractedSyllabusShape(value: unknown): boolean {
+  if (!isRecord(value) || typeof value.subjectName !== 'string' || !Array.isArray(value.units)) {
+    return false;
+  }
+  const isSyllabusTopic = (topic: unknown) =>
+    isRecord(topic) &&
+    typeof topic.title === 'string' &&
+    typeof topic.description === 'string' &&
+    isStringList(topic.subtopics, 30, 200) &&
+    isStringList(topic.learningObjectives, 20, 240);
+  return (
+    value.units.length <= 25 &&
+    value.units.every(
+      (unit) =>
+        isRecord(unit) &&
+        typeof unit.title === 'string' &&
+        Array.isArray(unit.topics) &&
+        unit.topics.length <= 30 &&
+        unit.topics.every(isSyllabusTopic),
+    ) &&
+    Array.isArray(value.prerequisiteConcepts) &&
+    value.prerequisiteConcepts.length <= 10 &&
+    value.prerequisiteConcepts.every(isSyllabusTopic)
+  );
+}
+
+function isTopicContentShape(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const { overview, whyLearn, realLifeApplications, practicalExamples, studyMaterials } = value;
+  return (
+    isRecord(overview) &&
+    typeof overview.curiosityHook === 'string' &&
+    typeof overview.introduction === 'string' &&
+    typeof overview.detailedExplanation === 'string' &&
+    isStringList(overview.importantConcepts, 12, 500) &&
+    isRecord(whyLearn) &&
+    typeof whyLearn.importance === 'string' &&
+    typeof whyLearn.knowledgeProvided === 'string' &&
+    typeof whyLearn.goalContribution === 'string' &&
+    isStringList(whyLearn.dependentFutureTopics, 12, 200) &&
+    typeof whyLearn.problemItSolves === 'string' &&
+    typeof whyLearn.whyItWasNeeded === 'string' &&
+    typeof whyLearn.whatIfMissing === 'string' &&
+    isRecord(realLifeApplications) &&
+    isStringList(realLifeApplications.useCases, 12, 500) &&
+    typeof realLifeApplications.industryApplications === 'string' &&
+    typeof realLifeApplications.projectExamples === 'string' &&
+    isRecord(practicalExamples) &&
+    typeof practicalExamples.isProgramming === 'boolean' &&
+    Array.isArray(practicalExamples.examples) &&
+    practicalExamples.examples.length <= 10 &&
+    practicalExamples.examples.every(
+      (example) =>
+        isRecord(example) &&
+        typeof example.title === 'string' &&
+        typeof example.explanation === 'string' &&
+        ['codeSnippet', 'expectedOutput', 'scenarioContext'].every(
+          (field) => example[field] === undefined || typeof example[field] === 'string',
+        ),
+    ) &&
+    isRecord(studyMaterials) &&
+    typeof studyMaterials.topicNotes === 'string' &&
+    isStringList(studyMaterials.revisionPoints, 12, 500) &&
+    Array.isArray(value.practiceExercises) &&
+    value.practiceExercises.length <= 10 &&
+    value.practiceExercises.every(
+      (exercise) =>
+        isRecord(exercise) &&
+        typeof exercise.title === 'string' &&
+        typeof exercise.prompt === 'string' &&
+        typeof exercise.hint === 'string' &&
+        typeof exercise.sampleSolution === 'string',
+    )
+  );
+}
+
+function isYoutubeSearchUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === 'https:' &&
+      (url.hostname.toLowerCase() === 'youtube.com' ||
+        url.hostname.toLowerCase() === 'www.youtube.com') &&
+      url.pathname === '/results'
+    );
   } catch {
     return false;
   }
 }
 
-async function checkResourceReachability(urlStr: string): Promise<'verified' | 'unable_to_verify'> {
-  if (!isSafePublicHttpUrl(urlStr)) {
-    return 'unable_to_verify';
-  }
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 2500);
-  try {
-    const resp = await fetch(urlStr, {
-      method: 'HEAD',
-      redirect: 'follow',
-      signal: controller.signal,
-      headers: { 'User-Agent': 'PathCraft-ResourceChecker/1.0' },
-    });
-    if (resp.ok || (resp.status >= 200 && resp.status < 400)) {
-      return 'verified';
-    }
-    // Some sites block HEAD but allow GET
-    if (resp.status === 405 || resp.status === 403) {
-      const getResp = await fetch(urlStr, {
-        method: 'GET',
-        redirect: 'follow',
-        signal: controller.signal,
-        headers: { 'User-Agent': 'PathCraft-ResourceChecker/1.0' },
-      });
-      if (getResp.ok) {
-        return 'verified';
-      }
-    }
-    return 'unable_to_verify';
-  } catch {
-    return 'unable_to_verify';
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-function formatGeminiError(err: unknown): { status: number; message: string } {
-  const msg = err instanceof Error ? err.message : String(err);
-  if (msg.includes('GEMINI_API_KEY')) {
-    return { status: 500, message: 'Server Gemini API key is missing. Please set GEMINI_API_KEY in Settings > Secrets.' };
-  }
-  if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
-    return { status: 429, message: 'AI rate limit reached. Please wait a moment and try again.' };
-  }
-  if (msg.includes('403') || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
-    return { status: 403, message: 'Gemini API key permission issue. Check Settings > Secrets.' };
-  }
-  return { status: 500, message: msg || 'AI generation failed. Please try again.' };
-}
-
-async function startServer() {
+export async function createApp(dependencies: ServerDependencies = {}) {
   const app = express();
-  const allowedOrigins = new Set(
-    (process.env.CORS_ORIGINS || '')
-      .split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean)
+  const securityConfig = dependencies.securityConfig || loadAiSecurityConfig();
+  const allowedOrigins = readAllowedOrigins();
+  const firestore =
+    dependencies.firestore ||
+    (dependencies.assessmentService && dependencies.aiAbuseService
+      ? undefined
+      : getFirebaseAdminFirestore());
+  const aiClientFactory =
+    dependencies.getAiClient || (() => createGeminiClient(securityConfig.geminiTimeoutMs));
+  const aiAbuseService =
+    dependencies.aiAbuseService ||
+    new AiAbuseService(firestore!, securityConfig);
+  const resourceUrlVerifier =
+    dependencies.resourceUrlVerifier ||
+    new ResourceUrlVerifier(securityConfig);
+  const verifyToken: TokenVerifier =
+    dependencies.verifyIdToken ||
+    (async (token) => {
+      const decodedToken = await getFirebaseAdminAuth().verifyIdToken(token);
+      return {
+        uid: decodedToken.uid,
+        email: decodedToken.email || '',
+        emailVerified: Boolean(decodedToken.email_verified),
+      };
+    });
+  const anonymousLimiter = createAnonymousRequestLimiter(
+    securityConfig.unauthenticatedRequestsPerMinute,
+    60 * 1000,
   );
+  const requireAuth = createRequireAuth(verifyToken, anonymousLimiter);
+  const reserveAi = (category: AiEndpointCategory) =>
+    createAiReservationMiddleware(category, aiAbuseService);
+  const assessmentService =
+    dependencies.assessmentService ||
+    new AssessmentService(
+      firestore!,
+      async (input: AssessmentGenerationInput) => {
+        try {
+          const ai = aiClientFactory();
+          const prompt = `Create a rigorous ${input.questionCount}-question assessment for the topic "${input.topicTitle.slice(0, 180)}".
+Subtopics: ${input.subtopics.slice(0, 10).join(', ')}.
+Learning Objectives: ${input.learningObjectives.slice(0, 8).join('; ')}.
+
+Include a balanced mix of multiple-choice conceptual, scenario-based, and practical application questions. Each question must have exactly four distinct options, a valid 0-based correctIndex, a clear explanation, and a concise conceptTag.`;
+
+          const generated = await callGeminiWithRetry(async () => {
+            const response = await ai.models.generateContent({
+              model: MODEL_NAME,
+              contents: prompt,
+              config: {
+                systemInstruction:
+                  'You are an academic assessment designer. Return unambiguous 4-option multiple-choice questions with exact 0-based correctIndex and clear pedagogical explanations.',
+                responseMimeType: 'application/json',
+                responseSchema: {
+                  type: Type.OBJECT,
+                  properties: {
+                    questions: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          prompt: { type: Type.STRING },
+                          questionType: { type: Type.STRING },
+                          options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                          correctIndex: { type: Type.INTEGER },
+                          explanation: { type: Type.STRING },
+                          conceptTag: { type: Type.STRING },
+                        },
+                        required: [
+                          'prompt',
+                          'questionType',
+                          'options',
+                          'correctIndex',
+                          'explanation',
+                          'conceptTag',
+                        ],
+                      },
+                    },
+                  },
+                  required: ['questions'],
+                },
+              },
+            });
+            const parsed = safeJsonParse<{
+              questions: import('./server/assessmentService').GeneratedQuestion[];
+            }>(response.text);
+            assertGeneratedShape(
+              isRecord(parsed) && Array.isArray(parsed.questions),
+              'Assessment response did not match its schema.',
+            );
+            return parsed.questions;
+          }, securityConfig.geminiMaxRetries);
+
+          return generated;
+        } catch (err) {
+          const formatted = formatGeminiError(err);
+          throw new AssessmentServiceError(formatted.message, formatted.status);
+        }
+      },
+    );
 
   app.use((req, res, next) => {
     const origin = req.headers.origin;
@@ -253,7 +606,7 @@ async function startServer() {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
     }
 
     if (req.method === 'OPTIONS') {
@@ -267,14 +620,68 @@ async function startServer() {
 
     next();
   });
-  app.use(express.json({ limit: '15mb' }));
-
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, timestamp: new Date().toISOString() });
   });
+  app.use('/api', requireAuth);
+  app.use('/api/ai/extract-syllabus', express.json({ limit: '15mb' }));
+  app.use('/api', express.json({ limit: '1mb' }));
+
+  const roadmapDeletionService =
+    dependencies.roadmapDeletionService ||
+    (firestore
+      ? new RoadmapDeletionService(
+          firestore,
+          async (storagePath) => {
+            await getFirebaseAdminStorageBucket()
+              .file(storagePath)
+              .delete({ ignoreNotFound: true });
+          },
+          getFirebaseAdminStorageBucketName(),
+        )
+      : undefined);
+
+  app.delete(
+    '/api/roadmaps/:roadmapId',
+    async (req: AuthenticatedRequest, res: Response) => {
+      if (!roadmapDeletionService) {
+        res.status(503).json({
+          error: 'Roadmap deletion is temporarily unavailable.',
+          code: 'ROADMAP_DELETE_UNAVAILABLE',
+        });
+        return;
+      }
+      try {
+        await roadmapDeletionService.deleteRoadmap(
+          req.user!,
+          req.params.roadmapId,
+        );
+        res.json({ ok: true });
+      } catch (error) {
+        if (error instanceof RoadmapDeletionError) {
+          res.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
+        console.error(
+          JSON.stringify({
+            event: 'roadmap_deletion_request_failed',
+            errorName: error instanceof Error ? error.name : 'UnknownError',
+          }),
+        );
+        res.status(503).json({
+          error: 'Roadmap deletion could not be completed. Retry the request.',
+          code: 'ROADMAP_DELETE_UNAVAILABLE',
+        });
+      }
+    },
+  );
 
   // 1. Skill-Based Roadmap Generation
-  app.post('/api/ai/skill-roadmap', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  app.post(
+    '/api/ai/skill-roadmap',
+    createBodyValidationMiddleware('/api/ai/skill-roadmap'),
+    reserveAi('skill-roadmap'),
+    async (req: AuthenticatedRequest, res: Response) => {
     try {
       const { skill, skillLevel = 'Beginner', learningGoal = '', preferredLanguage = 'English' } = req.body || {};
       if (!skill || typeof skill !== 'string' || skill.trim().length < 2 || skill.length > 160) {
@@ -282,7 +689,7 @@ async function startServer() {
         return;
       }
 
-      const ai = getAiClient();
+      const ai = aiClientFactory();
       const prompt = `Design a practical, dependency-aware skill learning roadmap for "${skill.trim()}". Treat the learner's goal as the intended outcome, not as extra topics to append.
 Learner current level: ${String(skillLevel).slice(0, 40)}.
 Specific learning goal: ${String(learningGoal || 'Master core concepts and build practical projects').slice(0, 300)}.
@@ -362,22 +769,24 @@ Keep stage and topic titles specific and easy to scan. Avoid duplicate concepts,
             }>;
           }>;
         }>(response.text);
-      });
-
-      if (!result?.stages?.length) {
-        res.status(502).json({ error: 'AI returned an incomplete roadmap. Please try again.' });
-        return;
-      }
+      }, securityConfig.geminiMaxRetries);
+      assertGeneratedShape(
+        isSkillRoadmapShape(result),
+        'Roadmap response did not match its schema.',
+      );
 
       res.json(result);
     } catch (err) {
-      const { status, message } = formatGeminiError(err);
-      res.status(status).json({ error: message });
+      sendGeminiError(err, res);
     }
   });
 
   // 2. Academic Syllabus Extraction & Analysis (PDF or pasted text)
-  app.post('/api/ai/extract-syllabus', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  app.post(
+    '/api/ai/extract-syllabus',
+    createBodyValidationMiddleware('/api/ai/extract-syllabus'),
+    reserveAi('syllabus-extraction'),
+    async (req: AuthenticatedRequest, res: Response) => {
     try {
       const { subjectName, syllabusText, pdfBase64, pdfMimeType } = req.body || {};
       if (!subjectName || typeof subjectName !== 'string' || subjectName.trim().length < 2) {
@@ -389,7 +798,7 @@ Keep stage and topic titles specific and easy to scan. Avoid duplicate concepts,
         return;
       }
 
-      const ai = getAiClient();
+      const ai = aiClientFactory();
       const instructions = `Analyze the provided academic syllabus for the subject "${subjectName.trim()}".
 STRICT EXTRACTION RULES:
 1. Preserve the original Unit names and Topic names from the syllabus wherever possible.
@@ -403,7 +812,7 @@ STRICT EXTRACTION RULES:
             parts: [
               {
                 inlineData: {
-                  mimeType: typeof pdfMimeType === 'string' && pdfMimeType === 'application/pdf' ? 'application/pdf' : 'application/pdf',
+                  mimeType: pdfMimeType,
                   data: String(pdfBase64),
                 },
               },
@@ -483,7 +892,12 @@ STRICT EXTRACTION RULES:
             learningObjectives: string[];
           }>;
         }>(response.text);
-      });
+      }, securityConfig.geminiMaxRetries);
+
+      assertGeneratedShape(
+        isExtractedSyllabusShape(extracted),
+        'Syllabus response did not match its schema.',
+      );
 
       if (!extracted?.units?.length) {
         res.status(422).json({ error: 'Could not detect syllabus units from the input. Please check the syllabus text or PDF.' });
@@ -492,13 +906,16 @@ STRICT EXTRACTION RULES:
 
       res.json(extracted);
     } catch (err) {
-      const { status, message } = formatGeminiError(err);
-      res.status(status).json({ error: message });
+      sendGeminiError(err, res);
     }
   });
 
   // 3. Topic / Subtopic Learning Content Generation (Overview, Why Learn, Real-Life, Detailed Explanation, Practical/Code, Notes, Practice)
-  app.post('/api/ai/topic-content', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  app.post(
+    '/api/ai/topic-content',
+    createBodyValidationMiddleware('/api/ai/topic-content'),
+    reserveAi('topic-content'),
+    async (req: AuthenticatedRequest, res: Response) => {
     try {
       const {
         roadmapMode,
@@ -516,7 +933,7 @@ STRICT EXTRACTION RULES:
       const cleanSubtopic = typeof subtopicTitle === 'string' && subtopicTitle.trim() ? subtopicTitle.trim().slice(0, 180) : '';
       const targetSubject = cleanSubtopic || topicTitle;
 
-      const ai = getAiClient();
+      const ai = aiClientFactory();
       const prompt = cleanSubtopic
         ? `Teach the subtopic "${cleanSubtopic}" (part of "${topicTitle}") in very basic English for a beginner.
 Course: ${String(subjectOrSkill || '').slice(0, 160)} (${roadmapMode === 'academic' ? 'Academic' : 'Skill'} track).
@@ -673,17 +1090,24 @@ Content rules — keep it short and easy to follow:
           },
         });
         return safeJsonParse(response.text);
-      });
+      }, securityConfig.geminiMaxRetries);
+      assertGeneratedShape(
+        isTopicContentShape(content),
+        'Topic content response did not match its schema.',
+      );
 
       res.json(content);
     } catch (err) {
-      const { status, message } = formatGeminiError(err);
-      res.status(status).json({ error: message });
+      sendGeminiError(err, res);
     }
   });
 
   // 4. Learning Resource Recommendations tailored to the topic and learner feedback
-  app.post('/api/ai/topic-resources', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  app.post(
+    '/api/ai/topic-resources',
+    createBodyValidationMiddleware('/api/ai/topic-resources'),
+    reserveAi('topic-resources'),
+    async (req: AuthenticatedRequest, res: Response) => {
     try {
       const {
         subjectOrSkill,
@@ -708,7 +1132,7 @@ Content rules — keep it short and easy to follow:
       const cleanFeedback = typeof feedbackNote === 'string' ? feedbackNote.trim().slice(0, 300) : '';
       const scoreContext = typeof lastScore === 'number' ? `Latest assessment score: ${lastScore}%.` : '';
 
-      const ai = getAiClient();
+      const ai = aiClientFactory();
       const prompt = `Recommend exactly 4 concise, high-value study resources for "${targetFocus}" (${String(subjectOrSkill || '').slice(0, 140)}):
 - 2 targeted YouTube video tutorials/walkthroughs (resourceType: "youtube")
 - 2 written learning resources (resourceType: "documentation", "article", "tutorial", or "reference")
@@ -767,277 +1191,252 @@ IMPORTANT SOURCE, URL & QUALITY RULES:
             relevantTopic: string;
             description: string;
           }>;
-        }>(response.text);
-      });
-
+          }>(response.text);
+      }, securityConfig.geminiMaxRetries);
       const allowedTypes = new Set(['youtube', 'documentation', 'article', 'tutorial', 'reference']);
+      assertGeneratedShape(
+        isRecord(raw) &&
+          Array.isArray(raw.resources) &&
+          raw.resources.length > 0 &&
+          raw.resources.length <= 6 &&
+          raw.resources.every(
+            (item) =>
+              isRecord(item) &&
+              typeof item.title === 'string' &&
+              item.title.length <= 190 &&
+              typeof item.resourceType === 'string' &&
+              ['youtube', 'documentation', 'article', 'tutorial', 'reference'].includes(
+                item.resourceType,
+              ) &&
+              typeof item.platform === 'string' &&
+              item.platform.length <= 90 &&
+              typeof item.url === 'string' &&
+              item.url.length <= 2048 &&
+              typeof item.relevantTopic === 'string' &&
+              item.relevantTopic.length <= 190 &&
+              typeof item.description === 'string' &&
+              item.description.length <= 580,
+          ),
+        'Resource recommendation response did not match its schema.',
+      );
+
       const checkedResources = await Promise.all(
-        (raw.resources || []).slice(0, 6).map(async (item) => {
+        raw.resources.map(async (item) => {
           const cleanType = allowedTypes.has(item.resourceType) ? item.resourceType : 'reference';
-          const cleanUrl = isSafePublicHttpUrl(item.url) ? item.url : '';
-          let verificationStatus: 'verified' | 'ai_suggested' | 'unable_to_verify' = 'unable_to_verify';
-          if (cleanUrl) {
-            if (cleanUrl.includes('youtube.com/results')) {
-              verificationStatus = 'ai_suggested';
-            } else {
-              verificationStatus = await checkResourceReachability(cleanUrl);
-            }
-          }
+          const cleanUrl = item.url.trim();
+          const youtubeSearch = isYoutubeSearchUrl(cleanUrl);
+          const controller = new AbortController();
+          res.once('close', () => controller.abort());
+          const verification = await resourceUrlVerifier.verify(item.url, {
+            checkReachability: !youtubeSearch,
+            signal: controller.signal,
+          });
+          const verificationStatus: 'verified' | 'ai_suggested' | 'unable_to_verify' =
+            verification.detail === 'reachable'
+              ? 'verified'
+              : verification.detail === 'safe'
+                ? 'ai_suggested'
+                : 'unable_to_verify';
           return {
             title: String(item.title || 'Learning Reference').slice(0, 190),
             resourceType: cleanType,
             platform: String(item.platform || 'Web').slice(0, 90),
-            url: cleanUrl,
+            url:
+              verification.detail === 'unsafe_destination' ||
+              verification.detail === 'invalid_url'
+                ? ''
+                : cleanUrl,
             relevantTopic: String(item.relevantTopic || topicTitle).slice(0, 190),
             description: String(item.description || '').slice(0, 580),
             verificationStatus,
+            verificationDetail: verification.detail,
           };
         })
       );
 
       res.json({ resources: checkedResources });
     } catch (err) {
-      const { status, message } = formatGeminiError(err);
-      res.status(status).json({ error: message });
+      sendGeminiError(err, res);
     }
   });
 
-  // 5. Generate Topic Assessment (returns questions WITHOUT answer key + HMAC-signed answerToken)
-  app.post('/api/ai/generate-assessment', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  // 5. Server-owned assessment sessions and authoritative grading
+  app.post(
+    '/api/ai/generate-assessment',
+    createBodyValidationMiddleware('/api/ai/generate-assessment'),
+    reserveAi('assessment-generation'),
+    async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const { topicId, topicTitle, subtopics = [], learningObjectives = [], passingScore = 70, questionCount = 5 } = req.body || {};
-      if (!topicId || !topicTitle) {
-        res.status(400).json({ error: 'Topic ID and title are required.' });
-        return;
-      }
-
-      const boundedCount = Math.min(Math.max(Number(questionCount) || 5, 4), 10);
-      const boundedPassing = Math.min(Math.max(Number(passingScore) || 70, 50), 100);
-      const ai = getAiClient();
-
-      const prompt = `Create a rigorous ${boundedCount}-question assessment for the topic "${String(topicTitle).slice(0, 180)}".
-Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 10).join(', ') : ''}.
-Learning Objectives: ${Array.isArray(learningObjectives) ? learningObjectives.slice(0, 8).join('; ') : ''}.
-
-Include a balanced mix of:
-- multiple_choice (conceptual understanding)
-- scenario (real-world problem solving)
-- practical (code or applied problem analysis, matching the subject domain)
-
-Each question must have exactly 4 distinct options, a valid 0-based correctIndex (0..3), a clear explanation of why the correct answer is right, and a concise conceptTag (2–4 words) identifying the specific concept tested.`;
-
-      const generated = await callGeminiWithRetry(async () => {
-        const response = await ai.models.generateContent({
-          model: MODEL_NAME,
-          contents: prompt,
-          config: {
-            systemInstruction:
-              'You are an academic assessment designer. Return unambiguous 4-option multiple-choice questions with exact 0-based correctIndex and clear pedagogical explanations.',
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                questions: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      prompt: { type: Type.STRING },
-                      questionType: { type: Type.STRING },
-                      options: { type: Type.ARRAY, items: { type: Type.STRING } },
-                      correctIndex: { type: Type.INTEGER },
-                      explanation: { type: Type.STRING },
-                      conceptTag: { type: Type.STRING },
-                    },
-                    required: ['prompt', 'questionType', 'options', 'correctIndex', 'explanation', 'conceptTag'],
-                  },
-                },
-              },
-              required: ['questions'],
-            },
-          },
-        });
-        return safeJsonParse<{
-          questions: Array<{
-            prompt: string;
-            questionType: string;
-            options: string[];
-            correctIndex: number;
-            explanation: string;
-            conceptTag: string;
-          }>;
-        }>(response.text);
-      });
-
-      const validQuestions = (generated.questions || []).filter(
-        (q) => Array.isArray(q.options) && q.options.length >= 2 && Number.isInteger(q.correctIndex) && q.correctIndex >= 0 && q.correctIndex < q.options.length
+      const body = isRecord(req.body) ? req.body : {};
+      const session = await assessmentService.startAssessment(
+        req.user!.uid,
+        typeof body.topicId === 'string' ? body.topicId : '',
+        body.questionCount,
       );
-
-      if (validQuestions.length < 3) {
-        res.status(502).json({ error: 'AI generated invalid assessment questions. Please try again.' });
-        return;
-      }
-
-      const assessmentId = `asmt_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
-      const clientQuestions = validQuestions.map((q, idx) => ({
-        id: `q_${idx + 1}`,
-        prompt: q.prompt,
-        questionType: q.questionType || 'multiple_choice',
-        options: q.options.slice(0, 4),
-        conceptTag: q.conceptTag || 'Core Concept',
-      }));
-
-      const answerKey = validQuestions.map((q, idx) => ({
-        id: `q_${idx + 1}`,
-        prompt: q.prompt,
-        options: q.options.slice(0, 4),
-        correctIndex: q.correctIndex,
-        explanation: q.explanation,
-        conceptTag: q.conceptTag || 'Core Concept',
-      }));
-
-      const answerToken = signToken({
-        assessmentId,
-        topicId,
-        userId: req.user!.uid,
-        passingScore: boundedPassing,
-        answerKey,
-        exp: Date.now() + 1000 * 60 * 60 * 24 * 7, // 7 days
-      });
-
-      res.json({
-        assessmentId,
-        passingScore: boundedPassing,
-        questions: clientQuestions,
-        answerToken,
-      });
+      res.json(session);
     } catch (err) {
-      const { status, message } = formatGeminiError(err);
-      res.status(status).json({ error: message });
+      respondAssessmentError(err, res);
     }
   });
 
-  // 6. Server-Side Assessment Grading (authoritative validation)
-  app.post('/api/assessments/grade', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  app.post(
+    '/api/assessments/restore',
+    createBodyValidationMiddleware('/api/assessments/restore'),
+    async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const { assessmentId, topicId, answerToken, answers } = req.body || {};
-      if (!assessmentId || !topicId || !answerToken || !answers || typeof answers !== 'object') {
-        res.status(400).json({ error: 'Missing required assessment submission fields.' });
-        return;
-      }
-
-      const payload = verifyToken<{
-        assessmentId: string;
-        topicId: string;
-        userId: string;
-        passingScore: number;
-        answerKey: Array<{
-          id: string;
-          prompt: string;
-          options: string[];
-          correctIndex: number;
-          explanation: string;
-          conceptTag: string;
-        }>;
-        exp: number;
-      }>(String(answerToken));
-
-      if (payload.userId !== req.user!.uid || payload.topicId !== topicId || payload.assessmentId !== assessmentId) {
-        res.status(403).json({ error: 'Assessment token does not match the authenticated learner or topic.' });
-        return;
-      }
-      if (Date.now() > payload.exp) {
-        res.status(400).json({ error: 'This assessment session expired. Please generate a fresh assessment.' });
-        return;
-      }
-
-      let correctCount = 0;
-      const weakConceptSet = new Set<string>();
-      const resultsSummary = payload.answerKey.map((item) => {
-        const selectedRaw = (answers as Record<string, unknown>)[item.id];
-        const selectedIndex = typeof selectedRaw === 'number' ? selectedRaw : -1;
-        const isCorrect = selectedIndex === item.correctIndex;
-        if (isCorrect) {
-          correctCount += 1;
-        } else {
-          weakConceptSet.add(item.conceptTag);
-        }
-        return {
-          questionId: item.id,
-          prompt: item.prompt,
-          selectedIndex,
-          selectedText: selectedIndex >= 0 && selectedIndex < item.options.length ? item.options[selectedIndex] : 'No answer selected',
-          correctIndex: item.correctIndex,
-          correctText: item.options[item.correctIndex],
-          isCorrect,
-          explanation: item.explanation,
-          conceptTag: item.conceptTag,
-        };
-      });
-
-      const score = Math.round((correctCount / payload.answerKey.length) * 100);
-      const passed = score >= payload.passingScore;
-      const weakConcepts = Array.from(weakConceptSet);
-
+      const body = isRecord(req.body) ? req.body : {};
       res.json({
-        assessmentId,
-        topicId,
-        score,
-        passingScore: payload.passingScore,
-        passed,
-        correctCount,
-        totalQuestions: payload.answerKey.length,
-        weakConcepts,
-        resultsSummary,
+        session: await assessmentService.restoreAssessment(
+          req.user!.uid,
+          typeof body.topicId === 'string' ? body.topicId : '',
+        ),
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to grade assessment.';
-      res.status(400).json({ error: msg });
+      respondAssessmentError(err, res);
+    }
+  });
+
+  app.post(
+    '/api/assessments/progress',
+    createBodyValidationMiddleware('/api/assessments/progress'),
+    async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const body = isRecord(req.body) ? req.body : {};
+      if (typeof body.assessmentId !== 'string' || !isRecord(body.answers)) {
+        res.status(400).json({ error: 'Assessment ID and answer selections are required.' });
+        return;
+      }
+      await assessmentService.saveProgress(req.user!.uid, body.assessmentId, body.answers);
+      res.json({ ok: true });
+    } catch (err) {
+      respondAssessmentError(err, res);
+    }
+  });
+
+  app.post(
+    '/api/assessments/grade',
+    createBodyValidationMiddleware('/api/assessments/grade'),
+    async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const body = isRecord(req.body) ? req.body : {};
+      if (typeof body.assessmentId !== 'string' || !isRecord(body.answers)) {
+        res.status(400).json({ error: 'Assessment ID and answer selections are required.' });
+        return;
+      }
+      res.json(await assessmentService.gradeAssessment(req.user!.uid, body.assessmentId, body.answers));
+    } catch (err) {
+      respondAssessmentError(err, res);
     }
   });
 
   // 7. Topic-Aware AI Learning Assistant
-  app.post('/api/ai/assistant', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  app.post(
+    '/api/ai/assistant',
+    createBodyValidationMiddleware('/api/ai/assistant'),
+    reserveAi('ai-tutor'),
+    async (req: AuthenticatedRequest, res: Response) => {
     try {
       const {
-        roadmapTitle = '',
-        roadmapMode = 'skill',
-        topicTitle = '',
+        roadmapId,
+        topicId,
         subtopicTitle = '',
-        subtopics = [],
-        topicContext = '',
         message = '',
         history = [],
       } = req.body || {};
 
-      if (!message || typeof message !== 'string' || message.trim().length < 1) {
-        res.status(400).json({ error: 'Please enter a question.' });
+      if (!firestore) {
+        res.status(503).json({
+          error: 'Learning context is temporarily unavailable.',
+          code: 'LEARNING_CONTEXT_UNAVAILABLE',
+        });
         return;
       }
 
-      const ai = getAiClient();
+      const [roadmapSnapshot, topicSnapshot] = await Promise.all([
+        firestore.collection('roadmaps').doc(roadmapId).get(),
+        firestore.collection('topics').doc(topicId).get(),
+      ]);
+      const roadmap = roadmapSnapshot.data();
+      const topic = topicSnapshot.data();
+      if (
+        roadmapSnapshot.exists &&
+        topicSnapshot.exists &&
+        roadmap?.userId === req.user!.uid &&
+        topic?.userId === req.user!.uid &&
+        topic?.roadmapId === roadmapId &&
+        roadmap.deletionStatus
+      ) {
+        res.status(409).json({
+          error: 'This roadmap is being deleted. Tutor requests are unavailable.',
+          code: 'ROADMAP_DELETING',
+        });
+        return;
+      }
+      if (
+        !roadmapSnapshot.exists ||
+        !topicSnapshot.exists ||
+        roadmap?.userId !== req.user!.uid ||
+        topic?.userId !== req.user!.uid ||
+        topic?.roadmapId !== roadmapId
+      ) {
+        res.status(404).json({
+          error: 'The selected learning topic could not be found.',
+          code: 'LEARNING_CONTEXT_NOT_FOUND',
+        });
+        return;
+      }
+
+      const verifiedSubtopics = Array.isArray(topic.subtopics)
+        ? topic.subtopics
+            .filter((item): item is string => typeof item === 'string')
+            .slice(0, 30)
+        : [];
+      const cleanSubtopic = typeof subtopicTitle === 'string' ? subtopicTitle.trim() : '';
+      if (cleanSubtopic && !verifiedSubtopics.includes(cleanSubtopic)) {
+        res.status(400).json({
+          error: 'The selected subtopic does not belong to this topic.',
+          code: 'INVALID_LEARNING_CONTEXT',
+        });
+        return;
+      }
+      const content = isRecord(topic.content) ? topic.content : {};
+      const overview = isRecord(content.overview) ? content.overview : {};
+      const studyMaterials = isRecord(content.studyMaterials) ? content.studyMaterials : {};
+      const topicSubtopics = verifiedSubtopics.slice(0, 10);
+      const topicContext = [
+        typeof topic.description === 'string' ? topic.description : '',
+        typeof overview.introduction === 'string' ? overview.introduction : '',
+        typeof studyMaterials.topicNotes === 'string' ? studyMaterials.topicNotes : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+        .slice(0, 2000);
+      const roadmapTitle = typeof roadmap.title === 'string' ? roadmap.title.slice(0, 160) : '';
+      const roadmapMode = roadmap.mode === 'academic' ? 'academic' : 'skill';
+      const topicTitle = typeof topic.title === 'string' ? topic.title.slice(0, 180) : '';
+
+      const ai = aiClientFactory();
       const systemInstruction = `You are the PathCraft Topic-Aware Learning Assistant.
-Current Roadmap: ${String(roadmapTitle).slice(0, 160)} (Mode: ${roadmapMode}).
-Current Parent Topic: ${String(topicTitle || 'General Roadmap Study').slice(0, 180)}.
-${subtopicTitle ? `Active Subtopic: ${String(subtopicTitle).slice(0, 180)}.` : ''}
-Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 10).join(', ') : ''}.
-Study Context: ${String(topicContext).slice(0, 2000)}.
+Current Roadmap: ${roadmapTitle} (Mode: ${roadmapMode}).
+Current Parent Topic: ${topicTitle}.
+${cleanSubtopic ? `Active Subtopic: ${cleanSubtopic}.` : ''}
+Subtopics: ${topicSubtopics.join(', ')}.
+Study Context: ${topicContext}.
 
 Rules:
 - Focus strictly on helping the learner understand this subject, roadmap, and current topic, clarify doubts, simplify explanations, walk through examples/code, or review assessment concepts.
 - If the learner asks unrelated off-topic questions (like celebrity gossip, unrelated entertainment, etc.), gently redirect them back to their current roadmap and topic.
 - Be concise, structured, and encouraging. Never claim unverified external facts as guaranteed.`;
 
-      const recentHistory = Array.isArray(history)
-        ? history
-            .slice(-8)
-            .map((m: { role?: string; text?: string }) => `${m.role === 'user' ? 'Student' : 'Tutor'}: ${String(m.text || '').slice(0, 1000)}`)
-            .join('\n')
-        : '';
+      const recentHistory = history
+        .map((item: { role: 'user' | 'assistant'; text: string }) =>
+          `${item.role === 'user' ? 'Student' : 'Tutor'}: ${item.text.slice(0, 1000)}`,
+        )
+        .join('\n');
 
       const prompt = recentHistory
-        ? `Previous conversation:\n${recentHistory}\n\nStudent's new question: ${message.trim().slice(0, 1500)}`
-        : message.trim().slice(0, 1500);
+        ? `Previous conversation:\n${recentHistory}\n\nStudent's new question: ${message.trim()}`
+        : message.trim();
 
       const reply = await callGeminiWithRetry(async () => {
         const response = await ai.models.generateContent({
@@ -1045,38 +1444,66 @@ Rules:
           contents: prompt,
           config: { systemInstruction },
         });
-        return response.text || 'I could not generate a response. Please try rephrasing your question.';
-      });
+        const text = response.text?.trim();
+        if (!text || text.length > 8000) {
+          throw new Error('AI tutor response did not match its output limits.');
+        }
+        return text;
+      }, securityConfig.geminiMaxRetries);
 
       res.json({ reply });
     } catch (err) {
-      const { status, message } = formatGeminiError(err);
-      res.status(status).json({ error: message });
+      sendGeminiError(err, res);
     }
   });
 
-  // Vite dev middleware or static dist serving
-  if (process.env.NODE_ENV !== 'production') {
+  app.use('/api', (error: unknown, _req: Request, res: Response, next: NextFunction) => {
+    const type = isRecord(error) && typeof error.type === 'string' ? error.type : '';
+    if (type === 'entity.too.large') {
+      res.status(413).json({
+        error: 'Request body is too large.',
+        code: 'REQUEST_TOO_LARGE',
+      });
+      return;
+    }
+    if (type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'Request body must be valid JSON.', code: 'INVALID_JSON' });
+      return;
+    }
+    console.error(JSON.stringify({ event: 'api_request_failed', type: type || 'unknown' }));
+    next(error);
+  });
+
+  if (dependencies.serveFrontend ?? process.env.NODE_ENV !== 'test') {
+    // Vite dev middleware or static dist serving
+    if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else {
-    const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+    } else {
+      const distPath = path.resolve(__dirname, 'dist');
+      app.use(express.static(distPath));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distPath, 'index.html'));
+      });
+    }
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`PathCraft Learning server running on http://localhost:${PORT}`);
-  });
+  return app;
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  void createApp()
+    .then((app) =>
+      app.listen(PORT, '0.0.0.0', () => {
+    console.log(`PathCraft Learning server running on http://localhost:${PORT}`);
+      }),
+    )
+    .catch((err) => {
+      console.error(JSON.stringify({ event: 'server_start_failed', error: String(err) }));
+      process.exit(1);
+    });
+}

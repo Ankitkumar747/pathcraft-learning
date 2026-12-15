@@ -41,23 +41,27 @@ The topic assessment page was redesigned to provide a focused start screen, one-
 - Weak concepts and answer explanations are displayed only when supplied by existing grading results.
 - Existing resource recommendation and persistence services remain in use.
 - Attempt history is sorted newest-to-oldest and expands beyond five attempts.
+- Attempt history is now also shown in the graded result dashboard using existing attempt records.
 
 ## Security Preservation Verification
 - Gemini question prompts and backend APIs are unchanged.
 - Server-side grading remains in `apiClient.gradeAssessment`.
-- HMAC-signed assessment tokens remain in component memory only.
+- HMAC-signed assessment sessions and server-side answer-key handling remain in existing assessment services.
+- The client has no separate answer-token state or insecure browser-storage persistence.
 - Answer keys are not reconstructed or exposed before grading.
 - Review flags are temporary component state and are not persisted.
 - Firebase schemas and Security Rules were not modified.
 
 ## Progress and Unlocking Verification
-- Existing eligibility checks, subtopic completion checks, `recordAssessmentOutcome`, topic completion, and sequential unlocking logic remain unchanged.
-- Passed result next-topic links are derived from existing topic state and are not shown unless an eligible topic is available.
+- Existing eligibility checks, subtopic completion checks, server-side topic completion, and sequential unlocking logic remain unchanged.
+- Passed result next-topic links are derived from existing topic state and are shown only for the next topic whose existing status is `unlocked`.
+- Final topics and roadmaps with no eligible next topic fall back to the roadmap view instead of implying a fabricated unlock.
 
 ## Tests Performed
 - `npm run lint` - passed.
 - `npm run build` - passed.
 - `git diff --check` - passed.
+- `npm run test:assessment` - blocked before execution because Firebase emulator startup could not find Java on the system `PATH` (`Could not spawn java -version`).
 - Vite build completed successfully; the existing large-chunk warning remains.
 
 ## Known Limitations

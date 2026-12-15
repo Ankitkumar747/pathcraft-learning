@@ -23,20 +23,12 @@ import {
 import { AppearanceControl } from '../components/AppearanceControl';
 import { BrandHomeLink } from '../components/BrandHomeLink';
 import { useAuth } from '../context/AuthContext';
-import { PREBUILT_ROADMAP_TEMPLATES } from '../data/prebuiltRoadmaps';
-import type { RoadmapTemplate } from '../types/models';
+import {
+  LANDING_FEATURED_TEMPLATES,
+  LANDING_PRODUCT_PREVIEW,
+  type LandingProductPreview,
+} from '../data/landingRoadmapPreviews';
 import { usePageMetadata } from '../utils/pageMetadata';
-import { getTemplateTopicCount } from '../utils/roadmapTemplates';
-
-const skillTemplates = PREBUILT_ROADMAP_TEMPLATES.filter((template) => template.mode === 'skill').slice(0, 3);
-const academicTemplates = PREBUILT_ROADMAP_TEMPLATES.filter((template) => template.mode === 'academic').slice(0, 3);
-const featuredTemplates = Array.from({ length: 3 }, (_, index) => [
-  skillTemplates[index],
-  academicTemplates[index],
-])
-  .flat()
-  .filter((template): template is RoadmapTemplate => Boolean(template))
-  .slice(0, 6);
 
 const learningModes = [
   {
@@ -133,8 +125,8 @@ const publicLinks = [
   { label: 'Explore Roadmaps', href: '#templates' },
 ] as const;
 
-function ProductPreview({ template }: { template: RoadmapTemplate | undefined }) {
-  const stages = template?.stagesOrUnits.slice(0, 4) ?? [];
+function ProductPreview({ template }: { template: LandingProductPreview | undefined }) {
+  const stages = template?.stages ?? [];
   const sampleProgress = stages.length > 0 ? Math.round((1 / stages.length) * 100) : 0;
 
   return (
@@ -214,9 +206,9 @@ function ProductPreview({ template }: { template: RoadmapTemplate | undefined })
                       <span className="block truncate text-xs font-medium text-zinc-800 dark:text-zinc-100">
                         {stage.title}
                       </span>
-                      {stage.topics[0] && (
+                      {stage.topicTitle && (
                         <span className="mt-0.5 block truncate text-[10px] text-zinc-500 dark:text-zinc-400">
-                          {stage.topics[0].title}
+                          {stage.topicTitle}
                         </span>
                       )}
                     </span>
@@ -242,10 +234,7 @@ function ProductPreview({ template }: { template: RoadmapTemplate | undefined })
 export function LandingPage() {
   const { user } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const previewTemplate =
-    PREBUILT_ROADMAP_TEMPLATES.find((template) => template.id === 'tpl_skill_frontend') ??
-    PREBUILT_ROADMAP_TEMPLATES.find((template) => template.mode === 'skill') ??
-    PREBUILT_ROADMAP_TEMPLATES[0];
+  const previewTemplate = LANDING_PRODUCT_PREVIEW;
 
   usePageMetadata(
     'PathCraft Learning — Personalized Learning Roadmaps',
@@ -263,7 +252,7 @@ export function LandingPage() {
         Skip to main content
       </a>
       <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+        <div className="landing-header-inner mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <BrandHomeLink
             to="/"
             className="inline-flex min-w-0 shrink-0 items-center gap-2.5 text-sm font-bold tracking-tight text-zinc-950 dark:text-white sm:text-base"
@@ -282,8 +271,10 @@ export function LandingPage() {
             ))}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <AppearanceControl collapsed={false} compact />
+          <div className="landing-header-actions flex shrink-0 items-center gap-2">
+            <div className="landing-header-appearance">
+              <AppearanceControl collapsed={false} compact />
+            </div>
             {user ? (
               <Link
                 to="/dashboard"
@@ -337,6 +328,9 @@ export function LandingPage() {
                   {label}
                 </a>
               ))}
+              <div className="landing-mobile-appearance">
+                <AppearanceControl collapsed={false} compact />
+              </div>
               <div className="mt-2 grid grid-cols-2 gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
                 {user ? (
                   <Link
@@ -420,7 +414,7 @@ export function LandingPage() {
               </p>
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {learningModes.map(({ id, title, description, route, action, Icon, points }) => (
                 <article key={id} className="flex h-full flex-col rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
                   <div className="flex items-start gap-4">
@@ -524,9 +518,9 @@ export function LandingPage() {
               </Link>
             </div>
 
-            {featuredTemplates.length > 0 ? (
+            {LANDING_FEATURED_TEMPLATES.length > 0 ? (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {featuredTemplates.map((template) => (
+                {LANDING_FEATURED_TEMPLATES.map((template) => (
                   <article key={template.id} className="flex min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
                     <div className="flex items-center gap-2 text-xs font-medium text-indigo-700 dark:text-indigo-300">
                       {template.mode === 'skill' ? (
@@ -544,11 +538,11 @@ export function LandingPage() {
                       <span>{template.skillLevel}</span>
                       <span className="inline-flex items-center gap-1">
                         <Layers3 className="h-3.5 w-3.5" aria-hidden="true" />
-                        {template.stagesOrUnits.length} {template.mode === 'skill' ? 'stages' : 'units'}
+                        {template.stageCount} {template.mode === 'skill' ? 'stages' : 'units'}
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                        {getTemplateTopicCount(template)} topics
+                        {template.topicCount} topics
                       </span>
                     </div>
                     <Link

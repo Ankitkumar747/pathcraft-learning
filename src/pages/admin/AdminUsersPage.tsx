@@ -18,7 +18,7 @@ import {
   adminGetAllUsers,
   adminSetUserAdminStatus,
 } from '../../services/firestoreService';
-import { BOOTSTRAPPED_ADMIN_EMAIL } from '../../firebase/config';
+import { BOOTSTRAPPED_ADMIN_EMAIL } from '../../constants/admin';
 import type { UserProfile } from '../../types/models';
 import { formatDate } from '../../utils/cn';
 import { formatFriendlyError } from '../../utils/errorFormat';

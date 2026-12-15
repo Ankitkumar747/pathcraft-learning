@@ -11,11 +11,13 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { BOOTSTRAPPED_ADMIN_EMAIL, db, storage } from '../firebase/config';
+import { deleteObject, ref, uploadBytes } from 'firebase/storage';
+import { db } from '../firebase/firestore';
+import { storage } from '../firebase/storage';
 import { handleFirestoreError, OperationType } from '../firebase/errorHandling';
 import { generateSafeId, sanitizeString, SCHEMA_LIMITS } from '../firebase/schemaConstants';
 import { TOPIC_CONTENT_VERSION } from '../constants/studyContent';
+import { apiClient } from './apiClient';
 import {
   buildStarterSubtopicContent,
   buildStarterTopicContent,
@@ -27,7 +29,6 @@ import {
   standardizeRoadmapTemplate,
 } from '../utils/roadmapCurriculum';
 import type {
-  Assessment,
   AssessmentAttempt,
   CatalogTopic,
   ChatMessage,
@@ -50,62 +51,6 @@ type CurriculumMigrationWrite = {
   ref: ReturnType<typeof doc>;
   data: Record<string, unknown>;
 };
-
-export async function checkIsAdmin(uid: string, email: string | null, emailVerified: boolean): Promise<boolean> {
-  if (emailVerified && email === BOOTSTRAPPED_ADMIN_EMAIL) {
-    return true;
-  }
-  try {
-    const snap = await getDoc(doc(db, 'admins', uid));
-    return snap.exists();
-  } catch {
-    return false;
-  }
-}
-
-export async function upsertUserProfile(params: {
-  uid: string;
-  displayName: string;
-  email: string;
-  photoURL?: string;
-}): Promise<UserProfile> {
-  const userRef = doc(db, 'users', params.uid);
-  try {
-    const existing = await getDoc(userRef);
-    const cleanName = sanitizeString(params.displayName || params.email.split('@')[0] || 'Learner', SCHEMA_LIMITS.MAX_DISPLAY_NAME);
-    const cleanEmail = sanitizeString(params.email, SCHEMA_LIMITS.MAX_EMAIL);
-    const cleanPhoto = params.photoURL ? sanitizeString(params.photoURL, SCHEMA_LIMITS.MAX_URL) : undefined;
-
-    if (!existing.exists()) {
-      const payload: Record<string, unknown> = {
-        uid: params.uid,
-        displayName: cleanName,
-        email: cleanEmail,
-        preferredLanguage: 'English',
-        learningGoal: '',
-        bio: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-      if (cleanPhoto) payload.photoURL = cleanPhoto;
-      await setDoc(userRef, payload);
-      return {
-        uid: params.uid,
-        displayName: cleanName,
-        email: cleanEmail,
-        photoURL: cleanPhoto,
-        preferredLanguage: 'English',
-        learningGoal: '',
-        bio: '',
-      };
-    } else {
-      const data = existing.data() as UserProfile;
-      return data;
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `users/${params.uid}`);
-  }
-}
 
 export async function updateUserProfileFields(
   uid: string,
@@ -137,15 +82,50 @@ export async function updateUserProfileFields(
   }
 }
 
-export async function uploadSyllabusFile(uid: string, file: File): Promise<string | null> {
+export function getSyllabusStoragePath(uid: string, roadmapId: string): string {
+  const validId = /^[a-zA-Z0-9_-]{1,128}$/;
+  if (!validId.test(uid) || !validId.test(roadmapId)) {
+    throw new Error('A valid owner and roadmap ID are required for syllabus storage.');
+  }
+  return `syllabi/${uid}/${roadmapId}.pdf`;
+}
+
+export async function uploadSyllabusFile(
+  uid: string,
+  roadmapId: string,
+  file: File,
+): Promise<string> {
+  const storagePath = getSyllabusStoragePath(uid, roadmapId);
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error('PDF size must be under 10 MB.');
+  }
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+    throw new Error('Please select a valid PDF file.');
+  }
+  await uploadBytes(ref(storage, storagePath), file, { contentType: 'application/pdf' });
+  return storagePath;
+}
+
+export async function deleteSyllabusFile(uid: string, storagePath: string): Promise<void> {
+  const expectedPrefix = `syllabi/${uid}/`;
+  const fileName = storagePath.startsWith(expectedPrefix)
+    ? storagePath.slice(expectedPrefix.length)
+    : '';
+  if (!/^[a-zA-Z0-9_-]{1,128}\.pdf$/.test(fileName)) {
+    throw new Error('The syllabus file path is not owned by this learner.');
+  }
   try {
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
-    const storageRef = ref(storage, `syllabi/${uid}/${Date.now()}_${safeName}`);
-    await uploadBytes(storageRef, file);
-    return await getDownloadURL(storageRef);
-  } catch (err) {
-    console.warn('Firebase Storage upload skipped or unavailable:', err);
-    return null;
+    await deleteObject(ref(storage, storagePath));
+  } catch (error) {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 'storage/object-not-found'
+    ) {
+      return;
+    }
+    throw error;
   }
 }
 
@@ -208,6 +188,8 @@ export async function refreshLearningProgress(userId: string, lastActivityTitle?
 
 export async function createRoadmapWithTopics(params: {
   userId: string;
+  roadmapId?: string;
+  preserveTopicIds?: boolean;
   title: string;
   mode: 'skill' | 'academic';
   subjectOrSkill: string;
@@ -216,6 +198,7 @@ export async function createRoadmapWithTopics(params: {
   preferredLanguage?: string;
   syllabusFileName?: string;
   syllabusStorageUrl?: string;
+  syllabusStoragePath?: string;
   stagesOrUnits: Array<{
     id: string;
     title: string;
@@ -237,7 +220,13 @@ export async function createRoadmapWithTopics(params: {
     }>;
   }>;
 }): Promise<string> {
-  const roadmapId = generateSafeId('rm');
+  const roadmapId = params.roadmapId || generateSafeId('rm');
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(roadmapId)) {
+    throw new Error('A valid roadmap ID is required.');
+  }
+  if (params.preserveTopicIds && !params.roadmapId) {
+    throw new Error('Stable topic IDs require a stable roadmap ID.');
+  }
   const subjectOrSkill = sanitizeString(params.subjectOrSkill, SCHEMA_LIMITS.MAX_TITLE);
   const flatTopics: Array<{
     id: string;
@@ -261,6 +250,12 @@ export async function createRoadmapWithTopics(params: {
   for (const stage of params.stagesOrUnits.slice(0, SCHEMA_LIMITS.MAX_STAGES)) {
     for (const t of stage.topics) {
       if (flatTopics.length >= SCHEMA_LIMITS.MAX_TOPICS_PER_ROADMAP) break;
+      const sourcePrerequisiteTitles = t.prerequisiteTitles || [];
+      if (sourcePrerequisiteTitles.length > SCHEMA_LIMITS.MAX_PREREQUISITES) {
+        throw new Error(
+          `Topic "${t.title}" has more than ${SCHEMA_LIMITS.MAX_PREREQUISITES} prerequisites. Reduce the list before saving this roadmap.`,
+        );
+      }
       const topicTitle = sanitizeString(t.title, SCHEMA_LIMITS.MAX_TOPIC_TITLE) || 'Untitled Topic';
       const curriculum = buildStandardLearningPlan({
         mode: params.mode,
@@ -282,15 +277,19 @@ export async function createRoadmapWithTopics(params: {
             ? normalizedSubtopics
             : [topicTitle];
 
+      const topicId = params.preserveTopicIds ? t.id : generateSafeId('top');
+      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(topicId)) {
+        throw new Error(`Topic "${topicTitle}" has an invalid ID.`);
+      }
       flatTopics.push({
-        id: generateSafeId('top'),
+        id: topicId,
         stageOrUnitId: stage.id,
         stageOrUnitTitle: sanitizeString(stage.title, SCHEMA_LIMITS.MAX_TITLE) || 'Learning Stage',
         orderIndex: orderCounter++,
         title: topicTitle,
         description: sanitizeString(t.description || '', SCHEMA_LIMITS.MAX_DESCRIPTION),
         subtopics: effectiveSubtopics,
-        prerequisiteTitles: (t.prerequisiteTitles || []).slice(0, SCHEMA_LIMITS.MAX_PREREQUISITES).map((s) => sanitizeString(s, 180)).filter(Boolean),
+        prerequisiteTitles: sourcePrerequisiteTitles.map((s) => sanitizeString(s, 180)).filter(Boolean),
         isPrerequisiteBridge: Boolean(t.isPrerequisiteBridge),
         learningObjectives: curriculum.learningObjectives.slice(0, SCHEMA_LIMITS.MAX_OBJECTIVES).map((s) => sanitizeString(s, 220)).filter(Boolean),
         practicalTasks: curriculum.practicalTasks.slice(0, 10).map((s) => sanitizeString(s, 250)).filter(Boolean),
@@ -306,7 +305,7 @@ export async function createRoadmapWithTopics(params: {
     throw new Error('A roadmap must contain at least one topic.');
   }
 
-  // Resolve prerequisite IDs cleanly: match by title to earlier topics, or fall back to immediate previous topic for linear progression
+  // Resolve prerequisite IDs by title; topics without an explicit list depend on the previous topic.
   const titleToId = new Map<string, string>();
   flatTopics.forEach((t) => titleToId.set(t.title.toLowerCase(), t.id));
 
@@ -337,12 +336,37 @@ export async function createRoadmapWithTopics(params: {
   if (params.preferredLanguage) roadmapPayload.preferredLanguage = sanitizeString(params.preferredLanguage, 60);
   if (params.syllabusFileName) roadmapPayload.syllabusFileName = sanitizeString(params.syllabusFileName, 200);
   if (params.syllabusStorageUrl) roadmapPayload.syllabusStorageUrl = sanitizeString(params.syllabusStorageUrl, 1500);
+  if (params.syllabusStoragePath) {
+    const expectedPrefix = `syllabi/${params.userId}/`;
+    const fileName = params.syllabusStoragePath.startsWith(expectedPrefix)
+      ? params.syllabusStoragePath.slice(expectedPrefix.length)
+      : '';
+    if (!/^[a-zA-Z0-9_-]{1,128}\.pdf$/.test(fileName)) {
+      throw new Error('The syllabus file path is not owned by this learner.');
+    }
+    roadmapPayload.syllabusStoragePath = params.syllabusStoragePath;
+  }
 
   try {
-    // 1. Write parent roadmap first so topic create rule's exists() + get() Master Gate succeeds
-    await setDoc(doc(db, 'roadmaps', roadmapId), roadmapPayload);
+    const roadmapRef = doc(db, 'roadmaps', roadmapId);
+    const existingRoadmap = params.preserveTopicIds ? await getDoc(roadmapRef) : null;
+    if (existingRoadmap?.exists()) {
+      const existingData = existingRoadmap.data() as Roadmap;
+      if (
+        existingData.userId !== params.userId ||
+        existingData.mode !== params.mode ||
+        existingData.subjectOrSkill !== subjectOrSkill ||
+        existingData.title !== roadmapPayload.title ||
+        existingData.deletionStatus ||
+        existingData.completedTopics > 0 ||
+        existingData.progressPercent > 0
+      ) {
+        throw new Error('This roadmap ID is already in use and cannot be safely retried.');
+      }
+    } else {
+      await setDoc(roadmapRef, roadmapPayload);
+    }
 
-    // 2. Write parent topics first so /subtopics Master Gate (exists on /topics/{topicId}) passes
     const topicWrites: Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [];
     const childWritesByTopic: Array<Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }>> = [];
 
@@ -350,12 +374,23 @@ export async function createRoadmapWithTopics(params: {
       const resolvedPrereqs: string[] = [];
       for (const pTitle of t.prerequisiteTitles) {
         const matchedId = titleToId.get(pTitle.toLowerCase());
-        if (matchedId && matchedId !== t.id) {
-          resolvedPrereqs.push(matchedId);
+        const prerequisite = flatTopics.find((candidate) => candidate.id === matchedId);
+        if (!matchedId || !prerequisite) {
+          throw new Error(`Prerequisite "${pTitle}" for "${t.title}" is not present in this roadmap.`);
         }
+        if (matchedId === t.id || prerequisite.orderIndex >= t.orderIndex) {
+          throw new Error(`Prerequisite "${pTitle}" for "${t.title}" must be an earlier topic.`);
+        }
+        if (resolvedPrereqs.includes(matchedId)) {
+          throw new Error(`Topic "${t.title}" contains a duplicate prerequisite: "${pTitle}".`);
+        }
+        resolvedPrereqs.push(matchedId);
       }
-      if (resolvedPrereqs.length === 0 && idx > 0) {
+      if (t.prerequisiteTitles.length === 0 && idx > 0) {
         resolvedPrereqs.push(flatTopics[idx - 1].id);
+      }
+      if (resolvedPrereqs.length > SCHEMA_LIMITS.MAX_PREREQUISITES) {
+        throw new Error(`Topic "${t.title}" exceeds the supported prerequisite limit.`);
       }
 
       const topicDoc: Record<string, unknown> = {
@@ -368,8 +403,8 @@ export async function createRoadmapWithTopics(params: {
         title: t.title,
         description: t.description,
         subtopics: t.subtopics,
-        prerequisites: resolvedPrereqs.slice(0, 3),
-        prerequisiteTitles: t.prerequisiteTitles.slice(0, 3),
+        prerequisites: resolvedPrereqs,
+        prerequisiteTitles: t.prerequisiteTitles,
         isPrerequisiteBridge: t.isPrerequisiteBridge,
         learningObjectives: t.learningObjectives,
         practicalTasks: t.practicalTasks,
@@ -441,9 +476,58 @@ export async function createRoadmapWithTopics(params: {
       childWritesByTopic.push(topicChildWrites);
     });
 
-    for (let i = 0; i < topicWrites.length; i += 350) {
+    const existingTopicIds = new Set<string>();
+    const existingSubtopicIds = new Set<string>();
+    if (existingRoadmap?.exists()) {
+      for (let i = 0; i < topicWrites.length; i += 20) {
+        await Promise.all(
+          topicWrites.slice(i, i + 20).map(async (item) => {
+            const snapshot = await getDoc(item.ref);
+            if (!snapshot.exists()) return;
+            const existing = snapshot.data();
+            if (
+              existing.userId !== params.userId ||
+              existing.roadmapId !== roadmapId ||
+              existing.title !== item.data.title ||
+              JSON.stringify(existing.subtopics) !== JSON.stringify(item.data.subtopics) ||
+              Number(existing.attemptsCount) > 0 ||
+              existing.status === 'completed'
+            ) {
+              throw new Error('This roadmap draft changed after a partial save. Review it before retrying.');
+            }
+            existingTopicIds.add(item.ref.id);
+          }),
+        );
+      }
+
+      const subtopicWrites = childWritesByTopic
+        .flat()
+        .filter((item) => item.ref.parent.id === 'subtopics');
+      for (let i = 0; i < subtopicWrites.length; i += 20) {
+        await Promise.all(
+          subtopicWrites.slice(i, i + 20).map(async (item) => {
+            const snapshot = await getDoc(item.ref);
+            if (!snapshot.exists()) return;
+            const existing = snapshot.data();
+            if (
+              existing.userId !== params.userId ||
+              existing.roadmapId !== roadmapId ||
+              existing.topicId !== item.data.topicId ||
+              existing.title !== item.data.title ||
+              existing.status === 'completed'
+            ) {
+              throw new Error('This roadmap draft changed after a partial save. Review it before retrying.');
+            }
+            existingSubtopicIds.add(item.ref.id);
+          }),
+        );
+      }
+    }
+
+    const newTopicWrites = topicWrites.filter((item) => !existingTopicIds.has(item.ref.id));
+    for (let i = 0; i < newTopicWrites.length; i += 350) {
       const batch = writeBatch(db);
-      for (const item of topicWrites.slice(i, i + 350)) {
+      for (const item of newTopicWrites.slice(i, i + 350)) {
         batch.set(item.ref, item.data);
       }
       await batch.commit();
@@ -452,12 +536,15 @@ export async function createRoadmapWithTopics(params: {
     // Subtopic rules read parent topics; cap each batch at eight topics to stay within Firestore's 20-call rule limit.
     for (let i = 0; i < childWritesByTopic.length; i += 8) {
       const batch = writeBatch(db);
+      let writeCount = 0;
       for (const topicWritesForChildren of childWritesByTopic.slice(i, i + 8)) {
         for (const item of topicWritesForChildren) {
+          if (existingSubtopicIds.has(item.ref.id)) continue;
           batch.set(item.ref, item.data);
+          writeCount += 1;
         }
       }
-      await batch.commit();
+      if (writeCount > 0) await batch.commit();
     }
 
     await refreshLearningProgress(params.userId, `Created roadmap: ${params.title}`);
@@ -978,17 +1065,6 @@ export async function saveTopicResources(params: {
   }
 }
 
-export async function saveGeneratedAssessment(assessment: Omit<Assessment, 'createdAt'>): Promise<void> {
-  try {
-    await setDoc(doc(db, 'assessments', assessment.id), {
-      ...assessment,
-      createdAt: serverTimestamp(),
-    });
-  } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, `assessments/${assessment.id}`);
-  }
-}
-
 export async function getTopicAttempts(userId: string, topicId: string): Promise<AssessmentAttempt[]> {
   try {
     const q = query(collection(db, 'assessmentAttempts'), where('userId', '==', userId));
@@ -1014,137 +1090,8 @@ export async function getUserAttempts(userId: string): Promise<AssessmentAttempt
   }
 }
 
-export async function recordAssessmentOutcome(params: {
-  userId: string;
-  roadmap: Roadmap;
-  topic: Topic;
-  allTopics: Topic[];
-  assessmentId: string;
-  score: number;
-  passed: boolean;
-  weakConcepts: string[];
-  resultsSummary: AssessmentAttempt['resultsSummary'];
-}): Promise<{ attemptId: string; unlockedTopicTitles: string[] }> {
-  const attemptId = generateSafeId('att');
-  const nextAttemptNumber = (params.topic.attemptsCount || 0) + 1;
-  const newBestScore = Math.max(params.topic.bestScore || 0, params.score);
-  const unlockedTopicTitles: string[] = [];
-
-  try {
-    const batch = writeBatch(db);
-
-    // 1. Create immutable attempt record
-    batch.set(doc(db, 'assessmentAttempts', attemptId), {
-      id: attemptId,
-      userId: params.userId,
-      roadmapId: params.roadmap.id,
-      topicId: params.topic.id,
-      assessmentId: params.assessmentId,
-      score: params.score,
-      passed: params.passed,
-      attemptNumber: nextAttemptNumber,
-      weakConcepts: params.weakConcepts.slice(0, 10),
-      resultsSummary: params.resultsSummary.slice(0, 15),
-      createdAt: serverTimestamp(),
-    });
-
-    const topicRef = doc(db, 'topics', params.topic.id);
-
-    if (params.passed && params.topic.status !== 'completed') {
-      // 2. Mark topic completed (verified by getAfter on assessmentAttempts/{attemptId})
-      batch.update(topicRef, {
-        status: 'completed',
-        attemptsCount: nextAttemptNumber,
-        bestScore: newBestScore,
-        passedAttemptId: attemptId,
-        updatedAt: serverTimestamp(),
-      });
-
-      // 3. Unlock eligible locked topics whose prerequisites are now all completed
-      const completedSet = new Set(
-        params.allTopics.filter((t) => t.status === 'completed').map((t) => t.id)
-      );
-      completedSet.add(params.topic.id);
-
-      for (const candidate of params.allTopics) {
-        if (candidate.status === 'locked') {
-          const prereqs = candidate.prerequisites || [];
-          const allPrereqsMet = prereqs.every((pid) => completedSet.has(pid));
-          if (allPrereqsMet) {
-            batch.update(doc(db, 'topics', candidate.id), {
-              status: 'unlocked',
-              updatedAt: serverTimestamp(),
-            });
-            unlockedTopicTitles.push(candidate.title);
-          }
-        }
-      }
-    } else {
-      // Failed attempt or already completed review attempt: NEVER unlock or mark completed
-      batch.update(topicRef, {
-        attemptsCount: nextAttemptNumber,
-        bestScore: newBestScore,
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    await batch.commit();
-
-    // 4. Update parent roadmap progress metrics if newly completed
-    if (params.passed && params.topic.status !== 'completed') {
-      const completedCount = params.allTopics.filter((t) => t.status === 'completed' || t.id === params.topic.id).length;
-      const total = Math.max(params.roadmap.totalTopics || params.allTopics.length, 1);
-      const progressPercent = Math.min(100, Math.round((completedCount / total) * 100));
-      await updateDoc(doc(db, 'roadmaps', params.roadmap.id), {
-        completedTopics: completedCount,
-        progressPercent,
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    await refreshLearningProgress(
-      params.userId,
-      params.passed
-        ? `Passed ${params.topic.title} (${params.score}%)`
-        : `Practiced ${params.topic.title} (${params.score}%)`
-    );
-
-    return { attemptId, unlockedTopicTitles };
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `topics/${params.topic.id}`);
-  }
-}
-
-export async function deleteRoadmapCascade(roadmapId: string, userId: string): Promise<void> {
-  try {
-    const [topicsSnap, subtopicsSnap] = await Promise.all([
-      getDocs(query(collection(db, 'topics'), where('userId', '==', userId))),
-      getDocs(query(collection(db, 'subtopics'), where('userId', '==', userId))),
-    ]);
-    const refsToDelete: ReturnType<typeof doc>[] = [];
-    topicsSnap.forEach((d) => {
-      if ((d.data() as Topic).roadmapId === roadmapId) {
-        refsToDelete.push(d.ref);
-      }
-    });
-    subtopicsSnap.forEach((d) => {
-      if ((d.data() as Subtopic).roadmapId === roadmapId) {
-        refsToDelete.push(d.ref);
-      }
-    });
-    refsToDelete.push(doc(db, 'roadmaps', roadmapId));
-
-    for (let i = 0; i < refsToDelete.length; i += 350) {
-      const batch = writeBatch(db);
-      for (const r of refsToDelete.slice(i, i + 350)) {
-        batch.delete(r);
-      }
-      await batch.commit();
-    }
-    await refreshLearningProgress(userId);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, `roadmaps/${roadmapId}`);
-  }
+export async function deleteRoadmapCascade(roadmapId: string): Promise<void> {
+  await apiClient.deleteRoadmap(roadmapId);
 }
 
 export async function getAllUserTopics(userId: string): Promise<Topic[]> {

@@ -348,19 +348,14 @@ export function AIAssistantWidget({
     setSending(true);
 
     try {
-      const topicContext = activeTopic.content
-        ? `${activeTopic.content.overview.introduction}\n${activeTopic.content.studyMaterials.topicNotes}`
-        : activeTopic.description || '';
       const response = await apiClient.askAssistant({
-        roadmapTitle: activeRoadmap.title,
-        roadmapMode: activeRoadmap.mode,
-        topicTitle: activeTopic.title,
-        subtopics: activeTopic.subtopics,
-        topicContext: context?.subtopicTitle
-          ? `${topicContext}\n\nThe learner is currently studying the subtopic "${context.subtopicTitle}". Keep the explanation focused on this lesson.`
-          : topicContext,
+        roadmapId: activeRoadmap.id,
+        topicId: activeTopic.id,
+        subtopicTitle: context?.subtopicTitle,
         message: userMessage.text,
-        history: previousMessages.map((message) => ({ role: message.role, text: message.text })),
+        history: previousMessages
+          .slice(-8)
+          .map((message) => ({ role: message.role, text: message.text.slice(0, 1000) })),
       });
 
       const updatedMessages = [
@@ -655,6 +650,7 @@ export function AIAssistantWidget({
                   <textarea
                     ref={textareaRef}
                     rows={1}
+                    maxLength={1500}
                     value={input}
                     onChange={(event) => setInput(event.target.value)}
                     onKeyDown={(event) => {

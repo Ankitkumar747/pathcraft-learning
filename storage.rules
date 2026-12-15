@@ -1,0 +1,25 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isRoadmapPdf(fileName) {
+      return fileName.matches('^[a-zA-Z0-9_-]{1,128}\\.pdf$');
+    }
+
+    match /syllabi/{userId}/{fileName} {
+      allow read: if isOwner(userId) && isRoadmapPdf(fileName);
+      allow create, update: if isOwner(userId)
+        && isRoadmapPdf(fileName)
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+      allow delete: if isOwner(userId) && isRoadmapPdf(fileName);
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -437,14 +437,19 @@ export function StudentDashboardPage() {
   }, [topics]);
 
   const handleConfirmDelete = async () => {
-    if (!user || !deleteTarget) return;
+    if (!user || !deleteTarget || deleting) return;
     setDeleting(true);
     try {
-      await deleteRoadmapCascade(deleteTarget.id, user.uid);
+      await deleteRoadmapCascade(deleteTarget.id);
       setDeleteTarget(null);
       await loadData();
     } catch (err) {
-      setError(formatFriendlyError(err, 'Failed to delete roadmap.'));
+      const deleteError = formatFriendlyError(
+        err,
+        'Roadmap cleanup is incomplete. Retry the deletion to finish removing its data.',
+      );
+      await loadData();
+      setError(deleteError);
     } finally {
       setDeleting(false);
     }
@@ -1361,7 +1366,7 @@ export function StudentDashboardPage() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete roadmap?"
-        description={`This will permanently delete "${deleteTarget?.title || ''}" and its topic progression. This action cannot be undone.`}
+        description={`This permanently removes "${deleteTarget?.title || ''}" and its private learning data, including its uploaded syllabus PDF. Shared catalog items and admin reports are retained. If cleanup is interrupted, retry here to finish.`}
         confirmLabel="Delete Roadmap"
         destructive
         loading={deleting}
