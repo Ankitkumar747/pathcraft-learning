@@ -1,16 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { Bot, Loader2, MessageSquare, Send, Sparkles, UserRound, X } from 'lucide-react';
+import {
+  Bot,
+  CircleHelp,
+  Code2,
+  GraduationCap,
+  Loader2,
+  MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Search,
+  Send,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../services/apiClient';
 import {
+  createConversation,
   getAllUserTopics,
   getOrCreateConversation,
+  getUserConversations,
   getUserRoadmaps,
   updateConversationMessages,
 } from '../services/firestoreService';
 import type { ChatMessage, Conversation, Roadmap, Topic } from '../types/models';
 import { formatFriendlyError } from '../utils/errorFormat';
+import { TutorMessageList } from './TutorMessageList';
+
+export const QUICK_PROMPTS = [
+  'Explain this topic in simpler terms with a real-life analogy.',
+  'Walk me through a practical example step by step.',
+  'What common mistakes should I watch out for in assessments?',
+  'Give me a quick practice question to test my intuition.',
+];
+
+type TutorPresentation = 'drawer' | 'workspace' | 'contextual';
 
 interface AIAssistantWidgetProps {
   open?: boolean;
@@ -21,73 +47,80 @@ interface AIAssistantWidgetProps {
     topicTitle: string;
     subtopicTitle: string;
   };
+  presentation?: TutorPresentation;
 }
 
-export const QUICK_PROMPTS = [
-  'Explain this topic in simpler terms with a real-life analogy.',
-  'Walk me through a practical example step by step.',
-  'What common mistakes should I watch out for in assessments?',
-  'Give me a quick practice question to test my intuition.',
+function timestampValue(value: unknown): number {
+  if (value && typeof value === 'object' && 'toMillis' in value && typeof value.toMillis === 'function') {
+    return value.toMillis();
+  }
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'string') return Date.parse(value) || 0;
+  return 0;
+}
+
+function conversationTitle(conversation: Conversation) {
+  return conversation.topicTitle || 'Learning conversation';
+}
+
+const promptSuggestions = [
+  { title: 'Explain a concept', prompt: 'Explain this topic in simpler terms with a real-life analogy.', Icon: CircleHelp },
+  { title: 'Show me an example', prompt: 'Walk me through a practical example step by step.', Icon: Code2 },
+  { title: 'Revise weak concepts', prompt: 'Help me revise the concepts I find most difficult in this topic.', Icon: Sparkles },
+  { title: 'Help me practice', prompt: 'Give me a quick practice question to test my intuition.', Icon: GraduationCap },
 ];
-
-function renderAssistantText(text: string) {
-  return text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g).map((part, index) => {
-    if (part.startsWith('**') && part.endsWith('**')) {
-      return <strong key={index}>{part.slice(2, -2)}</strong>;
-    }
-    if (part.startsWith('*') && part.endsWith('*')) {
-      return <em key={index}>{part.slice(1, -1)}</em>;
-    }
-    if (part.startsWith('`') && part.endsWith('`')) {
-      return (
-        <code key={index} className="rounded bg-black/5 px-1 py-0.5 font-mono text-[0.92em] dark:bg-white/10">
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return <span key={index}>{part}</span>;
-  });
-}
 
 export function AIAssistantWidget({
   open: controlledOpen,
   onOpenChange,
   context,
+  presentation = 'drawer',
 }: AIAssistantWidgetProps) {
   const { user } = useAuth();
   const location = useLocation();
   const [searchParams] = useSearchParams();
+  const isWorkspace = presentation === 'workspace';
+  const isContextual = presentation === 'contextual';
   const initialRoadmapId = context?.roadmapId || searchParams.get('roadmapId') || '';
   const initialTopicId = context?.topicId || searchParams.get('topicId') || '';
   const initialPrompt = (searchParams.get('prompt') || '').slice(0, 500);
 
   const [internalOpen, setInternalOpen] = useState(location.pathname === '/assistant');
   const open = controlledOpen ?? internalOpen;
-  const setOpen = (next: boolean | ((current: boolean) => boolean)) => {
-    const value = typeof next === 'function' ? next(open) : next;
-    if (controlledOpen === undefined) setInternalOpen(value);
-    onOpenChange?.(value);
+  const active = isWorkspace || open;
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
   };
   const [roadmaps, setRoadmaps] = useState<Roadmap[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [selectedRoadmapId, setSelectedRoadmapId] = useState(initialRoadmapId);
   const [selectedTopicId, setSelectedTopicId] = useState(initialTopicId);
-  const [hasLoadedRoadmaps, setHasLoadedRoadmaps] = useState(false);
+  const [hasLoadedContext, setHasLoadedContext] = useState(false);
   const [loadingRoadmaps, setLoadingRoadmaps] = useState(false);
+  const [conversationHistory, setConversationHistory] = useState<Conversation[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(true);
+  const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
+  const [historySearch, setHistorySearch] = useState('');
 
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [historicalReadOnly, setHistoricalReadOnly] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const endRef = useRef<HTMLDivElement | null>(null);
+  const [conversationLoading, setConversationLoading] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const seededPromptRef = useRef<string | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const pendingConversationRef = useRef<Conversation | null>(null);
 
   useEffect(() => {
     if (location.pathname === '/assistant') setOpen(true);
+    if (/\/assessment$/.test(location.pathname)) setOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -97,7 +130,139 @@ export function AIAssistantWidget({
   }, [context?.roadmapId, context?.topicId]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!active || !user || hasLoadedContext) return;
+    let cancelled = false;
+    setLoadingRoadmaps(true);
+    setLoadingHistory(true);
+
+    Promise.all([getUserRoadmaps(user.uid), getAllUserTopics(user.uid), getUserConversations(user.uid)])
+      .then(([userRoadmaps, userTopics, conversations]) => {
+        if (cancelled) return;
+        const sortedConversations = conversations.sort(
+          (a, b) => timestampValue(b.updatedAt || b.createdAt) - timestampValue(a.updatedAt || a.createdAt)
+        );
+        setRoadmaps(userRoadmaps);
+        setTopics(userTopics);
+        setConversationHistory(sortedConversations);
+
+        const roadmapId =
+          initialRoadmapId && userRoadmaps.some((roadmap) => roadmap.id === initialRoadmapId)
+            ? initialRoadmapId
+            : userRoadmaps[0]?.id || '';
+        const roadmapTopics = userTopics
+          .filter((topic) => topic.roadmapId === roadmapId && topic.status !== 'locked')
+          .sort((a, b) => a.orderIndex - b.orderIndex);
+        const topicId =
+          initialTopicId && roadmapTopics.some((topic) => topic.id === initialTopicId)
+            ? initialTopicId
+            : roadmapTopics[0]?.id || '';
+        setSelectedRoadmapId(roadmapId);
+        setSelectedTopicId(topicId);
+        setHasLoadedContext(true);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(formatFriendlyError(err, 'Failed to load your learning context.'));
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingRoadmaps(false);
+          setLoadingHistory(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [active, user?.uid, hasLoadedContext, initialRoadmapId, initialTopicId]);
+
+  const availableTopics = useMemo(
+    () =>
+      topics
+        .filter((topic) => topic.roadmapId === selectedRoadmapId && topic.status !== 'locked')
+        .sort((a, b) => a.orderIndex - b.orderIndex),
+    [topics, selectedRoadmapId]
+  );
+  const activeRoadmap = roadmaps.find((roadmap) => roadmap.id === selectedRoadmapId) || null;
+  const activeTopic = availableTopics.find((topic) => topic.id === selectedTopicId) || null;
+  const conversationMatchesContext =
+    conversation !== null &&
+    conversation.topicId === selectedTopicId &&
+    (conversation.roadmapId === selectedRoadmapId || activeTopic?.id === conversation.topicId);
+  const getConversationRoadmapTitle = (item: Conversation) => {
+    const topic = topics.find((candidate) => candidate.id === item.topicId);
+    return (
+      roadmaps.find((roadmap) => roadmap.id === item.roadmapId)?.title ||
+      roadmaps.find((roadmap) => roadmap.id === topic?.roadmapId)?.title ||
+      conversationTitle(item)
+    );
+  };
+
+  useEffect(() => {
+    if (!active && isContextual) return;
+    const pendingConversation = pendingConversationRef.current;
+    if (active && user && pendingConversation) {
+      pendingConversationRef.current = null;
+      setConversation(pendingConversation);
+      setMessages(pendingConversation.messages || []);
+      setConversationLoading(false);
+      return;
+    }
+
+    if (historicalReadOnly) return;
+
+    if (!active || !user || !activeRoadmap || !activeTopic) {
+      setConversation(null);
+      setMessages([]);
+      return;
+    }
+
+    pendingConversationRef.current = null;
+
+    let cancelled = false;
+    setConversation(null);
+    setMessages([]);
+    setError(null);
+    setConversationLoading(true);
+    getOrCreateConversation({
+      userId: user.uid,
+      roadmapId: activeRoadmap.id,
+      topicId: activeTopic.id,
+      topicTitle: activeTopic.title,
+    })
+      .then((loadedConversation) => {
+        if (cancelled) return;
+        setConversation(loadedConversation);
+        setMessages(loadedConversation.messages || []);
+        setConversationHistory((previous) => {
+          const withoutCurrent = previous.filter((item) => item.id !== loadedConversation.id);
+          return [loadedConversation, ...withoutCurrent].sort(
+            (a, b) => timestampValue(b.updatedAt || b.createdAt) - timestampValue(a.updatedAt || a.createdAt)
+          );
+        });
+      })
+      .catch((err) => {
+        if (!cancelled) setError(formatFriendlyError(err, 'Unable to load conversation.'));
+      })
+      .finally(() => {
+        if (!cancelled) setConversationLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [active, isContextual, user?.uid, activeRoadmap?.id, activeTopic?.id, historicalReadOnly]);
+
+  useEffect(() => {
+    if (!active || location.pathname !== '/assistant') return;
+    const promptKey = `${location.key}:${initialPrompt}`;
+    if (initialPrompt && seededPromptRef.current !== promptKey) {
+      seededPromptRef.current = promptKey;
+      setInput(initialPrompt);
+    }
+  }, [active, initialPrompt, location.key, location.pathname]);
+
+  useEffect(() => {
+    if (!open || isWorkspace || isContextual) return;
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeButtonRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -125,106 +290,10 @@ export function AIAssistantWidget({
       document.removeEventListener('keydown', handleKeyDown);
       if (previousFocusRef.current?.isConnected) previousFocusRef.current.focus();
     };
-  }, [open]);
-
-  useEffect(() => {
-    if (location.pathname !== '/assistant') {
-      seededPromptRef.current = null;
-      return;
-    }
-
-    const promptKey = `${location.key}:${initialPrompt}`;
-    if (initialPrompt && seededPromptRef.current !== promptKey) {
-      seededPromptRef.current = promptKey;
-      setInput(initialPrompt);
-    }
-  }, [initialPrompt, location.key, location.pathname]);
-
-  useEffect(() => {
-    if (!open || !user || hasLoadedRoadmaps) return;
-    let cancelled = false;
-    setLoadingRoadmaps(true);
-
-    Promise.all([getUserRoadmaps(user.uid), getAllUserTopics(user.uid)])
-      .then(([userRoadmaps, userTopics]) => {
-        if (cancelled) return;
-        setRoadmaps(userRoadmaps);
-        setTopics(userTopics);
-
-        const roadmapId =
-          initialRoadmapId && userRoadmaps.some((roadmap) => roadmap.id === initialRoadmapId)
-            ? initialRoadmapId
-            : userRoadmaps[0]?.id || '';
-        setSelectedRoadmapId(roadmapId);
-
-        const roadmapTopics = userTopics
-          .filter((topic) => topic.roadmapId === roadmapId && topic.status !== 'locked')
-          .sort((a, b) => a.orderIndex - b.orderIndex);
-        const topicId =
-          initialTopicId && roadmapTopics.some((topic) => topic.id === initialTopicId)
-            ? initialTopicId
-            : roadmapTopics[0]?.id || '';
-        setSelectedTopicId(topicId);
-        setHasLoadedRoadmaps(true);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(formatFriendlyError(err, 'Failed to load roadmaps.'));
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingRoadmaps(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [open, user?.uid, hasLoadedRoadmaps, initialRoadmapId, initialTopicId]);
-
-  const availableTopics = useMemo(
-    () =>
-      topics
-        .filter((topic) => topic.roadmapId === selectedRoadmapId && topic.status !== 'locked')
-        .sort((a, b) => a.orderIndex - b.orderIndex),
-    [topics, selectedRoadmapId]
-  );
-  const activeRoadmap = roadmaps.find((roadmap) => roadmap.id === selectedRoadmapId) || null;
-  const activeTopic = availableTopics.find((topic) => topic.id === selectedTopicId) || null;
-
-  useEffect(() => {
-    if (!open || !user || !activeRoadmap || !activeTopic) {
-      setConversation(null);
-      setMessages([]);
-      return;
-    }
-
-    let cancelled = false;
-    setConversation(null);
-    setMessages([]);
-    setError(null);
-    getOrCreateConversation({
-      userId: user.uid,
-      roadmapId: activeRoadmap.id,
-      topicId: activeTopic.id,
-      topicTitle: activeTopic.title,
-    })
-      .then((loadedConversation) => {
-        if (cancelled) return;
-        setConversation(loadedConversation);
-        setMessages(loadedConversation.messages || []);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(formatFriendlyError(err, 'Unable to load conversation.'));
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [open, user?.uid, activeRoadmap?.id, activeTopic?.id]);
-
-  useEffect(() => {
-    if (open) endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [open, messages.length, sending]);
+  }, [open, isWorkspace, isContextual]);
 
   const handleRoadmapChange = (nextRoadmapId: string) => {
+    setHistoricalReadOnly(false);
     setSelectedRoadmapId(nextRoadmapId);
     const nextTopics = topics
       .filter((topic) => topic.roadmapId === nextRoadmapId && topic.status !== 'locked')
@@ -232,15 +301,48 @@ export function AIAssistantWidget({
     setSelectedTopicId(nextTopics[0]?.id || '');
   };
 
+  const startNewConversation = async () => {
+    if (!user || !activeRoadmap || !activeTopic || conversationLoading) {
+      if (!activeTopic) setSelectedTopicId(availableTopics[0]?.id || '');
+      return;
+    }
+    setError(null);
+    setConversationLoading(true);
+    try {
+      const newConversation = await createConversation({
+        userId: user.uid,
+        roadmapId: activeRoadmap.id,
+        topicId: activeTopic.id,
+        topicTitle: activeTopic.title,
+      });
+      setConversation(newConversation);
+      setMessages([]);
+      setHistoricalReadOnly(false);
+      setInput('');
+      setConversationHistory((previous) =>
+        [newConversation, ...previous].sort(
+          (a, b) => timestampValue(b.updatedAt || b.createdAt) - timestampValue(a.updatedAt || a.createdAt)
+        )
+      );
+      setMobileHistoryOpen(false);
+    } catch (err) {
+      setError(formatFriendlyError(err, 'Unable to start a new conversation.'));
+    } finally {
+      setConversationLoading(false);
+    }
+  };
+
   const sendMessage = async (textToSend: string) => {
-    if (!textToSend.trim() || !activeRoadmap || !activeTopic || !conversation || sending) return;
+    const cleanText = textToSend.trim();
+    if (!user || !cleanText || !activeRoadmap || !activeTopic || !conversationMatchesContext || !conversation || sending) return;
     setError(null);
     const userMessage: ChatMessage = {
       role: 'user',
-      text: textToSend.trim(),
+      text: cleanText,
       timestamp: new Date().toISOString(),
     };
-    const nextMessages = [...messages, userMessage];
+    const previousMessages = messages;
+    const nextMessages = [...previousMessages, userMessage];
     setMessages(nextMessages);
     setInput('');
     setSending(true);
@@ -258,7 +360,7 @@ export function AIAssistantWidget({
           ? `${topicContext}\n\nThe learner is currently studying the subtopic "${context.subtopicTitle}". Keep the explanation focused on this lesson.`
           : topicContext,
         message: userMessage.text,
-        history: messages.map((message) => ({ role: message.role, text: message.text })),
+        history: previousMessages.map((message) => ({ role: message.role, text: message.text })),
       });
 
       const updatedMessages = [
@@ -274,9 +376,20 @@ export function AIAssistantWidget({
         await updateConversationMessages(conversation.id, updatedMessages);
       } catch (persistError) {
         setError(formatFriendlyError(persistError, 'Reply received, but the conversation could not be saved.'));
+        return;
+      }
+      try {
+        const refreshedHistory = await getUserConversations(user.uid);
+        setConversationHistory(
+          refreshedHistory.sort(
+            (a, b) => timestampValue(b.updatedAt || b.createdAt) - timestampValue(a.updatedAt || a.createdAt)
+          )
+        );
+      } catch (historyError) {
+        setError(formatFriendlyError(historyError, 'Reply saved, but conversation history could not be refreshed.'));
       }
     } catch (err) {
-      setMessages(messages);
+      setMessages(previousMessages);
       setInput(userMessage.text);
       setError(formatFriendlyError(err, 'Assistant request failed.'));
     } finally {
@@ -289,263 +402,386 @@ export function AIAssistantWidget({
     void sendMessage(input);
   };
 
-  if (!user) return null;
+  const filteredConversations = useMemo(() => {
+    const search = historySearch.trim().toLocaleLowerCase();
+    if (!search) return conversationHistory;
+    return conversationHistory.filter((item) =>
+      `${item.topicTitle} ${getConversationRoadmapTitle(item)} ${item.messages.map((message) => message.text).join(' ')}`
+        .toLocaleLowerCase()
+        .includes(search)
+    );
+  }, [conversationHistory, historySearch, roadmaps, topics]);
 
-  return (
-    <>
-      {!open && location.pathname === '/assistant' && (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="Open AI Tutor"
-          aria-haspopup="dialog"
-          className="fixed bottom-5 right-5 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-700 text-white shadow-lg transition-colors hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-        >
-          <Bot aria-hidden="true" className="h-5 w-5" />
-        </button>
-      )}
-      {open && (
-        <div className="fixed inset-0 z-[70] flex justify-end bg-slate-950/35">
+  const historyList = (
+    <div className="tutor-history-content">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 p-4 dark:border-zinc-800">
+        <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">Conversations</h2>
+        <div className="flex items-center gap-1">
           <button
             type="button"
-            className="absolute inset-0 cursor-default"
-            onClick={() => setOpen(false)}
-            aria-label="Close AI Tutor drawer"
-          />
-          <section
-            aria-label="PathCraft AI Tutor chat"
-            aria-modal="true"
-            role="dialog"
-            tabIndex={-1}
-            ref={drawerRef}
-            className="relative flex h-dvh w-full flex-col overflow-hidden border-l border-slate-200 bg-white shadow-2xl shadow-slate-950/20 dark:border-slate-700 dark:bg-slate-900 sm:max-w-[430px]"
+            onClick={() => void startNewConversation()}
+            disabled={conversationLoading || availableTopics.length === 0}
+            title="Start or open a conversation for an unlocked topic"
+            aria-label="New Conversation"
+            className="rounded-lg p-2 text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950/40"
           >
-          <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-950/60">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
-                <Bot className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-slate-900 dark:text-slate-100">PathCraft AI Tutor</p>
-                <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                  {context?.subtopicTitle
-                    ? `Lesson: ${context.subtopicTitle}`
-                    : activeTopic
-                      ? `Learning: ${activeTopic.title}`
-                      : 'Your personal learning assistant'}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              ref={closeButtonRef}
-              aria-label="Close AI Tutor"
-              className="rounded-lg p-2 text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <Plus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(false)}
+            aria-label="Collapse conversation history"
+            className="hidden rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 lg:inline-flex"
+          >
+            <PanelLeftClose className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileHistoryOpen(false)}
+            aria-label="Close conversation history"
+            className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 lg:hidden"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </header>
+      <div className="shrink-0 p-3">
+        <label className="flex h-10 items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 dark:border-zinc-800 dark:bg-zinc-950">
+          <Search className="h-4 w-4 text-zinc-400" />
+          <input
+            type="search"
+            value={historySearch}
+            onChange={(event) => setHistorySearch(event.target.value)}
+            placeholder="Search conversations"
+            aria-label="Search conversations"
+            className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-zinc-400"
+          />
+        </label>
+      </div>
+      <div className="tutor-history-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        {loadingHistory ? (
+          <div className="flex items-center justify-center gap-2 px-3 py-8 text-xs text-zinc-500">
+            <Loader2 className="h-4 w-4 animate-spin" /> Loading conversations...
           </div>
+        ) : filteredConversations.length > 0 ? (
+          <ul className="space-y-1">
+            {filteredConversations.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const topicForConversation = topics.find((topic) => topic.id === item.topicId);
+                    const roadmapForConversation =
+                      roadmaps.find((roadmap) => roadmap.id === item.roadmapId) ||
+                      roadmaps.find((roadmap) => roadmap.id === topicForConversation?.roadmapId);
+                    const nextRoadmapId = roadmapForConversation?.id || '';
+                    const nextTopicId = topicForConversation?.id || '';
+                    const canResumeConversation =
+                      Boolean(roadmapForConversation && topicForConversation) &&
+                      topicForConversation?.status !== 'locked';
+                    const contextWillChange =
+                      nextRoadmapId !== selectedRoadmapId || nextTopicId !== selectedTopicId;
+                    pendingConversationRef.current =
+                      canResumeConversation && (contextWillChange || historicalReadOnly) ? item : null;
+                    setHistoricalReadOnly(!canResumeConversation);
+                    setSelectedRoadmapId(nextRoadmapId);
+                    setSelectedTopicId(nextTopicId);
+                    setConversation(item);
+                    setMessages(item.messages || []);
+                    setMobileHistoryOpen(false);
+                  }}
+                  aria-current={conversation?.id === item.id ? 'page' : undefined}
+                  className={`w-full rounded-lg px-3 py-2.5 text-left transition-colors ${
+                    conversation?.id === item.id
+                      ? 'bg-indigo-50 text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-100'
+                      : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                  }`}
+                >
+                  <span className="block truncate text-xs font-medium">
+                    {getConversationRoadmapTitle(item)}
+                  </span>
+                  <span className="mt-1 block truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {conversationTitle(item)} · {item.messages[item.messages.length - 1]?.text || 'No messages yet'}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="px-4 py-8 text-center">
+            <MessageSquare className="mx-auto h-6 w-6 text-zinc-400" />
+            <p className="mt-2 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              {historySearch ? 'No matching conversations' : 'No conversations yet'}
+            </p>
+            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+              {historySearch ? 'Try another search.' : 'Choose an unlocked topic to get started.'}
+            </p>
+          </div>
+        )}
+      </div>
+      <div className="shrink-0 border-t border-zinc-200 p-3 dark:border-zinc-800">
+        <button
+          type="button"
+          onClick={() => void startNewConversation()}
+          disabled={conversationLoading || availableTopics.length === 0}
+          className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+        >
+          <Plus className="h-4 w-4" /> New Conversation
+        </button>
+      </div>
+    </div>
+  );
 
-          {loadingRoadmaps ? (
-            <div className="flex flex-1 items-center justify-center text-sm text-slate-500 dark:text-slate-400">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Loading your learning context...
-            </div>
-          ) : roadmaps.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-              {error && (
-                <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
-                  {error}
-                </div>
-              )}
-              <MessageSquare className="mb-3 h-9 w-9 text-blue-700 dark:text-blue-400" />
-              <h2 className="font-bold text-slate-900 dark:text-slate-100">Create a roadmap first</h2>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                The tutor uses your roadmap and topic to give focused help.
+  const welcome = (
+    <div className="flex min-h-[260px] flex-col items-center justify-center py-8 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
+        <Bot className="h-6 w-6" />
+      </div>
+      <h2 className="mt-4 text-xl font-semibold text-zinc-950 dark:text-white">What would you like to learn?</h2>
+      <p className="mt-2 max-w-md text-sm text-zinc-600 dark:text-zinc-400">
+        {activeTopic ? `Ask a question about ${activeTopic.title}, or choose a starting point.` : 'Select an unlocked topic to start a focused learning conversation.'}
+      </p>
+      {activeTopic && (
+        <div className="mt-5 grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
+          {promptSuggestions.map(({ title, prompt, Icon }) => (
+            <button
+              key={title}
+              type="button"
+              onClick={() => {
+                setInput(prompt);
+                textareaRef.current?.focus();
+              }}
+              className="flex min-h-12 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:border-indigo-300 hover:bg-indigo-50/60 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-indigo-800 dark:hover:bg-indigo-950/30"
+            >
+              <Icon className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-300" />
+              {title}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const contextSelectors = (
+    <div className={`grid gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800 ${isContextual ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'}`}>
+      <label className="min-w-0">
+        <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Roadmap</span>
+        <select
+          value={selectedRoadmapId}
+          onChange={(event) => handleRoadmapChange(event.target.value)}
+          aria-label="Select roadmap for AI Tutor"
+          disabled={loadingRoadmaps || roadmaps.length === 0}
+          className="h-10 w-full truncate rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+        >
+          <option value="">Select a roadmap</option>
+          {roadmaps.map((roadmap) => <option key={roadmap.id} value={roadmap.id}>{roadmap.title}</option>)}
+        </select>
+      </label>
+      <label className="min-w-0">
+        <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Topic</span>
+        <select
+          value={selectedTopicId}
+          onChange={(event) => {
+            setHistoricalReadOnly(false);
+            setSelectedTopicId(event.target.value);
+          }}
+          disabled={loadingRoadmaps || availableTopics.length === 0}
+          aria-label="Select topic for AI Tutor"
+          className="h-10 w-full truncate rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 disabled:opacity-60"
+        >
+          {selectedTopicId === '' && <option value="">Select a topic</option>}
+          {availableTopics.map((topic) => <option key={topic.id} value={topic.id}>{topic.title}</option>)}
+        </select>
+      </label>
+    </div>
+  );
+
+  const chatBody = (
+    <>
+      {error && (
+        <div role="alert" className={`mx-4 mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300 ${isWorkspace ? 'mx-auto w-full max-w-[860px]' : ''}`}>
+          {error}
+        </div>
+      )}
+      {loadingRoadmaps ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-zinc-500 dark:text-zinc-400">
+          <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading your learning context...
+        </div>
+      ) : roadmaps.length === 0 ? (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center">
+          <MessageSquare className="mb-3 h-9 w-9 text-indigo-600 dark:text-indigo-400" />
+          <h2 className="font-semibold text-zinc-950 dark:text-white">Create a roadmap first</h2>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">The tutor uses your roadmap and topic to give focused help.</p>
+          <Link to="/create-roadmap" onClick={() => setOpen(false)} className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Create Roadmap</Link>
+        </div>
+      ) : (
+        <>
+          {contextSelectors}
+          {historicalReadOnly && conversation ? (
+            <>
+              <p className="mx-4 mt-3 rounded-lg bg-zinc-100 px-3 py-2 text-xs text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
+                This saved conversation is available to review, but its original topic is not currently available for new messages.
               </p>
-              <Link
-                to="/create-roadmap"
-                onClick={() => setOpen(false)}
-                className="mt-4 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
-              >
-                Create Roadmap
-              </Link>
+              <TutorMessageList conversationId={conversation.id} messages={messages} sending={false} />
+            </>
+          ) : !activeTopic ? (
+            conversation && messages.length > 0 ? (
+              <>
+                <p className="mx-4 mt-3 rounded-lg bg-zinc-100 px-3 py-2 text-xs text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
+                  This saved conversation is available to review, but its original topic is not currently available for new messages.
+                </p>
+                <TutorMessageList conversationId={conversation.id} messages={messages} sending={false} />
+              </>
+            ) : (
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-5 text-center">
+                <p className="font-semibold text-zinc-950 dark:text-white">Unlock a topic to start chatting</p>
+                <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">The tutor can help with unlocked or completed topics.</p>
+              </div>
+            )
+          ) : conversationLoading && !conversationMatchesContext ? (
+            <div className="flex min-h-0 flex-1 items-center justify-center text-xs text-zinc-500 dark:text-zinc-400">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading conversation...
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-2 border-b border-slate-200 p-3 dark:border-slate-800">
-                <label className="min-w-0">
-                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Roadmap
-                  </span>
-                  <select
-                    value={selectedRoadmapId}
-                    onChange={(event) => handleRoadmapChange(event.target.value)}
-                    aria-label="Select roadmap for AI Tutor"
-                    className="w-full truncate rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              <TutorMessageList
+                conversationId={conversation?.id || null}
+                messages={messages}
+                sending={sending}
+                emptyState={welcome}
+              />
+              <form onSubmit={handleSubmit} className="tutor-composer shrink-0 border-t border-zinc-200 bg-white p-3 sm:px-5 sm:py-4 dark:border-zinc-800 dark:bg-zinc-950">
+                <div className={`mx-auto flex w-full max-w-[860px] items-end gap-2 rounded-xl border border-zinc-300 bg-zinc-50 p-2 focus-within:ring-2 focus-within:ring-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 ${isContextual ? 'max-w-none' : ''}`}>
+                  <textarea
+                    ref={textareaRef}
+                    rows={1}
+                    value={input}
+                    onChange={(event) => setInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                        event.preventDefault();
+                        if (input.trim() && conversation && !sending) void sendMessage(input);
+                      }
+                    }}
+                    placeholder={activeTopic ? `Message about ${activeTopic.title}...` : 'Unlock a topic first'}
+                    aria-label="Message the AI Tutor"
+                    disabled={!conversationMatchesContext || conversationLoading || sending || !activeTopic}
+                    className="max-h-36 min-h-10 min-w-0 flex-1 resize-y bg-transparent px-2 py-2 text-sm text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-100 disabled:opacity-60"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Send message"
+                    disabled={!conversationMatchesContext || conversationLoading || !input.trim() || sending || !activeTopic}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
                   >
-                    {roadmaps.map((roadmap) => (
-                      <option key={roadmap.id} value={roadmap.id}>
-                        {roadmap.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="min-w-0">
-                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Topic
-                  </span>
-                  <select
-                    value={selectedTopicId}
-                    onChange={(event) => setSelectedTopicId(event.target.value)}
-                    disabled={availableTopics.length === 0}
-                    aria-label="Select topic for AI Tutor"
-                    className="w-full truncate rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 disabled:opacity-60"
-                  >
-                    {availableTopics.map((topic) => (
-                      <option key={topic.id} value={topic.id}>
-                        {topic.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              {error && (
-                <div role="alert" className="mx-3 mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
-                  {error}
+                    {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                  </button>
                 </div>
-              )}
-
-              {!activeTopic ? (
-                <div className="flex flex-1 flex-col items-center justify-center px-5 text-center">
-                  <p className="font-semibold text-slate-900 dark:text-slate-100">Unlock a topic to start chatting</p>
-                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                    The tutor can help with unlocked or completed topics.
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <div
-                    role="log"
-                    aria-live="polite"
-                    aria-relevant="additions text"
-                    className="flex-1 space-y-3 overflow-y-auto p-3.5"
-                  >
-                    {!conversation ? (
-                      <div className="flex h-full min-h-32 items-center justify-center text-xs text-slate-500 dark:text-slate-400">
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Loading conversation...
-                      </div>
-                    ) : messages.length === 0 ? (
-                      <div className="py-2">
-                        <div className="mb-4 rounded-xl bg-blue-50 p-3.5 text-sm text-slate-700 dark:bg-blue-950/30 dark:text-slate-300">
-                          <p className="mb-1 font-semibold text-slate-900 dark:text-slate-100">
-                            Hi! What are you learning today?
-                          </p>
-                          Ask me about <strong>{activeTopic.title}</strong>, or choose a quick prompt:
-                        </div>
-                        <div className="space-y-2">
-                          {QUICK_PROMPTS.map((prompt) => (
-                            <button
-                              key={prompt}
-                              type="button"
-                              disabled={!conversation || sending}
-                              onClick={() => void sendMessage(prompt)}
-                              className="w-full rounded-xl border border-slate-200 bg-white p-3 text-left text-xs leading-relaxed text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:border-blue-800 dark:hover:bg-blue-950/30 disabled:opacity-60"
-                            >
-                              {prompt}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      messages.map((message, index) => {
-                        const isUser = message.role === 'user';
-                        return (
-                          <div key={`${message.timestamp}-${index}`} className={`flex items-end gap-2 ${isUser ? 'justify-end' : 'justify-start'}`}>
-                            {!isUser && (
-                              <span className="mb-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
-                                <Bot className="h-3.5 w-3.5" />
-                              </span>
-                            )}
-                            <div className={`max-w-[88%] space-y-1 ${isUser ? 'text-right' : ''}`}>
-                              <p className="px-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                                {isUser ? 'You' : 'PathCraft AI'}
-                              </p>
-                              <div
-                                className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-[13px] leading-6 ${
-                                  isUser
-                                    ? 'rounded-br-sm bg-blue-700 text-white'
-                                    : 'rounded-bl-sm bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100'
-                                }`}
-                              >
-                                {isUser ? message.text : renderAssistantText(message.text)}
-                              </div>
-                            </div>
-                            {isUser && (
-                              <span className="mb-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                                <UserRound className="h-3.5 w-3.5" />
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })
-                    )}
-                    {sending && (
-                      <div className="flex items-end gap-2">
-                        <span className="mb-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
-                          <Bot className="h-3.5 w-3.5" />
-                        </span>
-                        <div role="status" className="flex items-center gap-1 rounded-2xl rounded-bl-sm bg-slate-100 px-3.5 py-3 dark:bg-slate-800" aria-label="AI Tutor is thinking">
-                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-500" />
-                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-500 [animation-delay:120ms]" />
-                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-500 [animation-delay:240ms]" />
-                        </div>
-                      </div>
-                    )}
-                    <div ref={endRef} />
-                  </div>
-
-                  <form onSubmit={handleSubmit} className="border-t border-slate-200 p-3 dark:border-slate-800">
-                    <div className="flex items-end gap-2">
-                      <textarea
-                        rows={1}
-                        value={input}
-                        onChange={(event) => setInput(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' && !event.shiftKey) {
-                            event.preventDefault();
-                            if (input.trim() && conversation && !sending) void sendMessage(input);
-                          }
-                        }}
-                        placeholder={activeTopic ? `Message about ${activeTopic.title}...` : 'Unlock a topic first'}
-                        aria-label="Message the AI Tutor"
-                        disabled={!conversation || sending || !activeTopic}
-                        className="min-h-10 max-h-24 flex-1 resize-y rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 disabled:opacity-60"
-                      />
-                      <button
-                        type="submit"
-                        aria-label="Send message"
-                        disabled={!conversation || !input.trim() || sending || !activeTopic}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-white transition-colors hover:bg-blue-800 disabled:opacity-50"
-                      >
-                        {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                      </button>
-                    </div>
-                    <p className="mt-1.5 px-1 text-[9px] text-slate-500 dark:text-slate-400">
-                      Enter to send · Shift+Enter for a new line
-                    </p>
-                  </form>
-                </>
-              )}
+                <p className="mx-auto mt-1.5 w-full max-w-[860px] px-1 text-[10px] text-zinc-500 dark:text-zinc-400">
+                  Enter to send · Shift+Enter for a new line
+                </p>
+              </form>
             </>
           )}
-          </section>
-        </div>
+        </>
       )}
-
     </>
+  );
+
+  if (!user) return null;
+
+  if (isWorkspace) {
+    return (
+      <div className="tutor-workspace h-full min-h-0 min-w-0">
+        <aside className={`tutor-history hidden min-h-0 flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950 ${historyOpen ? 'tutor-history-open' : 'tutor-history-closed'}`}>
+          {historyList}
+        </aside>
+        {!historyOpen && (
+          <button type="button" onClick={() => setHistoryOpen(true)} aria-label="Expand conversation history" className="hidden h-full w-9 shrink-0 items-center justify-center border-r border-zinc-200 text-zinc-500 hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-900 lg:flex">
+            <PanelLeftOpen className="h-4 w-4" />
+          </button>
+        )}
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-white dark:bg-zinc-950" aria-label="AI Tutor conversation workspace">
+          <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-4 dark:border-zinc-800 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2">
+              <button type="button" onClick={() => setMobileHistoryOpen(true)} aria-label="Open conversation history" className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 lg:hidden">
+                <PanelLeftOpen className="h-4 w-4" />
+              </button>
+              {!historyOpen && (
+                <button type="button" onClick={() => setHistoryOpen(true)} aria-label="Expand conversation history" className="hidden rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 lg:inline-flex">
+                  <PanelLeftOpen className="h-4 w-4" />
+                </button>
+              )}
+              <Bot className="h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-300" />
+              <h1 className="truncate text-sm font-semibold text-zinc-950 dark:text-white">
+                {conversation
+                  ? conversationTitle(conversation)
+                  : activeTopic?.title || 'Choose a learning context'}
+              </h1>
+            </div>
+            {context?.subtopicTitle && <p className="hidden max-w-[40%] truncate text-xs text-zinc-500 dark:text-zinc-400 sm:block">{context.subtopicTitle}</p>}
+          </header>
+          {chatBody}
+        </section>
+        {mobileHistoryOpen && (
+          <div className="fixed inset-0 z-[80] flex lg:hidden">
+            <button type="button" aria-label="Close conversation history" onClick={() => setMobileHistoryOpen(false)} className="absolute inset-0 bg-zinc-950/40" />
+            <aside className="relative z-10 flex h-full w-[min(300px,85vw)] flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+              {historyList}
+            </aside>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (isContextual) {
+    return (
+      <section ref={drawerRef} className="tutor-context-panel flex h-full min-h-0 min-w-0 flex-col bg-white dark:bg-zinc-950" aria-label="Contextual AI Tutor">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 px-3 py-3 dark:border-zinc-800">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white"><Bot className="h-4 w-4" /></span>
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">AI Tutor</h2>
+              <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">{context?.subtopicTitle || activeTopic?.title || 'Learning context'}</p>
+            </div>
+          </div>
+          <button ref={closeButtonRef} type="button" onClick={() => setOpen(false)} aria-label="Close AI Tutor" className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+        {chatBody}
+      </section>
+    );
+  }
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-[70] flex justify-end bg-zinc-950/35">
+      <button type="button" className="absolute inset-0 cursor-default" onClick={() => setOpen(false)} aria-label="Close AI Tutor drawer" />
+      <section
+        aria-label="PathCraft AI Tutor chat"
+        aria-modal="true"
+        role="dialog"
+        tabIndex={-1}
+        ref={drawerRef}
+        className="relative flex h-dvh w-full flex-col overflow-hidden border-l border-zinc-200 bg-white shadow-2xl shadow-zinc-950/20 dark:border-zinc-700 dark:bg-zinc-950 sm:max-w-[430px]"
+      >
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white"><Bot className="h-5 w-5" /></div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-zinc-950 dark:text-white">PathCraft AI Tutor</p>
+              <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{context?.subtopicTitle ? `Lesson: ${context.subtopicTitle}` : activeTopic ? `Learning: ${activeTopic.title}` : 'Your personal learning assistant'}</p>
+            </div>
+          </div>
+          <button ref={closeButtonRef} type="button" onClick={() => setOpen(false)} aria-label="Close AI Tutor" className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+        {chatBody}
+      </section>
+    </div>
   );
 }

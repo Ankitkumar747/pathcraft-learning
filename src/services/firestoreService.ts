@@ -1197,6 +1197,53 @@ export async function getOrCreateConversation(params: {
   }
 }
 
+export async function createConversation(params: {
+  userId: string;
+  roadmapId: string;
+  topicId: string;
+  topicTitle: string;
+}): Promise<Conversation> {
+  const conversationId = generateSafeId('conv');
+  const createdAt = new Date();
+  const payload = {
+    id: conversationId,
+    userId: params.userId,
+    roadmapId: params.roadmapId,
+    topicId: params.topicId,
+    topicTitle: sanitizeString(params.topicTitle, 200),
+    messages: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(doc(db, 'conversations', conversationId), payload);
+    return {
+      ...payload,
+      createdAt,
+      updatedAt: createdAt,
+      messages: [],
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `conversations/${conversationId}`);
+  }
+}
+
+export async function getUserConversations(userId: string): Promise<Conversation[]> {
+  try {
+    const conversationsQuery = query(
+      collection(db, 'conversations'),
+      where('userId', '==', userId)
+    );
+    const snapshot = await getDocs(conversationsQuery);
+    return snapshot.docs.map((conversationDoc) => ({
+      ...conversationDoc.data(),
+      id: conversationDoc.id,
+    } as Conversation));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'conversations');
+  }
+}
+
 export async function updateConversationMessages(conversationId: string, messages: ChatMessage[]): Promise<void> {
   try {
     await updateDoc(doc(db, 'conversations', conversationId), {

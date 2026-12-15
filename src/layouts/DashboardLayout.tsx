@@ -33,6 +33,8 @@ interface DashboardLayoutProps {
   breadcrumb?: React.ReactNode;
   hideTutorAction?: boolean;
   navigationGuard?: (target: string) => boolean;
+  fullHeightContent?: boolean;
+  disableTutorWidget?: boolean;
   primaryAction?:
     | React.ReactNode
     | ((
@@ -56,6 +58,8 @@ export function AppShell({
   breadcrumb,
   hideTutorAction = false,
   navigationGuard,
+  fullHeightContent = false,
+  disableTutorWidget = false,
   primaryAction,
   learningContext,
   learningPanel,
@@ -86,6 +90,7 @@ export function AppShell({
   const showCurrentLearning = isLearningRoute && Boolean(learningContext);
   const learningPanelVisible =
     showCurrentLearning && Boolean(learningPanel) && learningPanelOpen && !focusMode && !tutorOpen;
+  const contextualTutorVisible = showCurrentLearning && tutorOpen && !focusMode;
   const hasLearningWorkspace = isLearningRoute && Boolean(learningPanel);
   const showTutorTrigger =
     !isLearningRoute && location.pathname !== '/assistant' && !hideTutorAction;
@@ -105,7 +110,8 @@ export function AppShell({
 
   useEffect(() => {
     if (location.pathname === '/assistant') setTutorOpen(true);
-  }, [location.pathname]);
+    else setTutorOpen(false);
+  }, [location.pathname, isLearningRoute]);
 
   useEffect(() => {
     if (!learningPanelVisible) return;
@@ -385,7 +391,9 @@ export function AppShell({
         <main
           id="main-content"
           className={`min-h-0 w-full flex-1 ${
-            hasLearningWorkspace
+            fullHeightContent
+              ? 'overflow-hidden p-0'
+              : hasLearningWorkspace
               ? 'learning-main-shell px-3 sm:px-4 lg:px-5'
               : `mx-auto max-w-[1440px] overflow-y-auto overscroll-contain ${
                   isDashboardPage
@@ -394,10 +402,14 @@ export function AppShell({
                 }`
           }`}
         >
-          {hasLearningWorkspace ? (
+          {fullHeightContent ? (
+            <div className="h-full min-h-0 w-full">{children}</div>
+          ) : hasLearningWorkspace ? (
             <div
               className={`learning-workspace-grid ${
                 learningPanelVisible ? 'learning-workspace-grid-with-panel' : ''
+              } ${
+                contextualTutorVisible ? 'learning-workspace-grid-with-tutor' : ''
               }`}
             >
               <div id="learning-article-scroll" className="learning-workspace-article">
@@ -405,21 +417,48 @@ export function AppShell({
               </div>
               <button
                 type="button"
-                aria-label="Close learning panel"
-                onClick={() => setLearningPanelOpen(false)}
+                aria-label={contextualTutorVisible ? 'Close AI Tutor' : 'Close learning panel'}
+                onClick={() => {
+                  if (contextualTutorVisible) setTutorOpen(false);
+                  else setLearningPanelOpen(false);
+                }}
                 className={`learning-context-backdrop ${
-                  learningPanelVisible ? 'learning-context-backdrop-visible' : ''
+                  learningPanelVisible || contextualTutorVisible ? 'learning-context-backdrop-visible' : ''
                 }`}
               />
               <aside
-                id="learning-context-panel"
-                aria-label="Learning context and lesson navigation"
-                aria-hidden={!learningPanelVisible}
+                id={contextualTutorVisible ? 'contextual-tutor-panel' : 'learning-context-panel'}
+                aria-label={contextualTutorVisible ? 'AI Tutor' : 'Learning context and lesson navigation'}
+                aria-hidden={!learningPanelVisible && !contextualTutorVisible}
                 className={`learning-context-panel ${
-                  learningPanelVisible ? 'learning-context-panel-visible' : ''
+                  learningPanelVisible || contextualTutorVisible ? 'learning-context-panel-visible' : ''
+                } ${
+                  contextualTutorVisible ? 'learning-context-tutor-visible' : ''
                 }`}
               >
-                {learningPanel}
+                <div className={contextualTutorVisible ? 'hidden' : 'block h-full min-h-0'}>
+                  {learningPanel}
+                </div>
+                <div className={contextualTutorVisible ? 'block h-full min-h-0' : 'hidden'}>
+                  <AIAssistantWidget
+                    open={tutorOpen}
+                    onOpenChange={setTutorOpen}
+                    presentation="contextual"
+                    context={
+                      learningContext
+                        ? {
+                            roadmapId: learningContext.roadmap.id,
+                            topicId: learningContext.topic.id,
+                            topicTitle: learningContext.topic.title,
+                            subtopicTitle:
+                              learningContext.subtopics.find(
+                                (item) => item.id === learningContext.activeSubtopicId
+                              )?.title || '',
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
               </aside>
             </div>
           ) : (
@@ -428,7 +467,7 @@ export function AppShell({
         </main>
       </div>
 
-      {user && (
+      {user && !disableTutorWidget && !showCurrentLearning && (
         <AIAssistantWidget
           open={tutorOpen}
           onOpenChange={setTutorOpen}

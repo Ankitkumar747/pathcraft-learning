@@ -1096,7 +1096,7 @@ textarea:focus-visible {
   z-index: 65;
   inset: 0 0 0 auto;
   display: block;
-  width: min(25rem, 100%);
+  width: min(26.875rem, 100%);
   min-height: 0;
   overflow: hidden;
   border-left: 1px solid var(--app-border);
@@ -1115,6 +1115,43 @@ textarea:focus-visible {
   background: rgb(15 23 42 / 35%);
 }
 
+.tutor-workspace {
+  display: flex;
+  width: 100%;
+}
+
+.tutor-history-content {
+  display: flex;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column;
+}
+
+.tutor-history-scroll {
+  overscroll-behavior: contain;
+  scrollbar-color: #94a3b8 transparent;
+  scrollbar-width: thin;
+}
+
+.tutor-message-scroll {
+  overscroll-behavior: contain;
+  scrollbar-color: #94a3b8 transparent;
+  scrollbar-width: thin;
+}
+
+.dark .tutor-history-scroll,
+.dark .tutor-message-scroll {
+  scrollbar-color: #475569 transparent;
+}
+
+.tutor-context-panel {
+  display: flex;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 @media (min-width: 768px) {
   .lesson-why-list,
   .lesson-purpose-grid {
@@ -1125,6 +1162,12 @@ textarea:focus-visible {
 @media (min-width: 1200px) {
   .learning-workspace-grid-with-panel {
     grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
+    gap: 1.5rem;
+    align-items: stretch;
+  }
+
+  .learning-workspace-grid-with-tutor {
+    grid-template-columns: minmax(0, 1fr) minmax(400px, 430px);
     gap: 1.5rem;
     align-items: stretch;
   }
@@ -1150,8 +1193,28 @@ textarea:focus-visible {
     pointer-events: auto;
   }
 
+  .learning-context-tutor-visible {
+    border-radius: 0.9rem;
+  }
+
   .learning-context-backdrop,
   .learning-context-backdrop-visible {
+    display: none;
+  }
+
+}
+
+@media (min-width: 1024px) {
+  .tutor-history {
+    display: flex;
+    flex-shrink: 0;
+  }
+
+  .tutor-history-open {
+    width: 272px;
+  }
+
+  .tutor-history-closed {
     display: none;
   }
 }
