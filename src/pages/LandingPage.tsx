@@ -1,825 +1,650 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  BookOpen,
   BookOpenCheck,
   CheckCircle2,
-  Circle,
+  ChevronRight,
   CircleDot,
   Compass,
   FileText,
+  Flag,
   GraduationCap,
-  Lock,
-  MessageSquare,
-  PlayCircle,
+  Layers3,
+  LockKeyhole,
+  Menu,
+  MessageCircle,
+  Route,
+  Sparkles,
+  Target,
+  X,
 } from 'lucide-react';
+import { AppearanceControl } from '../components/AppearanceControl';
+import { BrandHomeLink } from '../components/BrandHomeLink';
 import { useAuth } from '../context/AuthContext';
-import { ThemeToggle } from '../components/ThemeToggle';
 import { PREBUILT_ROADMAP_TEMPLATES } from '../data/prebuiltRoadmaps';
+import type { RoadmapTemplate } from '../types/models';
+import { usePageMetadata } from '../utils/pageMetadata';
+import { getTemplateTopicCount } from '../utils/roadmapTemplates';
 
-interface PreviewSubtopic {
-  id: string;
-  name: string;
-  status: 'done' | 'current' | 'pending';
-  why: string;
-  summary: string;
-  resourceLabel: string;
-  practicePrompt: string;
-}
+const skillTemplates = PREBUILT_ROADMAP_TEMPLATES.filter((template) => template.mode === 'skill').slice(0, 3);
+const academicTemplates = PREBUILT_ROADMAP_TEMPLATES.filter((template) => template.mode === 'academic').slice(0, 3);
+const featuredTemplates = Array.from({ length: 3 }, (_, index) => [
+  skillTemplates[index],
+  academicTemplates[index],
+])
+  .flat()
+  .filter((template): template is RoadmapTemplate => Boolean(template))
+  .slice(0, 6);
 
-interface PreviewModeData {
-  label: string;
-  title: string;
-  meta: string;
-  groupLabel: string;
-  topicTitle: string;
-  progressText: string;
-  pct: number;
-  nextTopic: string;
-  subtopics: PreviewSubtopic[];
-}
-
-const PREVIEW_MODES: Record<'skill' | 'academic', PreviewModeData> = {
-  skill: {
-    label: 'Skill Track',
-    title: 'Frontend Development',
-    meta: 'Skill Track · Web Development · Beginner',
-    groupLabel: 'Stage 1 · Web Foundations',
-    topicTitle: 'Semantic HTML5 & Document Structure',
-    progressText: '2 of 4 subtopics done',
-    pct: 50,
-    nextTopic: 'Modern CSS, Flexbox & CSS Grid',
-    subtopics: [
-      {
-        id: 'html-anatomy',
-        name: 'HTML5 Document Anatomy',
-        status: 'done',
-        why: 'Every webpage depends on a valid root structure so browsers parse styles and scripts predictably.',
-        summary: 'Learn how <!DOCTYPE html>, <head> metadata, viewport tags, and <body> work together cleanly.',
-        resourceLabel: 'MDN Docs · Document Structure Guide',
-        practicePrompt: 'Spot the missing viewport tag in a mobile-broken HTML starter file.',
-      },
-      {
-        id: 'semantic-landmarks',
-        name: 'Semantic Landmark Elements',
-        status: 'done',
-        why: 'Screen readers and search engines rely on <header>, <main>, <nav>, and <footer> instead of generic divs.',
-        summary: 'Replace nested div wrappers with meaningful HTML5 landmarks for cleaner structure and accessibility.',
-        resourceLabel: 'web.dev · Landmarks & Accessibility Walkthrough',
-        practicePrompt: 'Convert a 4-section blog layout from plain <div> tags into semantic landmarks.',
-      },
-      {
-        id: 'accessible-forms',
-        name: 'Accessible HTML Forms',
-        status: 'current',
-        why: 'Explicit labels and native validation prevent user drop-off and make every input keyboard-friendly.',
-        summary: 'Connect <label for="..."> with inputs, group controls with <fieldset>, and handle native form states.',
-        resourceLabel: 'YouTube · Accessible Forms in 10 Minutes',
-        practicePrompt: 'Wire a sign-up form with email validation and keyboard-navigable error hints.',
-      },
-      {
-        id: 'images-figures',
-        name: 'Accessible Images & Captions',
-        status: 'pending',
-        why: 'Descriptive alt attributes keep visual content meaningful on slow networks and assistive tech.',
-        summary: 'Choose between informative vs decorative alt text and pair media cleanly with <figure> and <figcaption>.',
-        resourceLabel: 'MDN Docs · Responsive & Accessible Images',
-        practicePrompt: 'Write concise alt text for a product card, chart diagram, and decorative divider.',
-      },
+const learningModes = [
+  {
+    id: 'skill',
+    title: 'Learn a New Skill',
+    description:
+      'Generate a personalized learning roadmap based on your skill, current knowledge, learning goal, and preferred language.',
+    route: '/create-roadmap/skill',
+    action: 'Create Skill Roadmap',
+    Icon: Compass,
+    points: [
+      'Personalized skill roadmap',
+      'Structured learning stages',
+      'Practical examples and exercises',
+      'Topic assessments',
     ],
   },
-  academic: {
-    label: 'Academic Syllabus',
-    title: 'Data Structures & Algorithms',
-    meta: 'University Syllabus · Computer Science · 5 Units',
-    groupLabel: 'Unit 2 · Linear Data Structures',
-    topicTitle: 'Stacks, Queues & Applications',
-    progressText: '4 of 4 subtopics done',
-    pct: 100,
-    nextTopic: 'Unit 3: Trees & Binary Search Trees',
-    subtopics: [
-      {
-        id: 'stack-ops',
-        name: 'Stack Operations & Overflow',
-        status: 'done',
-        why: 'Stacks power function call frames, undo history, and balanced parentheses checks in exams and interviews.',
-        summary: 'Understand LIFO behavior, push/pop/peek O(1) complexity, and array vs linked-list stack limits.',
-        resourceLabel: 'GeeksforGeeks · Stack Implementation Notes',
-        practicePrompt: 'Trace stack state across 6 push/pop calls and detect overflow at capacity 4.',
-      },
-      {
-        id: 'infix-postfix',
-        name: 'Infix to Postfix Evaluation',
-        status: 'done',
-        why: 'A classic university exam question that demonstrates operator precedence using a single auxiliary stack.',
-        summary: 'Convert algebraic expressions to Reverse Polish Notation and evaluate postfix tokens step by step.',
-        resourceLabel: 'YouTube · Infix to Postfix Dry Run',
-        practicePrompt: 'Convert A + B * (C - D) into postfix notation using an operator stack.',
-      },
-      {
-        id: 'circular-queues',
-        name: 'Circular & Priority Queues',
-        status: 'done',
-        why: 'Circular buffers eliminate wasted slots in fixed arrays while priority queues drive CPU task scheduling.',
-        summary: 'Use modulo wrap-around ((rear + 1) % n) and compare FIFO queues against heap-backed priority queues.',
-        resourceLabel: 'MIT OCW · Queues & Scheduling Lecture',
-        practicePrompt: 'Calculate front and rear indices after 3 enqueues and 2 dequeues in size-5 ring buffer.',
-      },
-      {
-        id: 'bfs-scheduling',
-        name: 'BFS Traversal & Buffering',
-        status: 'done',
-        why: 'Queues guarantee level-by-level exploration in graphs and fair request buffering in operating systems.',
-        summary: 'Apply FIFO queues to Breadth-First Search shortest paths in unweighted trees and graphs.',
-        resourceLabel: 'Visualgo · Queue & BFS Trace Guide',
-        practicePrompt: 'Write the visit order for a 6-node binary tree using a level-order queue.',
-      },
+  {
+    id: 'academic',
+    title: 'Study Your Academic Syllabus',
+    description:
+      'Transform your academic syllabus into structured units, topics, subtopics, and personalized learning content.',
+    route: '/create-roadmap/syllabus',
+    action: 'Create Academic Roadmap',
+    Icon: GraduationCap,
+    points: [
+      'PDF or text syllabus input',
+      'Structured syllabus extraction',
+      'Topic-wise learning',
+      'Assessments and revision',
     ],
   },
-};
+] as const;
 
-const FEATURED_ROADMAP_IDS = [
-  'tpl_skill_frontend',
-  'tpl_skill_python',
-  'tpl_skill_dsa_career',
-  'tpl_skill_genai_llm',
-  'tpl_skill_cybersecurity',
-  'tpl_skill_system_design',
-  'tpl_acad_os',
-  'tpl_acad_dbms',
-  'tpl_acad_cn',
-  'tpl_acad_oops',
-  'tpl_acad_se',
-  'tpl_acad_ai',
-];
+const journeySteps = [
+  {
+    title: 'Set Your Goal',
+    description: 'Choose a skill to learn or provide your academic syllabus.',
+    Icon: Target,
+  },
+  {
+    title: 'Generate Your Roadmap',
+    description: 'Create a structured learning path with the existing AI-powered tools.',
+    Icon: Route,
+  },
+  {
+    title: 'Learn and Practice',
+    description: 'Study explanations, examples, exercises, resources, and get contextual help.',
+    Icon: BookOpenCheck,
+  },
+  {
+    title: 'Assess and Progress',
+    description: 'Review assessment results and unlock the next eligible learning milestone.',
+    Icon: Flag,
+  },
+] as const;
+
+const platformFeatures = [
+  {
+    title: 'Personalized Roadmaps',
+    description: 'Learning paths shaped around your goal, current knowledge, and preferences.',
+    Icon: Compass,
+  },
+  {
+    title: 'Structured Learning Content',
+    description: 'Topic-wise and subtopic-wise explanations, examples, exercises, and projects.',
+    Icon: Layers3,
+  },
+  {
+    title: 'Topic Assessments',
+    description: 'Check understanding with existing AI-generated assessments and server-side grading.',
+    Icon: BookOpenCheck,
+  },
+  {
+    title: 'Weak Concept Analysis',
+    description: 'Use assessment results to identify concepts that may need another look.',
+    Icon: Target,
+  },
+  {
+    title: 'Context-Aware AI Tutor',
+    description: 'Get assistance grounded in the learning context you are currently studying.',
+    Icon: MessageCircle,
+  },
+  {
+    title: 'Progress Tracking',
+    description: 'Follow completed lessons, assessment performance, and eligible milestones.',
+    Icon: CheckCircle2,
+  },
+] as const;
+
+const publicLinks = [
+  { label: 'Features', href: '#features' },
+  { label: 'How it works', href: '#how-it-works' },
+  { label: 'Explore Roadmaps', href: '#templates' },
+] as const;
+
+function ProductPreview({ template }: { template: RoadmapTemplate | undefined }) {
+  const stages = template?.stagesOrUnits.slice(0, 4) ?? [];
+  const sampleProgress = stages.length > 0 ? Math.round((1 / stages.length) * 100) : 0;
+
+  return (
+    <article
+      aria-label="Illustrative roadmap product preview"
+      className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+    >
+      <div className="flex items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+            <Route className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-100">Roadmap preview</span>
+        </div>
+        <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+          Illustrative sample
+        </span>
+      </div>
+
+      <div className="p-4 sm:p-5">
+        {template ? (
+          <>
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {template.category} <span aria-hidden="true">·</span> {template.skillLevel}
+                </p>
+                <h2 className="mt-1 text-base font-semibold leading-6 text-zinc-950 dark:text-white sm:text-lg">
+                  {template.title}
+                </h2>
+              </div>
+              <span className="shrink-0 rounded-md border border-zinc-200 px-2 py-1 text-[10px] font-medium text-zinc-600 dark:border-zinc-700 dark:text-zinc-300">
+                {template.mode === 'skill' ? 'Skill' : 'Academic'}
+              </span>
+            </div>
+
+            <div className="mt-5">
+              <div className="flex items-center justify-between gap-3 text-[11px]">
+                <span className="font-medium text-zinc-700 dark:text-zinc-200">Sample learning progress</span>
+                <span className="tabular-nums text-zinc-500 dark:text-zinc-400">
+                  {stages.length ? `1 of ${stages.length} shown complete` : 'Progress preview'}
+                </span>
+              </div>
+              <div
+                role="img"
+                aria-label={`Illustrative sample progress, ${sampleProgress} percent; not real learner account data`}
+                className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800"
+              >
+                <div
+                  className="h-full rounded-full bg-indigo-600 dark:bg-indigo-400"
+                  style={{ width: `${sampleProgress}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[10px] text-zinc-500 dark:text-zinc-400">
+                Example states only — not activity from a learner account.
+              </p>
+            </div>
+
+            <ol className="mt-4 space-y-2" aria-label="Example ordered roadmap stages">
+              {stages.map((stage, index) => {
+                const status = index === 0 ? 'Completed' : index === 1 ? 'Current' : 'Locked';
+                const Icon = index === 0 ? CheckCircle2 : index === 1 ? CircleDot : LockKeyhole;
+                const statusClass =
+                  index === 0
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : index === 1
+                      ? 'text-indigo-700 dark:text-indigo-300'
+                      : 'text-zinc-500 dark:text-zinc-400';
+
+                return (
+                  <li
+                    key={stage.id}
+                    className="flex min-w-0 items-center gap-3 rounded-lg border border-zinc-100 px-3 py-2.5 dark:border-zinc-800"
+                  >
+                    <Icon className={`h-4 w-4 shrink-0 ${statusClass}`} aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-medium text-zinc-800 dark:text-zinc-100">
+                        {stage.title}
+                      </span>
+                      {stage.topics[0] && (
+                        <span className="mt-0.5 block truncate text-[10px] text-zinc-500 dark:text-zinc-400">
+                          {stage.topics[0].title}
+                        </span>
+                      )}
+                    </span>
+                    <span className={`shrink-0 text-[10px] font-medium ${statusClass}`}>{status}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </>
+        ) : (
+          <div className="py-8 text-center">
+            <BookOpen className="mx-auto h-7 w-7 text-zinc-400" aria-hidden="true" />
+            <p className="mt-2 text-sm font-medium text-zinc-800 dark:text-zinc-100">
+              Roadmap previews are not available right now.
+            </p>
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
 
 export function LandingPage() {
   const { user } = useAuth();
-  const [previewMode, setPreviewMode] = useState<'skill' | 'academic'>('skill');
-  const [selectedSubtopicId, setSelectedSubtopicId] = useState<string>('accessible-forms');
-  const [catalogFilter, setCatalogFilter] = useState<'all' | 'skill' | 'academic'>('all');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const previewTemplate =
+    PREBUILT_ROADMAP_TEMPLATES.find((template) => template.id === 'tpl_skill_frontend') ??
+    PREBUILT_ROADMAP_TEMPLATES.find((template) => template.mode === 'skill') ??
+    PREBUILT_ROADMAP_TEMPLATES[0];
 
-  const primaryHref = user ? '/dashboard' : '/signup';
-  const primaryLabel = user ? 'Open Dashboard' : 'Get Started';
-  const trackCtaHref = user ? '/create-roadmap' : '/signup';
-
-  const activePreview = PREVIEW_MODES[previewMode];
-  const activeSubtopic =
-    activePreview.subtopics.find((s) => s.id === selectedSubtopicId) ??
-    activePreview.subtopics.find((s) => s.status === 'current') ??
-    activePreview.subtopics[0];
-
-  const handleModeChange = (mode: 'skill' | 'academic') => {
-    setPreviewMode(mode);
-    const defaultSub =
-      PREVIEW_MODES[mode].subtopics.find((s) => s.status === 'current') ??
-      PREVIEW_MODES[mode].subtopics[0];
-    setSelectedSubtopicId(defaultSub.id);
-  };
-
-  const totalTemplates = PREBUILT_ROADMAP_TEMPLATES.length;
-  const skillCount = useMemo(
-    () => PREBUILT_ROADMAP_TEMPLATES.filter((t) => t.mode === 'skill').length,
-    []
-  );
-  const academicCount = useMemo(
-    () => PREBUILT_ROADMAP_TEMPLATES.filter((t) => t.mode === 'academic').length,
-    []
+  usePageMetadata(
+    'PathCraft Learning — Personalized Learning Roadmaps',
+    'Turn a skill goal or academic syllabus into a structured learning journey with lessons, assessments, and a context-aware AI Tutor.'
   );
 
-  const visibleTracks = useMemo(() => {
-    const featured = FEATURED_ROADMAP_IDS.map((id) =>
-      PREBUILT_ROADMAP_TEMPLATES.find((t) => t.id === id)
-    ).filter((t): t is NonNullable<typeof t> => Boolean(t));
-
-    if (catalogFilter === 'skill') {
-      return PREBUILT_ROADMAP_TEMPLATES.filter((t) => t.mode === 'skill').slice(0, 6);
-    }
-    if (catalogFilter === 'academic') {
-      return PREBUILT_ROADMAP_TEMPLATES.filter((t) => t.mode === 'academic').slice(0, 6);
-    }
-    return featured.filter((_, i) => i % 2 === 0).slice(0, 6);
-  }, [catalogFilter]);
+  const closeMobileMenu = () => setMobileMenuOpen(false);
 
   return (
-    <div className="landing-background min-h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100">
-      <header className="sticky top-0 z-40 bg-white/85 dark:bg-zinc-950/85 backdrop-blur-xl border-b border-zinc-200 dark:border-zinc-800">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-6">
-          <Link
+    <div className="min-h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <a
+        href="#main-content"
+        className="sr-only z-[100] rounded-lg bg-white px-3 py-2 text-sm font-semibold text-indigo-700 focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline focus:outline-2 focus:outline-indigo-600"
+      >
+        Skip to main content
+      </a>
+      <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+          <BrandHomeLink
             to="/"
-            className="inline-flex items-center gap-2.5 font-display text-sm sm:text-base font-bold tracking-tight text-zinc-950 dark:text-white whitespace-nowrap shrink-0"
+            className="inline-flex min-w-0 shrink-0 items-center gap-2.5 text-sm font-bold tracking-tight text-zinc-950 dark:text-white sm:text-base"
           >
-            <span className="w-9 h-9 rounded-xl bg-blue-600 text-white inline-flex items-center justify-center">
-              <Compass className="w-4 h-4" />
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white">
+              <Compass className="h-4 w-4" aria-hidden="true" />
             </span>
-            <span>PathCraft Learning</span>
-          </Link>
+            <span>PathCraft</span>
+          </BrandHomeLink>
 
-          <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-zinc-600 dark:text-zinc-400">
-            <a
-              href="#roadmaps"
-              className="hover:text-zinc-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Roadmaps
-            </a>
-            <a
-              href="#modes"
-              className="hover:text-zinc-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Two Modes
-            </a>
-            <a
-              href="#flow"
-              className="hover:text-zinc-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              How It Works
-            </a>
-            <a
-              href="#features"
-              className="hover:text-zinc-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Features
-            </a>
+          <nav className="hidden items-center gap-6 text-sm font-medium text-zinc-600 dark:text-zinc-300 lg:flex" aria-label="Public navigation">
+            {publicLinks.map(({ label, href }) => (
+              <a key={href} href={href} className="rounded-md py-2 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:hover:text-indigo-300">
+                {label}
+              </a>
+            ))}
           </nav>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="hidden lg:flex">
-              <ThemeToggle />
-            </div>
-            <Link
-              to={primaryHref}
-              className="px-2 sm:px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors whitespace-nowrap shrink-0"
+          <div className="flex shrink-0 items-center gap-2">
+            <AppearanceControl collapsed={false} compact />
+            {user ? (
+              <Link
+                to="/dashboard"
+                className="hidden min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 lg:inline-flex"
+              >
+                Go to Dashboard
+              </Link>
+            ) : (
+              <div className="hidden items-center gap-2 lg:flex">
+                <Link
+                  to="/login"
+                  className="inline-flex min-h-10 items-center justify-center rounded-lg px-3 text-sm font-medium text-zinc-700 hover:bg-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-zinc-200 dark:hover:bg-zinc-900"
+                >
+                  Log in
+                </Link>
+                <Link
+                  to="/create-roadmap"
+                  className="inline-flex min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                >
+                  Get Started
+                </Link>
+              </div>
+            )}
+            <button
+              type="button"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-public-navigation"
+              onClick={() => setMobileMenuOpen((open) => !open)}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-zinc-200 dark:hover:bg-zinc-900 lg:hidden"
             >
-              {primaryLabel}
-            </Link>
+              {mobileMenuOpen ? <X className="h-4 w-4" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
+            </button>
           </div>
         </div>
-      </header>
 
-      {/* Hero Section */}
-      <section className="relative overflow-hidden bg-slate-50 dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800">
-        <div className="relative max-w-7xl mx-auto px-6 py-12 lg:py-16">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-            {/* Left Proposition */}
-            <div className="lg:col-span-6 flex flex-col">
-              <div>
-                <p className="text-sm font-semibold text-blue-600 dark:text-blue-400 mb-5">
-                  Structured roadmaps · Subtopic-by-subtopic study
-                </p>
-
-                <h1
-                  className="font-display font-bold tracking-tight text-zinc-950 dark:text-white leading-[1.06] mb-5"
-                  style={{ fontSize: 'clamp(2.75rem, 5vw, 4.5rem)', textWrap: 'balance' }}
+        <nav
+          id="mobile-public-navigation"
+          aria-label="Mobile public navigation"
+          hidden={!mobileMenuOpen}
+          className="border-t border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950 lg:hidden"
+        >
+            <div className="mx-auto flex max-w-7xl flex-col gap-1">
+              {publicLinks.map(({ label, href }) => (
+                <a
+                  key={href}
+                  href={href}
+                  onClick={closeMobileMenu}
+                  className="min-h-10 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-zinc-200 dark:hover:bg-zinc-900"
                 >
-                  Learn any skill or college syllabus{' '}
-                  <span className="text-blue-600 dark:text-blue-400">
-                    without getting lost.
-                  </span>
-                </h1>
-
-                <p className="text-base sm:text-lg text-zinc-600 dark:text-zinc-400 leading-relaxed mb-8 max-w-xl">
-                  Start with {totalTemplates} ready-made roadmaps or upload your university syllabus. Follow clear stage and topic trees, study one focused subtopic at a time, and verify understanding with short topic quizzes.
-                </p>
-
-                <div className="flex flex-wrap items-center gap-3.5">
+                  {label}
+                </a>
+              ))}
+              <div className="mt-2 grid grid-cols-2 gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                {user ? (
                   <Link
-                    to={primaryHref}
-                    className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors whitespace-nowrap"
+                    to="/dashboard"
+                    onClick={closeMobileMenu}
+                    className="col-span-2 inline-flex min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white"
                   >
-                    <span>{user ? 'Open My Dashboard' : 'Start Learning Free'}</span>
-                    <ArrowRight className="w-4 h-4" />
+                    Go to Dashboard
                   </Link>
-                  <a
-                    href="#roadmaps"
-                    className="inline-flex items-center px-5 py-3 text-sm font-medium text-zinc-800 dark:text-zinc-100 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 hover:border-zinc-500 dark:hover:border-zinc-500 rounded-full transition-colors whitespace-nowrap"
-                  >
-                    Explore Roadmaps
-                  </a>
-                  {!user && (
+                ) : (
+                  <>
                     <Link
                       to="/login"
-                      className="px-3 py-2 text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors whitespace-nowrap"
+                      onClick={closeMobileMenu}
+                      className="inline-flex min-h-10 items-center justify-center rounded-lg border border-zinc-300 px-3 text-sm font-medium dark:border-zinc-700"
                     >
-                      Sign In
+                      Log in
                     </Link>
-                  )}
-                </div>
-              </div>
-
-              {/* Unboxed Quantitative Scope Strip */}
-              <div className="mt-8 pt-5 border-t border-zinc-200 dark:border-zinc-800 grid grid-cols-3 gap-4">
-                <div>
-                  <p className="font-display text-2xl font-bold text-zinc-950 dark:text-white tabular-nums">
-                    {totalTemplates}
-                  </p>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                    Pre-stored skill &amp; syllabus tracks
-                  </p>
-                </div>
-                <div>
-                  <p className="font-display text-2xl font-bold text-zinc-950 dark:text-white tabular-nums">
-                    3 Levels
-                  </p>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                    Stage or Unit → Topic → Subtopic
-                  </p>
-                </div>
-                <div>
-                  <p className="font-display text-2xl font-bold text-zinc-950 dark:text-white tabular-nums">
-                    70%+
-                  </p>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                    Topic quiz pass bar to unlock next
-                  </p>
-                </div>
+                    <Link
+                      to="/create-roadmap"
+                      onClick={closeMobileMenu}
+                      className="inline-flex min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white"
+                    >
+                      Get Started
+                    </Link>
+                  </>
+                )}
               </div>
             </div>
+        </nav>
+      </header>
 
-            {/* Right Interactive Tree + Subtopic Workspace Preview */}
-            <div className="lg:col-span-6 flex">
-              <div className="w-full rounded-[28px] border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xl shadow-zinc-900/5 dark:shadow-black/30 overflow-hidden flex flex-col">
-                {/* Preview Header */}
-                <div className="px-5 py-3.5 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-4">
-                  <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 truncate">
-                    Interactive Tree Preview — Click any subtopic
-                  </span>
-                  <div className="inline-flex p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 shrink-0">
-                    {(['skill', 'academic'] as const).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => handleModeChange(mode)}
-                        className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                          previewMode === mode
-                            ? 'bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white shadow-xs'
-                            : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
-                        }`}
-                      >
-                        {PREVIEW_MODES[mode].label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Tree Structure Section */}
-                <div className="p-5 sm:p-6 space-y-4">
-                  <div>
-                    <div className="flex items-start justify-between gap-4 mb-3">
-                      <div>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                          {activePreview.meta}
-                        </p>
-                        <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white mt-0.5">
-                          {activePreview.title}
-                        </h2>
-                      </div>
-                      <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums shrink-0 pt-1">
-                        {activePreview.pct}%
-                      </span>
-                    </div>
-
-                    <div className="w-full h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden mb-5">
-                      <div
-                        className="h-full bg-blue-600 dark:bg-blue-500 transition-all duration-300"
-                        style={{ width: `${activePreview.pct}%` }}
-                      />
-                    </div>
-
-                    {/* Connected Tree Hierarchy */}
-                    <div className="text-xs space-y-2">
-                      <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400 font-medium">
-                        <span className="text-blue-600 dark:text-blue-400">
-                          {activePreview.groupLabel}
-                        </span>
-                        <span className="tabular-nums">{activePreview.progressText}</span>
-                      </div>
-
-                      <div className="pl-3.5 border-l border-zinc-300 dark:border-zinc-700 space-y-2">
-                        <p className="text-sm font-semibold text-zinc-950 dark:text-white">
-                          {activePreview.topicTitle}
-                        </p>
-
-                        <div className="pl-3.5 border-l border-zinc-200 dark:border-zinc-800 space-y-1">
-                          {activePreview.subtopics.map((sub, idx) => {
-                            const isSelected = activeSubtopic.id === sub.id;
-                            return (
-                              <button
-                                key={sub.id}
-                                type="button"
-                                onClick={() => setSelectedSubtopicId(sub.id)}
-                                className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                                  isSelected
-                                    ? 'bg-white dark:bg-zinc-950 border border-blue-200 dark:border-blue-800 text-zinc-950 dark:text-white shadow-xs'
-                                    : 'border border-transparent hover:bg-white/70 dark:hover:bg-zinc-950/60 text-zinc-700 dark:text-zinc-300'
-                                }`}
-                              >
-                                <span className="flex items-center gap-2 min-w-0">
-                                  {sub.status === 'done' ? (
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                                  ) : sub.status === 'current' ? (
-                                    <CircleDot className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                                  ) : (
-                                    <Circle className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                                  )}
-                                  <span className="truncate font-medium">
-                                    {idx + 1}. {sub.name}
-                                  </span>
-                                </span>
-                                <span
-                                  className={`shrink-0 text-[11px] font-medium ${
-                                    sub.status === 'done'
-                                      ? 'text-emerald-600 dark:text-emerald-400'
-                                      : sub.status === 'current'
-                                      ? 'text-blue-600 dark:text-blue-400'
-                                      : 'text-zinc-400'
-                                  }`}
-                                >
-                                  {sub.status === 'done'
-                                    ? 'Done'
-                                    : sub.status === 'current'
-                                    ? 'Active'
-                                    : 'Pending'}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Selected Subtopic Inspector */}
-                  <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-2.5">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-xs font-semibold text-zinc-950 dark:text-white truncate">
-                        Lesson Preview · {activeSubtopic.name}
-                      </p>
-                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
-                        {activePreview.pct === 100 ? 'Quiz Ready' : 'Quiz unlocks next'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                      <span className="font-medium text-zinc-800 dark:text-zinc-200">Why learn it: </span>
-                      {activeSubtopic.why}
-                    </p>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                      <span className="font-medium text-zinc-800 dark:text-zinc-200">Practice: </span>
-                      {activeSubtopic.practicePrompt}
-                    </p>
-                    <div className="flex items-center justify-between gap-3 pt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                      <span className="inline-flex items-center gap-1.5 truncate">
-                        <PlayCircle className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                        <span className="truncate">{activeSubtopic.resourceLabel}</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 shrink-0">
-                        {activePreview.pct === 100 ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        ) : (
-                          <Lock className="w-3.5 h-3.5 text-zinc-400" />
-                        )}
-                        <span className="truncate max-w-[150px]">{activePreview.nextTopic}</span>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Pre-Stored Roadmaps Library Showcase */}
-      <section id="roadmaps" className="max-w-6xl mx-auto px-6 py-12">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-8">
-          <div className="max-w-xl">
-            <p className="text-xs font-medium text-blue-600 dark:text-blue-400 mb-2">
-              Pre-Stored Library · Zero Wait Time
-            </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white">
-              {totalTemplates} ready-made roadmaps you can start immediately
-            </h2>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="inline-flex p-1 rounded-xl bg-zinc-200/70 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-              {(
-                [
-                  { id: 'all', label: `All (${totalTemplates})` },
-                  { id: 'skill', label: `Skill (${skillCount})` },
-                  { id: 'academic', label: `Academic (${academicCount})` },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setCatalogFilter(tab.id)}
-                  aria-pressed={catalogFilter === tab.id}
-                  className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    catalogFilter === tab.id
-                      ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
-                  }`}
+      <main id="main-content" tabIndex={-1}>
+        <section className="border-b border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950">
+          <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-2 lg:gap-14 lg:py-20">
+            <div className="max-w-2xl">
+              <p className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                AI-Powered Personalized Learning
+              </p>
+              <h1 className="mt-5 text-[clamp(2.25rem,5vw,3.75rem)] font-bold leading-[1.06] tracking-tight text-zinc-950 dark:text-white">
+                Your goals.
+                <br />
+                Your roadmap.
+                <br />
+                <span className="text-indigo-700 dark:text-indigo-300">Your pace.</span>
+              </h1>
+              <p className="mt-5 max-w-xl text-base leading-7 text-zinc-600 dark:text-zinc-300 sm:text-lg">
+                Turn any skill or academic syllabus into a personalized learning journey with structured lessons, assessments, and a context-aware AI Tutor.
+              </p>
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <Link
+                  to="/create-roadmap"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                 >
-                  {tab.label}
-                </button>
+                  Create Your Roadmap
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+                <a
+                  href="#templates"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-5 text-sm font-semibold text-zinc-800 transition-colors hover:bg-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                >
+                  Explore Templates
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+            <ProductPreview template={previewTemplate} />
+          </div>
+        </section>
+
+        <section id="modes" aria-labelledby="modes-title" className="scroll-mt-24 py-12 sm:py-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <div className="mx-auto mb-8 max-w-2xl text-center">
+              <p className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">Choose a learning mode</p>
+              <h2 id="modes-title" className="mt-2 text-2xl font-bold tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
+                A path for what you want to learn
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-zinc-600 dark:text-zinc-400 sm:text-base">
+                Start from your own goal. Ready-made templates are another option, not a requirement.
+              </p>
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              {learningModes.map(({ id, title, description, route, action, Icon, points }) => (
+                <article key={id} className="flex h-full flex-col rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
+                  <div className="flex items-start gap-4">
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-lg font-semibold text-zinc-950 dark:text-white">{title}</h3>
+                      <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-400">{description}</p>
+                    </div>
+                  </div>
+                  <ul className="mt-5 grid gap-2 sm:grid-cols-2">
+                    {points.map((point) => (
+                      <li key={point} className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
+                        {point}
+                      </li>
+                    ))}
+                  </ul>
+                  <Link
+                    to={route}
+                    className="mt-6 inline-flex min-h-10 w-fit items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  >
+                    {action}
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </article>
               ))}
             </div>
-
-            <Link
-              to={trackCtaHref}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-950 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap"
-            >
-              <span>Browse all {totalTemplates}</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
           </div>
-        </div>
+        </section>
 
-        {/* Hairline Architectural Grid (No nested boxy clones) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-px bg-zinc-200 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
-          {visibleTracks.map((tpl) => (
-            <div
-              key={tpl.id}
-              className="bg-white dark:bg-zinc-950 p-6 sm:p-7 flex flex-col justify-between gap-6 hover:bg-zinc-50/80 dark:hover:bg-zinc-900/60 transition-colors"
-            >
-              <div>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-2 tabular-nums">
-                  {tpl.mode === 'skill' ? 'Skill Track' : 'Academic Syllabus'}
-                  <span aria-hidden="true"> · </span>
-                  {tpl.category}
-                  <span aria-hidden="true"> · </span>
-                  {tpl.stagesOrUnits.length} {tpl.mode === 'skill' ? 'Stages' : 'Units'}
-                </p>
-                <h3 className="font-display text-lg font-bold text-zinc-950 dark:text-white mb-2">
-                  {tpl.title}
-                </h3>
-                <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed line-clamp-2">
-                  {tpl.description}
-                </p>
-              </div>
-
-              <div className="flex items-center justify-between pt-4 border-t border-zinc-100 dark:border-zinc-900 text-xs">
-                <span className="font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
-                  {tpl.topicsCount} topics · ~{tpl.estimatedHours} hrs
-                </span>
-                <Link
-                  to={trackCtaHref}
-                  className="inline-flex items-center gap-1 font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors whitespace-nowrap"
-                >
-                  <span>Start Track</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Two Learning Modes — Architectural Asymmetric Split */}
-      <section
-        id="modes"
-        className="bg-white dark:bg-zinc-900/40 border-y border-zinc-200 dark:border-zinc-800/80 py-12"
-      >
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="max-w-2xl mb-8">
-            <p className="text-xs font-medium text-blue-600 dark:text-blue-400 mb-2">
-              Two Learning Modes
-            </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white mb-3">
-              Built for career skills and university courses alike
-            </h2>
-            <p className="text-base text-zinc-600 dark:text-zinc-400 leading-relaxed">
-              Whether you are picking up a modern tech stack or preparing for semester exams, PathCraft keeps the hierarchy clear and consistent.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            {/* Skill Mode Column */}
-            <div className="lg:col-span-6 p-6 rounded-2xl bg-slate-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-6">
-              <div>
-                <div className="flex items-center justify-between gap-4 mb-5">
-                  <span className="inline-flex items-center gap-2.5 text-sm font-semibold text-zinc-950 dark:text-white">
-                    <Compass className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                    <span>Skill-Based Roadmaps</span>
-                  </span>
-                  <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-                    Stage → Topic → Subtopic
-                  </span>
-                </div>
-                <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed mb-6">
-                  Start from {skillCount} ready-made tracks like Frontend, Python, DSA, Cybersecurity, or Generative AI—or describe any skill and target level to build a fresh path.
-                </p>
-
-                <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between text-zinc-800 dark:text-zinc-200 font-medium">
-                    <span>01. Foundations Stage</span>
-                    <span className="text-zinc-500 dark:text-zinc-400">3 Topics</span>
-                  </div>
-                  <div className="flex items-center justify-between text-zinc-800 dark:text-zinc-200 font-medium">
-                    <span>02. Core Engineering Stage</span>
-                    <span className="text-zinc-500 dark:text-zinc-400">4 Topics</span>
-                  </div>
-                  <div className="flex items-center justify-between text-zinc-800 dark:text-zinc-200 font-medium">
-                    <span>03. Projects &amp; Production Stage</span>
-                    <span className="text-zinc-500 dark:text-zinc-400">3 Topics</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-4 border-t border-zinc-200 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400">
-                <span>Practical code examples &amp; project prompts</span>
-                <Link
-                  to={user ? '/create-roadmap/skill' : '/signup'}
-                  className="font-semibold text-zinc-950 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap"
-                >
-                  Create Skill Path →
-                </Link>
-              </div>
-            </div>
-
-            {/* Academic Mode Column */}
-            <div className="lg:col-span-6 p-6 rounded-2xl bg-slate-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-6">
-              <div>
-                <div className="flex items-center justify-between gap-4 mb-5">
-                  <span className="inline-flex items-center gap-2.5 text-sm font-semibold text-zinc-950 dark:text-white">
-                    <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                    <span>Academic Syllabus Roadmaps</span>
-                  </span>
-                  <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-                    Unit → Topic → Subtopic
-                  </span>
-                </div>
-                <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed mb-6">
-                  Pick from {academicCount} pre-stored university CS subjects or upload your PDF syllabus. Your original Unit numbers, topics, and subtopics stay in exact exam order.
-                </p>
-
-                <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between text-zinc-800 dark:text-zinc-200 font-medium">
-                    <span>Unit I. Fundamentals &amp; Definitions</span>
-                    <span className="text-zinc-500 dark:text-zinc-400">Preserved</span>
-                  </div>
-                  <div className="flex items-center justify-between text-zinc-800 dark:text-zinc-200 font-medium">
-                    <span>Unit II. Core Theory &amp; Algorithms</span>
-                    <span className="text-zinc-500 dark:text-zinc-400">Preserved</span>
-                  </div>
-                  <div className="flex items-center justify-between text-zinc-800 dark:text-zinc-200 font-medium">
-                    <span>Unit III. Advanced &amp; Exam Practice</span>
-                    <span className="text-zinc-500 dark:text-zinc-400">Preserved</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-4 border-t border-zinc-200 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400">
-                <span>Review &amp; edit syllabus before saving</span>
-                <Link
-                  to={user ? '/create-roadmap/syllabus' : '/signup'}
-                  className="font-semibold text-zinc-950 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap"
-                >
-                  Upload Syllabus →
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* How It Works — Clean Editorial Hairline Strip */}
-      <section id="flow" className="max-w-6xl mx-auto px-6 py-12">
-        <div className="max-w-2xl mb-8">
-          <p className="text-xs font-medium text-blue-600 dark:text-blue-400 mb-2">
-            Simple Daily Routine
-          </p>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white">
-            Four calm steps from first topic to mastery
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-y border-zinc-200 dark:border-zinc-800 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800">
-          {[
-            {
-              num: '01',
-              title: 'Pick or Upload',
-              desc: 'Choose from 34 pre-stored roadmaps, set a skill goal, or upload your PDF syllabus.',
-            },
-            {
-              num: '02',
-              title: 'Follow the Tree',
-              desc: 'Browse stages, topic subgroups, and clickable subtopics in clear learning order.',
-            },
-            {
-              num: '03',
-              title: 'Study Subtopics',
-              desc: 'Read clear notes, practical code examples, YouTube & official docs links, and practice.',
-            },
-            {
-              num: '04',
-              title: 'Pass the Quiz',
-              desc: 'Finish every subtopic in a topic and score 70%+ on its short quiz to unlock the next.',
-            },
-          ].map((step) => (
-            <div key={step.num} className="py-8 sm:px-6 first:sm:pl-0 last:sm:pr-0">
-              <p className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 mb-3 tabular-nums">
-                {step.num}
-              </p>
-              <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white mb-2">
-                {step.title}
-              </h3>
-              <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                {step.desc}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Core Platform Capabilities — Architectural Matrix */}
-      <section
-        id="features"
-        className="bg-white dark:bg-zinc-900/40 border-t border-zinc-200 dark:border-zinc-800/80 py-12"
-      >
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            <div className="lg:col-span-5">
-              <p className="text-xs font-medium text-blue-600 dark:text-blue-400 mb-2">
-                Built for Real Understanding
-              </p>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white mb-4">
-                Focused lessons, not walls of text
+        <section id="how-it-works" aria-labelledby="how-it-works-title" className="scroll-mt-24 border-y border-zinc-200 bg-zinc-50 py-12 dark:border-zinc-800 dark:bg-zinc-900/40 sm:py-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <div className="mx-auto mb-9 max-w-2xl text-center">
+              <p className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">How it works</p>
+              <h2 id="how-it-works-title" className="mt-2 text-2xl font-bold tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
+                Make steady progress, one step at a time
               </h2>
-              <p className="text-base text-zinc-600 dark:text-zinc-400 leading-relaxed mb-7">
-                Instead of dumping an entire chapter onto one long page, PathCraft organizes every subject into clickable subtopics with practical examples, verified external resources, and honest quizzes.
-              </p>
+            </div>
+            <ol className="relative grid gap-6 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
+              <span aria-hidden="true" className="absolute left-[12%] right-[12%] top-5 hidden h-px bg-indigo-200 dark:bg-indigo-900 lg:block" />
+              {journeySteps.map(({ title, description, Icon }, index) => (
+                <li key={title} className="relative flex gap-4 lg:flex-col lg:items-center lg:text-center">
+                  <span className="z-10 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-indigo-200 bg-white text-indigo-700 dark:border-indigo-900 dark:bg-zinc-950 dark:text-indigo-300">
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 lg:pt-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
+                      Step {index + 1}
+                    </p>
+                    <h3 className="mt-1 text-sm font-semibold text-zinc-950 dark:text-white">{title}</h3>
+                    <p className="mt-1.5 text-sm leading-5 text-zinc-600 dark:text-zinc-400">{description}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section id="features" aria-labelledby="features-title" className="scroll-mt-24 py-12 sm:py-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <div className="mx-auto mb-8 max-w-2xl text-center">
+              <p className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">Built for meaningful learning</p>
+              <h2 id="features-title" className="mt-2 text-2xl font-bold tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
+                The tools to learn, practice, and reflect
+              </h2>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {platformFeatures.map(({ title, description, Icon }) => (
+                <article key={title} className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <h3 className="mt-4 text-sm font-semibold text-zinc-950 dark:text-white">{title}</h3>
+                  <p className="mt-2 text-sm leading-5 text-zinc-600 dark:text-zinc-400">{description}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="templates" aria-labelledby="templates-title" className="scroll-mt-24 border-y border-zinc-200 bg-zinc-50 py-12 dark:border-zinc-800 dark:bg-zinc-900/40 sm:py-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="max-w-2xl">
+                <p className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">Roadmap templates</p>
+                <h2 id="templates-title" className="mt-2 text-2xl font-bold tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
+                  A few places to start
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+                  Explore a small selection of bundled skill and academic roadmaps.
+                </p>
+              </div>
               <Link
-                to={primaryHref}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-zinc-950 hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 rounded-xl transition-colors whitespace-nowrap"
+                to="/create-roadmap/templates"
+                className="inline-flex min-h-10 w-fit shrink-0 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 text-sm font-semibold text-zinc-800 transition-colors hover:bg-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
               >
-                <span>{user ? 'Go to Dashboard' : 'Create Free Account'}</span>
-                <ArrowRight className="w-4 h-4" />
+                Explore All Templates
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
 
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-px bg-zinc-200 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
-              {[
-                {
-                  icon: BookOpenCheck,
-                  title: 'Dedicated Subtopic Pages',
-                  desc: 'Every subtopic opens with Overview, Why Learn It, Real-World Uses, Examples, and Quick Practice.',
-                },
-                {
-                  icon: PlayCircle,
-                  title: 'YouTube & Docs Links',
-                  desc: 'Curated videos and official documentation for each concept—plus one-click refresh if you need simpler links.',
-                },
-                {
-                  icon: MessageSquare,
-                  title: 'Topic-Aware AI Tutor',
-                  desc: 'Ask questions right inside your active roadmap or subtopic without repeating what you are studying.',
-                },
-                {
-                  icon: GraduationCap,
-                  title: 'Revision-Guided Quizzes',
-                  desc: 'Failed attempts show clear explanations and weak subtopics to review before you retake the checkpoint.',
-                },
-              ].map((feat) => {
-                const Icon = feat.icon;
-                return (
-                  <div key={feat.title} className="bg-white dark:bg-zinc-950 p-6">
-                    <Icon className="w-5 h-5 text-blue-600 dark:text-blue-400 mb-3.5" />
-                    <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white mb-2">
-                      {feat.title}
-                    </h3>
-                    <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                      {feat.desc}
-                    </p>
-                  </div>
-                );
-              })}
+            {featuredTemplates.length > 0 ? (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {featuredTemplates.map((template) => (
+                  <article key={template.id} className="flex min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+                    <div className="flex items-center gap-2 text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                      {template.mode === 'skill' ? (
+                        <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      <span>{template.mode === 'skill' ? 'Skill roadmap' : 'Academic syllabus'}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="truncate">{template.category}</span>
+                    </div>
+                    <h3 className="mt-3 text-sm font-semibold leading-5 text-zinc-950 dark:text-white">{template.title}</h3>
+                    <p className="mt-2 line-clamp-2 flex-1 text-sm leading-5 text-zinc-600 dark:text-zinc-400">{template.description}</p>
+                    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-zinc-100 pt-3 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+                      <span>{template.skillLevel}</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Layers3 className="h-3.5 w-3.5" aria-hidden="true" />
+                        {template.stagesOrUnits.length} {template.mode === 'skill' ? 'stages' : 'units'}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                        {getTemplateTopicCount(template)} topics
+                      </span>
+                    </div>
+                    <Link
+                      to={`/create-roadmap/templates?mode=${template.mode}&template=${encodeURIComponent(template.id)}`}
+                      className="mt-4 inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-indigo-700 hover:text-indigo-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-indigo-300 dark:hover:text-indigo-200"
+                    >
+                      Preview roadmap
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-zinc-200 bg-white p-6 text-center dark:border-zinc-800 dark:bg-zinc-900">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                  Public roadmap previews are not available right now. You can still create a personalized roadmap.
+                </p>
+                <Link to="/create-roadmap" className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700">
+                  Create Your Roadmap
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="py-12 sm:py-16">
+          <div className="mx-auto flex max-w-7xl flex-col gap-5 rounded-2xl bg-indigo-50 px-5 py-8 dark:bg-indigo-950/40 sm:flex-row sm:items-center sm:justify-between sm:px-8 sm:py-10">
+            <div className="max-w-2xl">
+              <h2 className="text-xl font-bold tracking-tight text-zinc-950 dark:text-white sm:text-2xl">
+                Start learning with a roadmap built for you.
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
+                Choose your goal, generate your personalized learning path, and build knowledge one step at a time.
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Link
+                to="/create-roadmap"
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+              >
+                Create Your Roadmap
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <a
+                href="#templates"
+                className="inline-flex min-h-10 items-center justify-center rounded-lg border border-indigo-200 bg-white px-4 text-sm font-semibold text-indigo-800 hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-indigo-900 dark:bg-zinc-950 dark:text-indigo-200 dark:hover:bg-indigo-950"
+              >
+                Explore Templates
+              </a>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </main>
 
-      {/* Quiet Footer */}
-      <footer className="border-t border-zinc-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 py-10">
-        <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+      <footer className="border-t border-zinc-200 bg-white py-9 dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.5fr_1fr_1fr]">
           <div>
-            <p className="font-display font-bold text-zinc-950 dark:text-white">
-              PathCraft Learning
-            </p>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-              Structured Skill Tracks &amp; Academic Syllabus Learning
+            <BrandHomeLink
+              to="/"
+              className="inline-flex items-center gap-2.5 text-sm font-bold text-zinc-950 dark:text-white"
+            >
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
+                <Compass className="h-4 w-4" aria-hidden="true" />
+              </span>
+              PathCraft
+            </BrandHomeLink>
+            <p className="mt-3 max-w-sm text-sm leading-5 text-zinc-600 dark:text-zinc-400">
+              Personalized learning journeys for the skills you want to build and the subjects you want to understand.
             </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-6 text-sm text-zinc-600 dark:text-zinc-400">
-            <Link to="/login" className="hover:text-zinc-950 dark:hover:text-white transition-colors">
-              Sign In
-            </Link>
-            <Link to="/signup" className="hover:text-zinc-950 dark:hover:text-white transition-colors">
-              Create Account
-            </Link>
-            <ThemeToggle className="sm:hidden" />
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">Platform</h2>
+            <ul className="mt-3 space-y-2 text-sm text-zinc-600 dark:text-zinc-400">
+              <li><a href="#features" className="hover:text-indigo-700 dark:hover:text-indigo-300">Features</a></li>
+              <li><a href="#how-it-works" className="hover:text-indigo-700 dark:hover:text-indigo-300">How it works</a></li>
+              <li><a href="#templates" className="hover:text-indigo-700 dark:hover:text-indigo-300">Explore Roadmaps</a></li>
+            </ul>
           </div>
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">Account</h2>
+            <ul className="mt-3 space-y-2 text-sm text-zinc-600 dark:text-zinc-400">
+              {user ? (
+                <li><Link to="/dashboard" className="hover:text-indigo-700 dark:hover:text-indigo-300">Go to Dashboard</Link></li>
+              ) : (
+                <>
+                  <li><Link to="/login" className="hover:text-indigo-700 dark:hover:text-indigo-300">Log in</Link></li>
+                  <li><Link to="/signup" className="hover:text-indigo-700 dark:hover:text-indigo-300">Create account</Link></li>
+                </>
+              )}
+            </ul>
+          </div>
+        </div>
+        <div className="mx-auto mt-8 flex max-w-7xl flex-col gap-2 border-t border-zinc-200 px-4 pt-5 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p>© {new Date().getFullYear()} PathCraft Learning</p>
+          <p>Learn at your own pace.</p>
         </div>
       </footer>
     </div>
