@@ -32,6 +32,7 @@ interface DashboardLayoutProps {
   children: React.ReactNode;
   breadcrumb?: React.ReactNode;
   hideTutorAction?: boolean;
+  navigationGuard?: (target: string) => boolean;
   primaryAction?:
     | React.ReactNode
     | ((
@@ -54,6 +55,7 @@ export function AppShell({
   children,
   breadcrumb,
   hideTutorAction = false,
+  navigationGuard,
   primaryAction,
   learningContext,
   learningPanel,
@@ -70,7 +72,7 @@ export function AppShell({
   const [verifMessage, setVerifMessage] = useState<string | null>(null);
   const previousLayoutRef = useRef<{ collapsed: boolean; learningPanelOpen: boolean } | null>(null);
 
-  const isLearningRoute = /^\/roadmaps\/[^/]+\/topics\/[^/]+(?:\/subtopics\/[^/]+)?$/.test(
+  const isLearningRoute = /^\/roadmaps\/[^/]+\/topics\/[^/]+(?:\/subtopics\/[^/]+|\/assessment)?$/.test(
     location.pathname
   );
   const learningPanelOpen = controlledLearningPanelOpen ?? internalLearningPanelOpen;
@@ -263,6 +265,14 @@ export function AppShell({
     <div
       data-learning-panel-open={learningPanelVisible ? 'true' : 'false'}
       data-focus-mode={focusMode ? 'true' : 'false'}
+      onClickCapture={(event) => {
+        if (!navigationGuard) return;
+        const anchor = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href]');
+        if (!anchor || anchor.target === '_blank') return;
+        const target = anchor.getAttribute('href');
+        if (!target || target.startsWith('#')) return;
+        if (!navigationGuard(target)) event.preventDefault();
+      }}
       className="workspace-background flex h-dvh flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex-row"
     >
       <a
