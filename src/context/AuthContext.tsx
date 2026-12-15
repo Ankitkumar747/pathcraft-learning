@@ -67,7 +67,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setProfile(userProf);
       setIsAdmin(adminStatus);
       if (adminStatus) {
-        void syncPrebuiltTemplatesToFirestore(true);
+        void syncPrebuiltTemplatesToFirestore(true).catch((err) => {
+          console.error('Error syncing prebuilt roadmap templates:', err);
+        });
       }
     } catch (err) {
       console.error('Error syncing user profile:', err);

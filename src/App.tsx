@@ -24,6 +24,7 @@ import { ProfilePage } from './pages/ProfilePage';
 
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
+import { AdminTemplatesPage } from './pages/admin/AdminTemplatesPage';
 import { AdminResourcesPage } from './pages/admin/AdminResourcesPage';
 import { AdminTopicsPage } from './pages/admin/AdminTopicsPage';
 import { AdminReportsPage } from './pages/admin/AdminReportsPage';
@@ -147,6 +148,14 @@ export default function App() {
                 element={
                   <ProtectedRoute requireAdmin>
                     <AdminUsersPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/templates"
+                element={
+                  <ProtectedRoute requireAdmin>
+                    <AdminTemplatesPage />
                   </ProtectedRoute>
                 }
               />

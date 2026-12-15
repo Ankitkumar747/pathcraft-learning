@@ -1,7 +1,19 @@
-import React, { useEffect, useState } from 'react';
-import { ExternalLink, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
 import { AdminLayout } from '../../layouts/AdminLayout';
-import { PageHeader } from '../../components/PagePrimitives';
+import { Button, PageHeader, StatusMessage } from '../../components/PagePrimitives';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { LoadingSkeleton } from '../../components/LoadingSkeleton';
+import {
+  AdminDataTable,
+  AdminDialog,
+  AdminPagination,
+  AdminSearch,
+  AdminStatusBadge,
+  adminInputClass,
+  useAdminPagination,
+  type AdminTableColumn,
+} from '../../components/admin/AdminPrimitives';
 import { useAuth } from '../../context/AuthContext';
 import {
   adminDeleteCatalogResource,
@@ -9,16 +21,19 @@ import {
   getCatalogResources,
 } from '../../services/firestoreService';
 import type { LearningResource, ResourceType, VerificationStatus } from '../../types/models';
-import { LoadingSkeleton } from '../../components/LoadingSkeleton';
-import { isValidHttpUrl } from '../../utils/cn';
+import { formatDate, isValidHttpUrl } from '../../utils/cn';
 import { formatFriendlyError } from '../../utils/errorFormat';
+
+const resourceTypes: ResourceType[] = ['documentation', 'youtube', 'article', 'tutorial', 'reference'];
+const verificationStatuses: VerificationStatus[] = ['verified', 'ai_suggested', 'unable_to_verify'];
 
 export function AdminResourcesPage() {
   const { user } = useAuth();
   const [resources, setResources] = useState<LearningResource[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
+  const [formError, setFormError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [resourceType, setResourceType] = useState<ResourceType>('documentation');
   const [platform, setPlatform] = useState('');
@@ -27,199 +42,448 @@ export function AdminResourcesPage() {
   const [description, setDescription] = useState('');
   const [verificationStatus, setVerificationStatus] = useState<VerificationStatus>('verified');
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingResource, setEditingResource] = useState<LearningResource | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<LearningResource | null>(null);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'all' | ResourceType>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | VerificationStatus>('all');
 
-  const load = async () => {
+  const loadResources = async () => {
     setLoading(true);
+    setError(null);
     try {
-      const list = await getCatalogResources();
-      setResources(list);
+      setResources(await getCatalogResources());
     } catch (err) {
-      setError(formatFriendlyError(err, 'Unable to load resources.'));
+      setResources([]);
+      setError(formatFriendlyError(err, 'Unable to load resource catalog.'));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    void load();
+    void loadResources();
   }, []);
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) return;
-    if (!isValidHttpUrl(url.trim())) {
-      setError('Please enter a valid http/https URL.');
+  const filteredResources = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return resources
+      .filter((resource) => {
+        const searchable = [
+          resource.title,
+          resource.relevantTopic,
+          resource.platform,
+          resource.url,
+          resource.description,
+        ].join(' ').toLocaleLowerCase();
+        return (
+          (!query || searchable.includes(query)) &&
+          (typeFilter === 'all' || resource.resourceType === typeFilter) &&
+          (statusFilter === 'all' || resource.verificationStatus === statusFilter)
+        );
+      })
+      .sort((a, b) => a.title.localeCompare(b.title));
+  }, [resources, search, typeFilter, statusFilter]);
+  const pagination = useAdminPagination(filteredResources, 20);
+
+  const resetForm = () => {
+    setTitle('');
+    setResourceType('documentation');
+    setPlatform('');
+    setUrl('');
+    setRelevantTopic('');
+    setDescription('');
+    setVerificationStatus('verified');
+    setEditingResource(null);
+    setFormError(null);
+  };
+
+  const openCreateForm = () => {
+    resetForm();
+    setSuccess(null);
+    setFormOpen(true);
+  };
+
+  const openEditForm = (resource: LearningResource) => {
+    setEditingResource(resource);
+    setTitle(resource.title);
+    setResourceType(resource.resourceType);
+    setPlatform(resource.platform);
+    setUrl(resource.url);
+    setRelevantTopic(resource.relevantTopic);
+    setDescription(resource.description);
+    setVerificationStatus(resource.verificationStatus);
+    setFormError(null);
+    setSuccess(null);
+    setFormOpen(true);
+  };
+
+  const formHasChanges = editingResource
+    ? title !== editingResource.title ||
+      resourceType !== editingResource.resourceType ||
+      platform !== editingResource.platform ||
+      url !== editingResource.url ||
+      relevantTopic !== editingResource.relevantTopic ||
+      description !== editingResource.description ||
+      verificationStatus !== editingResource.verificationStatus
+    : Boolean(
+        title ||
+          platform ||
+          url ||
+          relevantTopic ||
+          description ||
+          resourceType !== 'documentation' ||
+          verificationStatus !== 'verified'
+      );
+
+  const closeForm = () => {
+    if (saving) return;
+    if (formHasChanges && !window.confirm('Discard your unsaved resource changes?')) return;
+    setFormOpen(false);
+    resetForm();
+  };
+
+  const handleSave = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user) {
+      setFormError('Your administrator session is unavailable. Sign in again before saving.');
       return;
     }
-    setError(null);
+    if (!isValidHttpUrl(url.trim())) {
+      setFormError('Enter a valid http:// or https:// URL.');
+      return;
+    }
+    setFormError(null);
     setSaving(true);
     try {
       await adminSaveCatalogResource({
+        ...(editingResource ? { id: editingResource.id } : {}),
         userId: user.uid,
-        title,
+        title: title.trim(),
         resourceType,
-        platform,
+        platform: platform.trim(),
         url: url.trim(),
-        relevantTopic,
-        description,
+        relevantTopic: relevantTopic.trim(),
+        description: description.trim(),
         verificationStatus,
       });
-      setTitle('');
-      setPlatform('');
-      setUrl('');
-      setRelevantTopic('');
-      setDescription('');
-      await load();
+      setFormOpen(false);
+      setSuccess(editingResource ? 'Resource changes saved.' : 'Resource added to the catalog.');
+      resetForm();
+      await loadResources();
     } catch (err) {
-      setError(formatFriendlyError(err, 'Unable to save resource.'));
+      setFormError(formatFriendlyError(err, 'Unable to save catalog resource.'));
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async () => {
+    if (!pendingDelete) return;
+    const resource = pendingDelete;
+    setDeletingId(resource.id);
+    setError(null);
+    setSuccess(null);
     try {
-      await adminDeleteCatalogResource(id);
-      await load();
+      await adminDeleteCatalogResource(resource.id);
+      setPendingDelete(null);
+      setSuccess(`“${resource.title}” was removed from the resource catalog.`);
+      await loadResources();
     } catch (err) {
-      setError(formatFriendlyError(err, 'Unable to delete resource.'));
+      setPendingDelete(null);
+      setError(formatFriendlyError(err, 'Unable to delete catalog resource.'));
+    } finally {
+      setDeletingId(null);
     }
   };
 
+  const columns: AdminTableColumn<LearningResource>[] = [
+    {
+      key: 'resource',
+      header: 'Resource',
+      render: (resource) => (
+        <div className="max-w-sm">
+          <p className="font-semibold text-zinc-900 dark:text-zinc-100">{resource.title}</p>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{resource.platform}</p>
+        </div>
+      ),
+    },
+    { key: 'topic', header: 'Relevant topic', render: (resource) => resource.relevantTopic },
+    {
+      key: 'type',
+      header: 'Type',
+      render: (resource) => <span className="capitalize">{resource.resourceType}</span>,
+    },
+    {
+      key: 'status',
+      header: 'Verification',
+      render: (resource) => <AdminStatusBadge status={resource.verificationStatus} />,
+    },
+    {
+      key: 'url',
+      header: 'Link',
+      render: (resource) =>
+        isValidHttpUrl(resource.url) ? (
+          <a
+            href={resource.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline dark:text-blue-400"
+          >
+            Open <ExternalLink aria-hidden="true" className="h-3 w-3" />
+          </a>
+        ) : (
+          <span className="text-xs text-red-600 dark:text-red-400">Invalid URL</span>
+        ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      headerClassName: 'text-right',
+      className: 'text-right',
+      render: (resource) => (
+        <div className="inline-flex items-center gap-2">
+          <Button
+            size="sm"
+            onClick={() => openEditForm(resource)}
+            leadingIcon={<Pencil aria-hidden="true" className="h-3.5 w-3.5" />}
+          >
+            Edit
+          </Button>
+          <Button
+            size="sm"
+            variant="danger"
+            disabled={deletingId !== null}
+            onClick={() => setPendingDelete(resource)}
+            leadingIcon={<Trash2 aria-hidden="true" className="h-3.5 w-3.5" />}
+          >
+            Delete
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <AdminLayout breadcrumb="Admin Console / Resources">
-      <div className="space-y-6">
+      <div className="space-y-5">
         <PageHeader
-          title="Learning Resource Catalog"
-          description="Curate verified documentation, tutorials, and educational references."
+          title="Learning Resources"
+          description="Manage curated catalog links and verification status. Catalog records remain distinct from learner-owned resources."
+          actions={
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={openCreateForm}
+              leadingIcon={<Plus aria-hidden="true" className="h-3.5 w-3.5" />}
+            >
+              Add resource
+            </Button>
+          }
         />
 
-        {error && (
-          <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
-            {error}
-          </div>
-        )}
+        {success && <StatusMessage tone="success">{success}</StatusMessage>}
+        {error && <StatusMessage tone="error">{error}</StatusMessage>}
 
-        <form
-          onSubmit={handleCreate}
-          className="p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4"
+        <section
+          aria-label="Resource filters"
+          className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900 lg:flex-row lg:items-center"
         >
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Add Catalog Resource</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Resource Title"
-              className="px-3.5 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-            />
-            <input
-              type="text"
-              required
-              value={relevantTopic}
-              onChange={(e) => setRelevantTopic(e.target.value)}
-              placeholder="Relevant Topic (e.g., React Hooks)"
-              className="px-3.5 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-            />
-            <input
-              type="text"
-              required
-              value={platform}
-              onChange={(e) => setPlatform(e.target.value)}
-              placeholder="Platform / Source (e.g., MDN, React Docs)"
-              className="px-3.5 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-            />
-            <input
-              type="url"
-              required
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://..."
-              className="px-3.5 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-            />
-            <select
-              value={resourceType}
-              onChange={(e) => setResourceType(e.target.value as ResourceType)}
-              className="px-3.5 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-            >
-              <option value="documentation">Documentation</option>
-              <option value="youtube">YouTube Video</option>
-              <option value="article">Article</option>
-              <option value="tutorial">Tutorial</option>
-              <option value="reference">Reference</option>
-            </select>
-            <select
-              value={verificationStatus}
-              onChange={(e) => setVerificationStatus(e.target.value as VerificationStatus)}
-              className="px-3.5 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-            >
-              <option value="verified">Verified</option>
-              <option value="ai_suggested">AI Suggested</option>
-              <option value="unable_to_verify">Unable to Verify</option>
-            </select>
-          </div>
-          <textarea
-            rows={2}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Short description..."
-            className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+          <AdminSearch
+            value={search}
+            onChange={setSearch}
+            placeholder="Search title, topic, platform, URL…"
+            label="Search resources"
           />
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg disabled:opacity-60"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{saving ? 'Adding...' : 'Add Resource'}</span>
-          </button>
-        </form>
+          <label className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Type</span>
+            <select
+              value={typeFilter}
+              onChange={(event) => setTypeFilter(event.target.value as 'all' | ResourceType)}
+              className={`${adminInputClass} min-w-40`}
+            >
+              <option value="all">All types</option>
+              {resourceTypes.map((type) => (
+                <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Status</span>
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value as 'all' | VerificationStatus)}
+              className={`${adminInputClass} min-w-44`}
+            >
+              <option value="all">All verification</option>
+              {verificationStatuses.map((status) => (
+                <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>
+              ))}
+            </select>
+          </label>
+        </section>
+
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          {loading
+            ? 'Loading resources…'
+            : error
+              ? 'Resource results are unavailable.'
+              : `${filteredResources.length} matching resources`}
+        </p>
 
         {loading ? (
-          <LoadingSkeleton rows={3} />
-        ) : resources.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">No catalog resources added yet.</p>
+          <LoadingSkeleton rows={4} />
+        ) : error ? (
+          <StatusMessage tone="error" className="flex flex-wrap items-center justify-between gap-3">
+            <span>Resource records could not be loaded.</span>
+            <Button size="sm" onClick={() => void loadResources()}>Retry</Button>
+          </StatusMessage>
         ) : (
-          <div className="divide-y divide-slate-200 dark:divide-slate-800 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-            {resources.map((r) => (
-              <div key={r.id} className="p-5 flex items-start justify-between gap-4">
-                <div className="space-y-1 min-w-0">
-                  <div className="text-xs text-slate-500 flex items-center gap-2">
-                    <span className="capitalize">{r.resourceType}</span>
-                    <span>·</span>
-                    <span>{r.platform}</span>
-                    <span>·</span>
-                    <span>{r.relevantTopic}</span>
-                    <span>·</span>
-                    <span className="font-medium text-emerald-700 dark:text-emerald-400">{r.verificationStatus}</span>
-                  </div>
-                  <p className="font-semibold text-sm text-slate-900 dark:text-slate-100">{r.title}</p>
-                  <p className="text-xs text-slate-600 dark:text-slate-300">{r.description}</p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <a
-                    href={r.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="p-2 text-slate-500 hover:text-blue-700"
-                    aria-label="Open link"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => void handleDelete(r.id)}
-                    className="p-2 text-slate-400 hover:text-red-600"
-                    aria-label="Delete resource"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+          <>
+            <AdminDataTable
+              columns={columns}
+              rows={pagination.pageItems}
+              getRowKey={(resource) => resource.id}
+              caption="Catalog learning resources"
+              emptyMessage="No resources match the current search and filters."
+              minWidthClass="min-w-[900px] xl:min-w-0"
+            />
+            <AdminPagination
+              page={pagination.page}
+              pageCount={pagination.pageCount}
+              firstItem={pagination.firstItem}
+              lastItem={pagination.lastItem}
+              total={filteredResources.length}
+              onPageChange={pagination.setPage}
+            />
+          </>
         )}
+
+        <AdminDialog
+          open={formOpen}
+          title={editingResource ? 'Edit catalog resource' : 'Add catalog resource'}
+          onClose={closeForm}
+          sizeClass="max-w-2xl"
+        >
+          <form onSubmit={(event) => void handleSave(event)} className="space-y-4">
+            {formError && <StatusMessage tone="error">{formError}</StatusMessage>}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="space-y-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                <span>Resource title</span>
+                <input
+                  type="text"
+                  required
+                  maxLength={200}
+                  autoFocus
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  className={`${adminInputClass} w-full`}
+                />
+              </label>
+              <label className="space-y-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                <span>Relevant topic</span>
+                <input
+                  type="text"
+                  required
+                  maxLength={200}
+                  value={relevantTopic}
+                  onChange={(event) => setRelevantTopic(event.target.value)}
+                  className={`${adminInputClass} w-full`}
+                />
+              </label>
+              <label className="space-y-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                <span>Platform / source</span>
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  value={platform}
+                  onChange={(event) => setPlatform(event.target.value)}
+                  className={`${adminInputClass} w-full`}
+                />
+              </label>
+              <label className="space-y-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                <span>URL</span>
+                <input
+                  type="url"
+                  required
+                  maxLength={1000}
+                  value={url}
+                  onChange={(event) => setUrl(event.target.value)}
+                  placeholder="https://…"
+                  className={`${adminInputClass} w-full`}
+                />
+              </label>
+              <label className="space-y-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                <span>Resource type</span>
+                <select
+                  value={resourceType}
+                  onChange={(event) => setResourceType(event.target.value as ResourceType)}
+                  className={`${adminInputClass} w-full`}
+                >
+                  {resourceTypes.map((type) => (
+                    <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                <span>Verification status</span>
+                <select
+                  value={verificationStatus}
+                  onChange={(event) => setVerificationStatus(event.target.value as VerificationStatus)}
+                  className={`${adminInputClass} w-full`}
+                >
+                  {verificationStatuses.map((status) => (
+                    <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <label className="block space-y-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              <span>Description</span>
+              <textarea
+                rows={3}
+                maxLength={600}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                className={`${adminInputClass} w-full resize-y`}
+              />
+            </label>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Only valid HTTP and HTTPS URLs are opened from the catalog.
+            </p>
+            <div className="flex flex-col-reverse gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-800 sm:flex-row sm:justify-end">
+              <Button disabled={saving} onClick={closeForm}>Cancel</Button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={saving}
+                leadingIcon={<Plus aria-hidden="true" className="h-3.5 w-3.5" />}
+              >
+                {saving ? 'Saving…' : editingResource ? 'Save changes' : 'Add resource'}
+              </Button>
+            </div>
+          </form>
+        </AdminDialog>
+
+        <ConfirmDialog
+          open={pendingDelete !== null}
+          title="Delete catalog resource?"
+          description={
+            pendingDelete
+              ? `Delete “${pendingDelete.title}” from the resource catalog? This cannot be undone.`
+              : ''
+          }
+          confirmLabel="Delete resource"
+          destructive
+          loading={pendingDelete ? deletingId === pendingDelete.id : false}
+          onConfirm={() => void handleDelete()}
+          onCancel={() => {
+            if (!deletingId) setPendingDelete(null);
+          }}
+        />
       </div>
     </AdminLayout>
   );

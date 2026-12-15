@@ -230,6 +230,7 @@ export function resolveRouteNavigation(
   if (pathname.startsWith('/admin/')) {
     const labels: Record<string, string> = {
       '/admin/users': 'Users',
+      '/admin/templates': 'Roadmap Templates',
       '/admin/resources': 'Resources',
       '/admin/topics': 'Topic Catalog',
       '/admin/reports': 'Reported Issues',

@@ -1308,6 +1308,8 @@ export async function adminGetStats(): Promise<{
   catalogResources: number;
   catalogTopics: number;
   roadmapTemplates: number;
+  skillTemplates: number;
+  academicTemplates: number;
 }> {
   try {
     const [users, roadmaps, attempts, reports, resources, catTopics, templates] = await Promise.all([
@@ -1320,6 +1322,14 @@ export async function adminGetStats(): Promise<{
       getDocs(collection(db, 'roadmapTemplates')),
     ]);
     const openReports = reports.docs.filter((d) => (d.data() as ResourceReport).status === 'open').length;
+    const templatesById = new Map<string, RoadmapTemplate>(
+      PREBUILT_ROADMAP_TEMPLATES.map((template) => [template.id, template])
+    );
+    templates.docs.forEach((snapshot) => {
+      const template = snapshot.data() as RoadmapTemplate;
+      if (template?.id) templatesById.set(template.id, template);
+    });
+    const allTemplates = Array.from(templatesById.values());
     return {
       totalUsers: users.size,
       totalRoadmaps: roadmaps.size,
@@ -1327,7 +1337,9 @@ export async function adminGetStats(): Promise<{
       openReports,
       catalogResources: resources.size,
       catalogTopics: catTopics.size,
-      roadmapTemplates: templates.size,
+      roadmapTemplates: allTemplates.length,
+      skillTemplates: allTemplates.filter((template) => template.mode === 'skill').length,
+      academicTemplates: allTemplates.filter((template) => template.mode === 'academic').length,
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'adminStats');
@@ -1617,12 +1629,11 @@ export async function syncPrebuiltTemplatesToFirestore(
 
     return { synced: ops.length, total: PREBUILT_ROADMAP_TEMPLATES.length };
   } catch (err) {
-    console.warn('Skipped prebuilt template sync:', err);
-    return { synced: 0, total: PREBUILT_ROADMAP_TEMPLATES.length };
+    handleFirestoreError(err, OperationType.WRITE, 'roadmapTemplates');
   }
 }
 
-export async function getRoadmapTemplates(): Promise<RoadmapTemplate[]> {
+export async function getRoadmapTemplates(requireFirestore = false): Promise<RoadmapTemplate[]> {
   const byId = new Map<string, RoadmapTemplate>();
   for (const tpl of PREBUILT_ROADMAP_TEMPLATES) {
     byId.set(tpl.id, tpl);
@@ -1636,6 +1647,9 @@ export async function getRoadmapTemplates(): Promise<RoadmapTemplate[]> {
       }
     });
   } catch (err) {
+    if (requireFirestore) {
+      handleFirestoreError(err, OperationType.LIST, 'roadmapTemplates');
+    }
     console.warn('Using bundled prebuilt roadmap library fallback:', err);
   }
   return Array.from(byId.values(), standardizeRoadmapTemplate);

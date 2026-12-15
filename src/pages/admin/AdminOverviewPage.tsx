@@ -1,36 +1,123 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, ArrowRight, CheckCircle2, Layers, Library, RefreshCw, ShieldCheck, Users } from 'lucide-react';
+import {
+  Activity,
+  AlertCircle,
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Layers,
+  Library,
+  Map,
+  RefreshCw,
+  Users,
+} from 'lucide-react';
 import { AdminLayout } from '../../layouts/AdminLayout';
-import { adminGetStats, syncPrebuiltTemplatesToFirestore } from '../../services/firestoreService';
+import { Button, PageHeader, StatusMessage } from '../../components/PagePrimitives';
 import { LoadingSkeleton } from '../../components/LoadingSkeleton';
+import { adminGetStats, syncPrebuiltTemplatesToFirestore } from '../../services/firestoreService';
+import { useAuth } from '../../context/AuthContext';
 import { formatFriendlyError } from '../../utils/errorFormat';
 
+type AdminStats = Awaited<ReturnType<typeof adminGetStats>>;
+
+const managementLinks = [
+  {
+    to: '/admin/users',
+    title: 'Users',
+    description: 'Review registered accounts and administrator access.',
+    icon: Users,
+    countKey: 'totalUsers',
+    countLabel: 'accounts',
+  },
+  {
+    to: '/admin/topics',
+    title: 'Topic Catalog',
+    description: 'Maintain canonical topics and prerequisite relationships.',
+    icon: Layers,
+    countKey: 'catalogTopics',
+    countLabel: 'topics',
+  },
+  {
+    to: '/admin/resources',
+    title: 'Learning Resources',
+    description: 'Curate catalog links and verification status.',
+    icon: Library,
+    countKey: 'catalogResources',
+    countLabel: 'resources',
+  },
+  {
+    to: '/admin/reports',
+    title: 'Resource Reports',
+    description: 'Review learner-submitted resource issues.',
+    icon: AlertCircle,
+    countKey: 'openReports',
+    countLabel: 'open reports',
+  },
+] as const;
+
+function MetricCard({
+  to,
+  label,
+  value,
+  icon: Icon,
+  detail,
+}: {
+  to?: string;
+  label: string;
+  value: number;
+  icon: typeof Users;
+  detail?: string;
+}) {
+  const content = (
+    <>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{label}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">{value}</p>
+          {detail && <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">{detail}</p>}
+        </div>
+        <Icon
+          aria-hidden="true"
+          className="h-4 w-4 shrink-0 text-zinc-400 transition-colors group-hover:text-blue-600 dark:group-hover:text-blue-400"
+        />
+      </div>
+    </>
+  );
+  const className =
+    'group rounded-xl border border-zinc-200 bg-white p-4 transition-colors dark:border-zinc-800 dark:bg-zinc-900';
+  return to ? (
+    <Link to={to} className={`${className} hover:border-blue-300 hover:bg-blue-50/40 dark:hover:border-blue-800 dark:hover:bg-blue-950/20`}>
+      {content}
+    </Link>
+  ) : (
+    <div className={className}>{content}</div>
+  );
+}
+
 export function AdminOverviewPage() {
-  const [stats, setStats] = useState<{
-    totalUsers: number;
-    totalRoadmaps: number;
-    totalAttempts: number;
-    openReports: number;
-    catalogResources: number;
-    catalogTopics: number;
-    roadmapTemplates: number;
-  } | null>(null);
+  const { isAdmin } = useAuth();
+  const [stats, setStats] = useState<AdminStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadStats = () => {
+  const loadStats = async () => {
     setLoading(true);
-    adminGetStats()
-      .then(setStats)
-      .catch((err) => setError(formatFriendlyError(err, 'Unable to load admin metrics.')))
-      .finally(() => setLoading(false));
+    setError(null);
+    try {
+      setStats(await adminGetStats());
+    } catch (err) {
+      setStats(null);
+      setError(formatFriendlyError(err, 'Unable to load admin metrics.'));
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
-    loadStats();
+    void loadStats();
   }, []);
 
   const handleSyncTemplates = async () => {
@@ -38,15 +125,15 @@ export function AdminOverviewPage() {
     setError(null);
     setSyncMessage(null);
     try {
-      const res = await syncPrebuiltTemplatesToFirestore(true, true);
+      const result = await syncPrebuiltTemplatesToFirestore(isAdmin, true);
       setSyncMessage(
-        res.synced > 0
-          ? `Synced ${res.synced} pre-stored roadmaps to Firebase (${res.total} total in library).`
-          : `All ${res.total} pre-stored roadmaps are already synced in Firebase.`
+        result.synced > 0
+          ? `Synced ${result.synced} prebuilt roadmaps to Firebase (${result.total} bundled roadmaps in the sync set).`
+          : `All ${result.total} bundled roadmaps in the sync set are already up to date in Firebase.`
       );
-      loadStats();
+      await loadStats();
     } catch (err) {
-      setError(formatFriendlyError(err, 'Unable to sync pre-stored templates.'));
+      setError(formatFriendlyError(err, 'Unable to sync prebuilt roadmap templates.'));
     } finally {
       setSyncing(false);
     }
@@ -54,108 +141,162 @@ export function AdminOverviewPage() {
 
   return (
     <AdminLayout breadcrumb="Admin Console / Overview">
-      <div className="space-y-6">
-        <div className="relative overflow-hidden rounded-2xl border border-zinc-200 bg-white p-5 text-zinc-950 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 sm:p-6">
-          <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-          <div>
-            <p className="mb-2 inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold tracking-wide text-blue-700 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              ADMIN CONSOLE
-            </p>
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-              Platform Overview
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm text-zinc-600 dark:text-zinc-300">
-              Manage registered users, pre-stored roadmap templates, curated learning resources, and reported issues.
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={syncing}
-            onClick={() => void handleSyncTemplates()}
-            className="inline-flex items-center gap-2 self-start rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-60 sm:self-auto"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-            <span>{syncing ? 'Syncing Library...' : 'Sync Pre-Stored Roadmaps'}</span>
-          </button>
-          </div>
-        </div>
+      <div className="space-y-7">
+        <PageHeader
+          title="Platform Overview"
+          description="Manage accounts, shared learning catalogs, roadmap templates, and reported resource issues."
+          actions={
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={syncing}
+              onClick={() => void handleSyncTemplates()}
+              leadingIcon={<RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />}
+            >
+              {syncing ? 'Syncing templates…' : 'Sync prebuilt templates'}
+            </Button>
+          }
+        />
 
         {syncMessage && (
-          <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-sm text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <StatusMessage tone="success" className="flex items-center gap-2">
+            <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
             <span>{syncMessage}</span>
-          </div>
+          </StatusMessage>
         )}
+        {error && <StatusMessage tone="error">{error}</StatusMessage>}
 
-        {error && (
-          <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
-            {error}
-          </div>
-        )}
-
-        {loading || !stats ? (
+        {loading ? (
           <LoadingSkeleton rows={3} />
+        ) : !stats ? (
+          <StatusMessage tone="error" className="flex flex-wrap items-center justify-between gap-3">
+            <span>Platform metrics could not be loaded. No counts are available until the request succeeds.</span>
+            <Button size="sm" onClick={() => void loadStats()}>
+              Retry
+            </Button>
+          </StatusMessage>
         ) : (
           <>
-            <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-                <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Registered Users</p>
-                <p className="text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">{stats.totalUsers}</p>
+            <section aria-label="Platform metrics" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <MetricCard to="/admin/users" label="Registered users" value={stats.totalUsers} icon={Users} />
+              <MetricCard
+                label="Learner-created roadmaps"
+                value={stats.totalRoadmaps}
+                icon={Map}
+                detail="Separate from shared templates"
+              />
+              <MetricCard
+                to="/admin/templates"
+                label="Shared roadmap templates"
+                value={stats.roadmapTemplates}
+                icon={BookOpen}
+              />
+              <MetricCard
+                to="/admin/reports"
+                label="Open resource reports"
+                value={stats.openReports}
+                icon={AlertCircle}
+              />
+              <MetricCard to="/admin/topics" label="Catalog topics" value={stats.catalogTopics} icon={Layers} />
+              <MetricCard
+                to="/admin/resources"
+                label="Catalog resources"
+                value={stats.catalogResources}
+                icon={Library}
+              />
+              <MetricCard
+                label="Assessment attempts"
+                value={stats.totalAttempts}
+                icon={Activity}
+                detail="Recorded across learner roadmaps"
+              />
+            </section>
+
+            <section className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-base font-semibold text-zinc-950 dark:text-white">Shared roadmap templates</h2>
+                  <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                    Skill and academic templates available in the shared library.
+                  </p>
+                </div>
+                <Link
+                  to="/admin/templates"
+                  className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-zinc-200 px-3 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                >
+                  Manage templates <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+                </Link>
               </div>
-              <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-                <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Student Roadmaps</p>
-                <p className="text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">{stats.totalRoadmaps}</p>
-              </div>
-              <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-                <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Pre-Stored Templates</p>
-                <p className="text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">{stats.roadmapTemplates}</p>
-              </div>
-              <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-                <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Assessment Attempts</p>
-                <p className="text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">{stats.totalAttempts}</p>
-              </div>
-              <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-                <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Catalog Resources</p>
-                <p className="text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">{stats.catalogResources}</p>
-              </div>
-              <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-                <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Catalog Topics</p>
-                <p className="text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">{stats.catalogTopics}</p>
-              </div>
-              <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-                <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Open Resource Reports</p>
-                <p className="text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">{stats.openReports}</p>
+              <div className="mt-5 space-y-4">
+                {[
+                  { label: 'Skill roadmaps', count: stats.skillTemplates, tone: 'bg-blue-600' },
+                  { label: 'Academic roadmaps', count: stats.academicTemplates, tone: 'bg-violet-600' },
+                ].map((item) => {
+                  const percentage =
+                    stats.roadmapTemplates > 0
+                      ? Math.round((item.count / stats.roadmapTemplates) * 100)
+                      : 0;
+                  return (
+                    <div key={item.label}>
+                      <div className="mb-1.5 flex items-center justify-between gap-3 text-sm">
+                        <span className="font-medium text-zinc-700 dark:text-zinc-200">{item.label}</span>
+                        <span className="tabular-nums text-zinc-500 dark:text-zinc-400">{item.count}</span>
+                      </div>
+                      <div
+                        role="img"
+                        aria-label={`${item.count} ${item.label.toLowerCase()} out of ${stats.roadmapTemplates} templates`}
+                        className="h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800"
+                      >
+                        <div
+                          className={`h-full rounded-full ${item.tone}`}
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </section>
 
-            <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {[
-                { to: '/admin/users', icon: Users, title: 'User Management', desc: 'View registered learners and grant or revoke admin access.' },
-                { to: '/admin/resources', icon: Library, title: 'Learning Resources', desc: 'Maintain verified reference links and curated platform materials.' },
-                { to: '/admin/topics', icon: Layers, title: 'Topic & Prerequisite Catalog', desc: 'Define canonical topic entries and prerequisite relationships.' },
-                { to: '/admin/reports', icon: AlertCircle, title: 'Reported Issues', desc: 'Review and resolve broken or inaccurate resource reports from students.' },
-              ].map((card) => {
-                const Icon = card.icon;
-                return (
-                  <Link
-                    key={card.to}
-                    to={card.to}
-                    className="flex items-start justify-between gap-4 rounded-2xl border border-white/80 bg-white/90 p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md dark:border-slate-800 dark:bg-slate-900/90 dark:hover:border-blue-800"
-                  >
-                    <div>
-                      <span className="mb-3 inline-flex rounded-xl bg-blue-50 p-2.5 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
-                        <Icon className="h-5 w-5" />
+            <section aria-labelledby="admin-management-heading" className="space-y-3">
+              <div>
+                <h2 id="admin-management-heading" className="text-base font-semibold text-zinc-950 dark:text-white">
+                  Management
+                </h2>
+                <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                  Open an admin workspace to review and maintain its records.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {managementLinks.map((item) => {
+                  const Icon = item.icon;
+                  const count = stats[item.countKey];
+                  return (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      className="group flex items-center justify-between gap-4 rounded-xl border border-zinc-200 bg-white p-4 transition-colors hover:border-blue-300 hover:bg-blue-50/40 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-blue-800 dark:hover:bg-blue-950/20"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                          <Icon aria-hidden="true" className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <h3 className="font-semibold text-zinc-900 dark:text-zinc-100">{item.title}</h3>
+                          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{item.description}</p>
+                        </div>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                        <span className="tabular-nums">{count}</span> {item.countLabel}
+                        <ArrowRight
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 text-blue-600 transition-transform group-hover:translate-x-0.5 dark:text-blue-400"
+                        />
                       </span>
-                      <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-1">
-                        {card.title}
-                      </h2>
-                      <p className="text-sm text-slate-600 dark:text-slate-300">{card.desc}</p>
-                    </div>
-                    <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-blue-500" />
-                  </Link>
-                );
-              })}
+                    </Link>
+                  );
+                })}
+              </div>
             </section>
           </>
         )}

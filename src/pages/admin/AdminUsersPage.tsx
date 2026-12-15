@@ -1,7 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Shield, ShieldOff } from 'lucide-react';
 import { AdminLayout } from '../../layouts/AdminLayout';
-import { PageHeader } from '../../components/PagePrimitives';
+import { Button, PageHeader, StatusMessage } from '../../components/PagePrimitives';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { LoadingSkeleton } from '../../components/LoadingSkeleton';
+import {
+  AdminDataTable,
+  AdminPagination,
+  AdminSearch,
+  adminInputClass,
+  useAdminPagination,
+  type AdminTableColumn,
+} from '../../components/admin/AdminPrimitives';
 import { useAuth } from '../../context/AuthContext';
 import {
   adminGetAdmins,
@@ -10,9 +20,36 @@ import {
 } from '../../services/firestoreService';
 import { BOOTSTRAPPED_ADMIN_EMAIL } from '../../firebase/config';
 import type { UserProfile } from '../../types/models';
-import { LoadingSkeleton } from '../../components/LoadingSkeleton';
 import { formatDate } from '../../utils/cn';
 import { formatFriendlyError } from '../../utils/errorFormat';
+
+type RoleFilter = 'all' | 'admin' | 'learner';
+
+function UserAvatar({ profile }: { profile: UserProfile }) {
+  const name = profile.displayName || 'Learner';
+  const initials = name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('') || 'L';
+
+  return (
+    <span className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-100 text-xs font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+      {initials}
+      {profile.photoURL && (
+        <img
+          src={profile.photoURL}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover"
+          onError={(event) => {
+            event.currentTarget.hidden = true;
+          }}
+        />
+      )}
+    </span>
+  );
+}
 
 export function AdminUsersPage() {
   const { user } = useAuth();
@@ -20,7 +57,14 @@ export function AdminUsersPage() {
   const [adminUids, setAdminUids] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [updatingUid, setUpdatingUid] = useState<string | null>(null);
+  const [pendingChange, setPendingChange] = useState<{
+    target: UserProfile;
+    makeAdmin: boolean;
+  } | null>(null);
+  const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
 
   const loadUsers = async () => {
     setLoading(true);
@@ -28,9 +72,11 @@ export function AdminUsersPage() {
     try {
       const [allUsers, admins] = await Promise.all([adminGetAllUsers(), adminGetAdmins()]);
       setUsers(allUsers);
-      setAdminUids(new Set(admins.map((a) => a.uid)));
+      setAdminUids(new Set(admins.map((admin) => admin.uid)));
     } catch (err) {
-      setError(formatFriendlyError(err, 'Unable to load users.'));
+      setUsers([]);
+      setAdminUids(new Set());
+      setError(formatFriendlyError(err, 'Unable to load registered users.'));
     } finally {
       setLoading(false);
     }
@@ -40,10 +86,33 @@ export function AdminUsersPage() {
     void loadUsers();
   }, []);
 
-  const toggleAdmin = async (target: UserProfile, makeAdmin: boolean) => {
-    if (!user) return;
+  const filteredUsers = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return users
+      .filter((profile) => {
+        const isAdmin = profile.email === BOOTSTRAPPED_ADMIN_EMAIL || adminUids.has(profile.uid);
+        const matchesRole =
+          roleFilter === 'all' ||
+          (roleFilter === 'admin' && isAdmin) ||
+          (roleFilter === 'learner' && !isAdmin);
+        const matchesSearch =
+          !query ||
+          `${profile.displayName} ${profile.email}`.toLocaleLowerCase().includes(query);
+        return matchesRole && matchesSearch;
+      })
+      .sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+  }, [users, adminUids, search, roleFilter]);
+
+  const pagination = useAdminPagination(filteredUsers, 25);
+
+  const handleRoleChange = async (target: UserProfile, makeAdmin: boolean) => {
+    if (!user) {
+      setError('Your administrator session is unavailable. Sign in again before changing access.');
+      return;
+    }
     setUpdatingUid(target.uid);
     setError(null);
+    setSuccess(null);
     try {
       await adminSetUserAdminStatus({
         targetUid: target.uid,
@@ -51,93 +120,189 @@ export function AdminUsersPage() {
         grantedByUid: user.uid,
         makeAdmin,
       });
+      setPendingChange(null);
+      setSuccess(
+        makeAdmin
+          ? `Administrator access granted to ${target.displayName || target.email}.`
+          : `Administrator access revoked for ${target.displayName || target.email}.`
+      );
       await loadUsers();
     } catch (err) {
-      setError(formatFriendlyError(err, 'Unable to update admin role.'));
+      setError(formatFriendlyError(err, 'Unable to update administrator access.'));
     } finally {
       setUpdatingUid(null);
     }
   };
 
+  const columns: AdminTableColumn<UserProfile>[] = [
+    {
+      key: 'name',
+      header: 'User',
+      render: (profile) => (
+        <div className="flex items-center gap-3">
+          <UserAvatar profile={profile} />
+          <div className="min-w-0">
+            <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+              {profile.displayName || 'Unnamed account'}
+            </p>
+            <p className="max-w-[260px] truncate text-xs text-zinc-500 dark:text-zinc-400">{profile.email}</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'role',
+      header: 'Access',
+      render: (profile) => {
+        const hasAdminAccess =
+          profile.email === BOOTSTRAPPED_ADMIN_EMAIL || adminUids.has(profile.uid);
+        return (
+          <span
+            className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+              hasAdminAccess
+                ? 'bg-blue-50 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300'
+                : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+            }`}
+          >
+            {hasAdminAccess ? 'Admin + learner' : 'Learner'}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'joined',
+      header: 'Joined',
+      className: 'whitespace-nowrap text-xs text-zinc-500 dark:text-zinc-400',
+      render: (profile) => profile.createdAt ? formatDate(profile.createdAt) : '—',
+    },
+    {
+      key: 'actions',
+      header: 'Admin access',
+      headerClassName: 'text-right',
+      className: 'text-right',
+      render: (profile) => {
+        const isBootstrapped = profile.email === BOOTSTRAPPED_ADMIN_EMAIL;
+        const hasAdminDoc = adminUids.has(profile.uid);
+        if (isBootstrapped) {
+          return <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Primary admin</span>;
+        }
+        return (
+          <Button
+            size="sm"
+            variant={hasAdminDoc ? 'danger' : 'secondary'}
+            disabled={updatingUid !== null}
+            onClick={() => setPendingChange({ target: profile, makeAdmin: !hasAdminDoc })}
+            leadingIcon={
+              hasAdminDoc ? (
+                <ShieldOff aria-hidden="true" className="h-3.5 w-3.5" />
+              ) : (
+                <Shield aria-hidden="true" className="h-3.5 w-3.5" />
+              )
+            }
+          >
+            {hasAdminDoc ? 'Revoke' : 'Grant'}
+          </Button>
+        );
+      },
+    },
+  ];
+
+  const summary = loading
+    ? 'Loading registered accounts…'
+    : error
+      ? 'Registered account count unavailable.'
+      : `${users.length} registered account${users.length === 1 ? '' : 's'}. Administrator access is additional to learner access.`;
+
   return (
     <AdminLayout breadcrumb="Admin Console / Users">
-      <div className="space-y-6">
-        <PageHeader
-          title="User Management"
-          description="View registered learners and manage verified administrator access."
-        />
+      <div className="space-y-5">
+        <PageHeader title="Users" description={summary} />
 
-        {error && (
-          <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
-            {error}
-          </div>
-        )}
+        {success && <StatusMessage tone="success">{success}</StatusMessage>}
+        {error && <StatusMessage tone="error">{error}</StatusMessage>}
+
+        <section
+          aria-label="User filters"
+          className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900 sm:flex-row sm:items-center"
+        >
+          <AdminSearch
+            value={search}
+            onChange={setSearch}
+            placeholder="Search name or email…"
+            label="Search users by name or email"
+          />
+          <label className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+            <span className="shrink-0">Access</span>
+            <select
+              value={roleFilter}
+              onChange={(event) => setRoleFilter(event.target.value as RoleFilter)}
+              className={`${adminInputClass} min-w-48`}
+            >
+              <option value="all">All accounts</option>
+              <option value="admin">Administrators</option>
+              <option value="learner">Learners without admin access</option>
+            </select>
+          </label>
+        </section>
+
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          {loading
+            ? 'Loading users…'
+            : error
+              ? 'User results are unavailable.'
+              : `${filteredUsers.length} matching accounts`}
+        </p>
 
         {loading ? (
-          <LoadingSkeleton rows={4} />
+          <LoadingSkeleton rows={5} />
+        ) : error ? (
+          <StatusMessage tone="error" className="flex flex-wrap items-center justify-between gap-3">
+            <span>User records could not be loaded.</span>
+            <Button size="sm" onClick={() => void loadUsers()}>
+              Retry
+            </Button>
+          </StatusMessage>
         ) : (
-          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-                  <th className="py-3 px-5 font-medium">Name</th>
-                  <th className="py-3 px-4 font-medium">Email</th>
-                  <th className="py-3 px-4 font-medium">Role</th>
-                  <th className="py-3 px-4 font-medium">Joined</th>
-                  <th className="py-3 px-5 font-medium text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {users.map((u) => {
-                  const isBootstrapped = u.email === BOOTSTRAPPED_ADMIN_EMAIL;
-                  const hasAdminDoc = adminUids.has(u.uid);
-                  const isRowAdmin = isBootstrapped || hasAdminDoc;
-
-                  return (
-                    <tr key={u.uid}>
-                      <td className="py-3.5 px-5 font-medium text-slate-900 dark:text-slate-100">
-                        {u.displayName}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">{u.email}</td>
-                      <td className="py-3.5 px-4 font-medium">
-                        {isRowAdmin ? (
-                          <span className="text-blue-700 dark:text-blue-400">Admin</span>
-                        ) : (
-                          <span className="text-slate-600 dark:text-slate-400">Student</span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 text-xs text-slate-500">{formatDate(u.createdAt)}</td>
-                      <td className="py-3.5 px-5 text-right">
-                        {isBootstrapped ? (
-                          <span className="text-xs text-slate-400">Primary Admin</span>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={updatingUid === u.uid}
-                            onClick={() => void toggleAdmin(u, !hasAdminDoc)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
-                          >
-                            {hasAdminDoc ? (
-                              <>
-                                <ShieldOff className="w-3.5 h-3.5 text-red-600" />
-                                <span>Revoke Admin</span>
-                              </>
-                            ) : (
-                              <>
-                                <Shield className="w-3.5 h-3.5 text-blue-700" />
-                                <span>Grant Admin</span>
-                              </>
-                            )}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <AdminDataTable
+              columns={columns}
+              rows={pagination.pageItems}
+              getRowKey={(profile) => profile.uid}
+              caption="Registered users and their access"
+              emptyMessage="No users match the current search and access filter."
+              minWidthClass="min-w-[700px] lg:min-w-0"
+            />
+            <AdminPagination
+              page={pagination.page}
+              pageCount={pagination.pageCount}
+              firstItem={pagination.firstItem}
+              lastItem={pagination.lastItem}
+              total={filteredUsers.length}
+              onPageChange={pagination.setPage}
+            />
+          </>
         )}
+
+        <ConfirmDialog
+          open={pendingChange !== null}
+          title={pendingChange?.makeAdmin ? 'Grant administrator access?' : 'Revoke administrator access?'}
+          description={
+            pendingChange
+              ? pendingChange.makeAdmin
+                ? `Grant admin workspace access to ${pendingChange.target.displayName || 'this user'} (${pendingChange.target.email})? Their learner access remains unchanged.`
+                : `Remove admin workspace access from ${pendingChange.target.displayName || 'this user'} (${pendingChange.target.email})? The current service does not prevent self-revocation or removing the final non-primary administrator; verify another admin will remain available.`
+              : ''
+          }
+          confirmLabel={pendingChange?.makeAdmin ? 'Grant access' : 'Revoke access'}
+          destructive={pendingChange?.makeAdmin === false}
+          loading={pendingChange ? updatingUid === pendingChange.target.uid : false}
+          onConfirm={() => {
+            if (pendingChange) void handleRoleChange(pendingChange.target, pendingChange.makeAdmin);
+          }}
+          onCancel={() => {
+            if (!updatingUid) setPendingChange(null);
+          }}
+        />
       </div>
     </AdminLayout>
   );
