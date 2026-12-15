@@ -2,9 +2,9 @@
 
 ## 1. Executive Summary
 
-Part B prepares and validates the reviewed release branch without merging or deploying. Local validation passed before commit, and the release branch is based on the existing `main` worktree rather than discarding any implementation changes. On 2026-12-15, the authenticated Vercel and Render dashboards were inspected and the requested deployment safeguards were verified. The branch remains unpushed because a committed emulator-test password-like value requires resolution under the original secret-safety restriction; remote CI is pending.
+Part B completed without merging or deploying. The reviewed `release/phase-9` branch was pushed without force, and the exact pushed commit passed GitHub Actions after an initial clean-install failure was fixed by correcting the npm lockfile. Local validation passed, the emulator-test password was replaced with a runtime-generated value, and outgoing release history was scanned to confirm the old fixture value was removed. The authenticated Vercel and Render dashboards were inspected and the requested deployment safeguards were verified; no hosting settings were changed.
 
-Remote CI and push evidence will be added after the branch is pushed and GitHub Actions is inspected.
+The report, execution plan, and issue tracker were updated after the successful push and remain uncommitted. These documentation updates are not part of the pushed release commit.
 
 ## 2. Initial Git State
 
@@ -14,6 +14,7 @@ Remote CI and push evidence will be added after the branch is pushed and GitHub 
 - No reset, stash, discard, force-switch, or overwrite operation was used.
 - `git diff --check` passed.
 - Existing deployment workflow source was reviewed.
+- The release was prepared on `release/phase-9`; `main` was not modified.
 
 ## 3. Reviewed and Excluded Files
 
@@ -32,15 +33,16 @@ Excluded from the release staging:
 
 - `.env.local` is ignored and was not staged.
 - `.env.example` contains placeholders and remains safe to publish.
-- No service-account JSON, Gemini key, or access token was staged. A hardcoded emulator-test password-like value exists in a committed test fixture; its value is not reproduced here.
+- No service-account JSON, Gemini key, or access token was staged. `storage.rules.test.ts` now generates a fresh test password at runtime for each test user.
 - Firebase `firebase-applet-config.json` remains tracked as public frontend configuration.
-- Earlier review classified the fixture value as test-only, not a production credential. However, the original release instructions explicitly excluded passwords and required stopping when one is present, so this remains an unresolved release safety gate.
+- The old fixture value was confined to `storage.rules.test.ts` in the previous unpublished history. Its use was confined to Auth Emulator tests using a `demo-*` project, loopback emulator, and reserved `.test` emails; it was not used for production authentication. A full scan of all outgoing commit trees after the approved rewrite confirms the old literal is absent.
+- Secret-marker scans found no private-key, GitHub-token, AWS-key, or Slack-token material. The existing Firebase client API-key format in `firebase-applet-config.json` is public browser configuration, predates this release, and was not changed.
 - Screenshot evidence contains synthetic or public UI captures, not account credentials or secret values.
 
 ## 5. Documentation Corrections
 
 - The execution plan identifies Phase 9.8 Part A as complete and Part B as branch/commit/push/CI only.
-- The issue tracker distinguishes local implementation complete, remote CI pending, and production deployment pending.
+- The issue tracker distinguishes local implementation complete, remote CI verified, and production configuration/deployment pending.
 - Historical test totals retain the original 74-test and 75-test progression records.
 
 ## 6. Release Branch
@@ -50,9 +52,16 @@ Excluded from the release staging:
 
 ## 7. Commit SHA
 
-Release commit: `b315e60`.
+Rewritten release implementation commit: `52fefb1`.
 
-The GitHub push was not performed.
+Rewritten Part B report/safeguards commit: `5afced6`.
+
+The original unpublished commits were rewritten only on `release/phase-9` with explicit approval. The clean-install lockfile correction is included in the pushed branch head:
+
+- Release branch: `release/phase-9`
+- Pushed branch head: `b99912fd8855e42a9e7cbb0ec1b94f9d5e911c2f`
+
+`main` remains at `f4e6ce5`.
 
 ## 8. Local Validation
 
@@ -65,25 +74,36 @@ The GitHub push was not performed.
 | `git diff --check` | Passed |
 | `git diff --cached --check` | Passed |
 
+The clean install and local checks were also verified in an isolated worktree using npm 10. The original Windows workspace had native dependency files held open by running processes, so the clean-install validation was isolated from those processes.
+
 ## 9. Push Status
 
-**Blocked by unresolved secret-safety review.** The user explicitly approved a branch push, and the Vercel/Render safeguards are verified. No push, merge, or deployment was performed because the committed test fixture contains a password-like value covered by the original stop-and-report restriction.
+**Pushed successfully.** The approved branch was pushed to `origin/release/phase-9` without force. No merge or deployment occurred.
 
-This report update was created after release commit `b315e60` and remains local; it is not included in that release commit.
+This report and the related execution-plan and issue-tracker status updates are post-push and remain local and uncommitted. None is included in the pushed commit `b99912fd8855e42a9e7cbb0ec1b94f9d5e911c2f`.
 
 ## 10. Remote CI Status
 
-**Remote CI was not run for the release commit.** `git ls-remote --heads origin release/phase-9` returned no matching remote branch. The GitHub Actions API returned zero workflows and zero workflow runs visible for this repository; a lookup for release commit `b315e60` returned no matching commit. Therefore, there is no workflow run URL, remote Node.js/Java runtime, remote test count, job result, or build warning to report.
+The workflow is named **CI** and the pushed SHA was verified against its remote run. Both the initial failure and the successful rerun are retained here:
 
-The local `.github/workflows/ci.yml` workflow is read-only and is configured to run:
+| Attempt | Commit SHA | Run | Result |
+|---|---|---|---|
+| Initial | `5afced6822555c0606f2d3344594ae2f74a4fee9` | [CI run 49604203546](https://github.com/Ankitkumar747/pathcraft-learning/actions/runs/49604203546) | Failed at `npm ci`: optional bundled dependency metadata was missing from the lockfile. Lint, Rules lint, tests, and build did not run. |
+| Rerun after lockfile correction | `b99912fd8855e42a9e7cbb0ec1b94f9d5e911c2f` | [CI run 49605117780](https://github.com/Ankitkumar747/pathcraft-learning/actions/runs/49605117780) | Passed. |
 
-- `npm ci`
-- `npm run lint`
-- `npm run lint:rules`
-- `npm test`
-- `npm run build`
+The lockfile was regenerated using npm 10.9.9 to restore the missing optional bundled dependency entries. The successful run reported Node.js `v22.23.5` (npm `10.9.9`) and Java Temurin `21.0.13`.
 
-The local workflow configuration specifies Node.js 22 and Java 21 and contains no deployment steps. These are configuration values only, not evidence of remote execution.
+The successful run's single `verify` job passed all of these steps:
+
+- Clean `npm ci` (`916` packages installed; `923` audited).
+- `npm run lint`.
+- `npm run lint:rules`.
+- `npm test`: **75 passed, 0 failed** across six test summaries (13 + 6 + 11 + 36 + 7 + 2).
+- `npm run build`.
+
+There were no failed jobs in the successful run. The build completed successfully without a Vite build warning. Non-blocking warnings in the job logs included npm peer-dependency warnings for TypeScript 7 and `@typescript-eslint` peer ranges, engine warnings because some Firebase packages declare Node `>=24.12.0` while CI uses Node 22, dependency/runtime deprecation notices (including `punycode` and `url.parse()`), Firebase Emulator notice that Java versions below 25 will be unsupported in a future firebase-tools release, and GitHub Actions deprecation notices for `setup-java@v4` and actions currently targeting Node 20. These did not fail the run and were not altered as part of Part B.
+
+The workflow configuration in `.github/workflows/ci.yml` has no deployment steps.
 
 ## 11. Deployment-Trigger Safeguards
 
@@ -99,20 +119,17 @@ Authenticated hosting dashboards were inspected on 2026-12-15. All requested val
 | Render | Auto-Deploy | `Off`; remained Off after reload |
 | Render | Pull Request Previews | `Off`; remained Off after reload |
 
-The relevant save controls were disabled because the settings already matched the requested values; no unsaved changes were made. The repository's GitHub Actions workflow does not deploy Vercel, Render, or Firebase. `vercel.json` contains SPA/Auth rewrites only.
+The relevant save controls were disabled because the settings already matched the requested values; no unsaved changes were made. With Vercel production branch set to `main` and Preview Branch Tracking disabled, and Render connected to `main` with Auto-Deploy and Pull Request Previews Off, pushing `release/phase-9` did not trigger a hosting deployment. The repository's GitHub Actions workflow does not deploy Vercel, Render, or Firebase. `vercel.json` contains SPA/Auth rewrites only. No deployment was triggered.
 
 ## 12. Remaining Production Requirements
 
-- Obtain explicit user approval before pushing the release branch.
-- Resolve the committed emulator-test password-like fixture value under the secret-safety restriction before pushing.
-- Verify the exact pushed commit in GitHub Actions after an approved push.
-- Verify remote CI conclusion and test totals.
 - Inspect Vercel/Render deployment-console rules before any future production deployment.
 - Verify production Firebase project, named database, Storage bucket, Rules targets, domains, IAM, and TTL policies.
-- Do not merge or deploy during Part B.
+- Production configuration and coordinated deployment remain out of scope and require separate explicit approval.
+- Do not merge or deploy to production.
 
 ## 13. Final Verdict
 
-**BLOCKED BY SECRET OR WORKTREE SAFETY ISSUE**
+**READY FOR PART C — REMOTE CI PASSED**
 
-The local release commit exists on `release/phase-9`. Vercel and Render deployment safeguards are verified and no deployment was triggered. The branch remains unpushed because the committed test fixture needs resolution under the original secret-safety restriction. GitHub Actions has no visible run for the release commit, so remote CI remains unverified.
+The sanitized `release/phase-9` branch is pushed at `b99912fd8855e42a9e7cbb0ec1b94f9d5e911c2f`, and the corresponding CI run passed all checks, including all 75 tests and the production build. Deployment safeguards were verified; no merge, production configuration change, or deployment occurred. This report and its related status-documentation updates are uncommitted and were created after the pushed release commit.

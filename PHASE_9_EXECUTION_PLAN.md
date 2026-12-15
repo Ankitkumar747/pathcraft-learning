@@ -1,7 +1,7 @@
 # Phase 9 — Execution Plan
 
 - **Purpose:** Prioritized remediation plan derived from the Phase 9.1 audit.
-- **Current state:** Phases 9.1–9.8 Part A are implemented and locally verified. The Part A report records 75 passing automated tests, passing lint/build checks, isolated browser-to-backend assessment verification, and the remaining production and remote-CI gates. Part B may create a release branch, commit, push, and verify remote CI only. No production migration, deployment, merge, or hosting configuration change is approved.
+- **Current state:** Phases 9.1–9.8 Part A are implemented and locally verified. Phase 9.8 Part B is complete: `release/phase-9` is pushed at `b99912fd8855e42a9e7cbb0ec1b94f9d5e911c2f`, and GitHub Actions run 49605117780 passed all checks, including 75 tests. Vercel and Render deployment safeguards were verified without changing settings. Part C and C.1 are read-only readiness reports. Part C.2 records the explicit ₹0 deployment ceiling and is planning-only; its report identifies free-tier eligibility, Gemini terms, legacy Storage data, and production suitability as unresolved gates. No Part C.2 source, billing, IAM, credential, Rules, TTL, backup, production-data, Git, or deployment changes were made. Any implementation or production action requires separate explicit approval.
 
 ## Guiding constraints
 
@@ -10,6 +10,7 @@
 - Make Firestore/Storage Rules and server authorization testable in CI before relying on them.
 - Verify production configuration separately; repository inspection cannot establish Firebase console or hosting settings.
 - Use emulator/mocked-provider tests for adversarial and destructive cases; do not validate with live learner data.
+- **Zero-cost decision (Part C.2):** Limit the target to Vercel Hobby, Render Free, Firebase Spark, Gemini API free tier, and free GitHub Actions quotas. Do not enable billing, add payment methods, upgrade plans, or add paid fallbacks. Treat a free quota or service limit as a hard cap; fail explicitly and safely when unavailable.
 
 ## Phase 9.2 — Secure assessment and progression (P1)
 
@@ -110,19 +111,20 @@
 
 ## Phase 9.8 — Final release preparation
 
-**Status:** Part A is complete as a local release-preparation review. Remote CI, production configuration review, coordinated deployment, and post-deployment smoke tests remain pending.
+**Status:** Part A is complete as a local release-preparation review. Part B is complete: the approved release branch is pushed and remote CI passed. Production configuration review, coordinated deployment, and post-deployment smoke tests remain pending and require explicit Part C approval.
 
 1. Re-run the complete emulator suite, lint, Rules lint, default build, native-loader build, dependency audits, and diff check.
 2. Exercise the assessment lifecycle through the browser against an isolated Express backend and real `AssessmentService`/Firestore emulator data.
 3. Reconcile the issue tracker and execution plan with actual test totals and release blockers.
 4. Review Vercel, Render, Firebase, named database, Storage, TTL, CORS, IAM, and rollback compatibility without changing production configuration.
-5. Prepare a safe release branch and commit plan, but do not commit or push until explicit Part B approval.
+5. Part B release branch, commit, push, and exact-commit CI verification are complete following explicit Part B approval. Do not merge or deploy during Part B.
+6. Part C.2 is complete as analysis and planning only. The zero-cost adaptation proposal is documented in [PHASE_9_8_PART_C2_FREE_DEPLOYMENT_PLAN.md](./PHASE_9_8_PART_C2_FREE_DEPLOYMENT_PLAN.md); do not implement it or change production configuration until separately approved. Its free-tier, audience/privacy, legacy-data, and production-suitability gates must be resolved first.
 
 **Acceptance criteria**
 
 - The isolated browser-to-backend assessment pass, fail, retake, duplicate-submission behavior, unlock, attempt-history, and final-roadmap lifecycle are source or emulator verified.
 - Production backend, frontend, Rules, and hosting configuration are reviewed and no production credentials or data are disclosed.
-- Remote CI is approved and run from the intended commit only after Part B approval.
+- Remote CI passes for the exact pushed release commit after Part B approval.
 - A coordinated deployment proposal and forward-compatible rollback plan are documented.
 
 ## Suggested sequencing and gates

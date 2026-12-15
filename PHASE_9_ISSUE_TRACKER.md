@@ -1,13 +1,13 @@
 # Phase 9 — Issue Tracker
 
 - **Baseline:** `f4e6ce5` on `main`
-- **Status:** Phases 9.1–9.8 Part A are implemented and locally verified; remote CI, production configuration review, and deployment remain pending. No production migration, Rules/backend deployment, commit, or push performed.
+- **Status:** Phases 9.1–9.8 Part A are implemented and locally verified. Phase 9.8 Part B is complete: `release/phase-9` is pushed and remote CI passed for the release head. Production configuration review and deployment remain pending; no production migration, Rules/backend deployment, merge, or hosting configuration change occurred. Part C requires explicit approval.
 - **Phase 9.6 report:** [`PHASE_9_6_IMPLEMENTATION_REPORT.md`](./PHASE_9_6_IMPLEMENTATION_REPORT.md).
 - **Phase 9.6 local checks:** `npm test` passed 74 tests on Java 21; TypeScript, Rules lint, default/native Vite builds, public/protected-route browser checks, and `git diff --check` passed.
 - **Phase 9.7 report:** [`PHASE_9_7_IMPLEMENTATION_REPORT.md`](./PHASE_9_7_IMPLEMENTATION_REPORT.md).
 - **Phase 9.7 local checks:** `npm test` passed 75 tests; TypeScript, Rules lint, default/native Vite builds, synthetic emulator browser coverage, and `git diff --check` passed. No live AI/API or production account was used.
 - **Phase 9.8 Part A:** `npm test` passed 75 tests; lint, Rules lint, default/native builds, and `git diff --check` passed. A temporary isolated browser environment verified the real assessment service for pass, fail, retake, unlock, attempt history, and final-roadmap completion.
-- **Phase 9.8 Part B:** Release branch/commit/push and remote CI are in progress or pending. Production deployment and production configuration remain pending.
+- **Phase 9.8 Part B:** Complete. `release/phase-9` is pushed at `b99912fd8855e42a9e7cbb0ec1b94f9d5e911c2f`; [CI run 49605117780](https://github.com/Ankitkumar747/pathcraft-learning/actions/runs/49605117780) passed all checks, including 75 tests and the production build. Production configuration and deployment remain pending.
 **Evidence labels:** **Confirmed** = demonstrated by checked-in code/config; **Conditional** = impact depends on account/deployment state; **Verification gap** = repository evidence is insufficient to determine runtime policy.
 
 ## Priority definitions
@@ -63,11 +63,11 @@
 ### TEST-01 — Firestore authorization behavior has no executable repository test suite
 
 - **Category / severity:** Quality/security verification; High
-- **Status:** Local test suite and CI workflow configured; remote CI execution remains pending.
+- **Status:** Remediated for repository verification: the local test suite and remote CI passed on the exact release head. Production Rules targeting and runtime behavior remain separate release-verification gates.
 - **Evidence:** **Confirmed by passing tests**
 - **Evidence locations:** [`package.json`](./package.json) defines utility, assessment, Rules, and aggregate test scripts. [`firestore.rules.test.ts`](./firestore.rules.test.ts) runs authenticated emulator assertions; [`server/assessmentService.test.ts`](./server/assessmentService.test.ts) exercises backend grading/progression against an isolated emulator; [`src/utils/routeNavigation.test.ts`](./src/utils/routeNavigation.test.ts) covers safe return routing. [`firebase.test.json`](./firebase.test.json) explicitly loads the Rules for the test database, and [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) configures local-quality checks for pushes and pull requests.
 - **Impact addressed:** The repository has emulator coverage for anonymous/cross-user denial, owner profile and conversation operations, verified-admin Rules behavior, server-side grading concurrency, private assessment data, quota usability, and safe route handling. CI is configured to run lint, Rules lint, tests, and build with read-only repository permissions.
-- **Phase 9.8 verification:** `npm test` passed all 75 tests locally: 13 utility/workflow, 6 assessment, 11 Firestore Rules, 36 server security/API, 7 roadmap deletion, and 2 Storage Rules tests. Firebase CLI currently does not support multiple Firestore databases in its emulator; tests therefore use the isolated default database with the same Rules file, while production Rules remain bound to the named database in [`firebase.json`](./firebase.json). The GitHub Actions workflow was configured but not run remotely.
+- **Phase 9.8 verification:** `npm test` passed all 75 tests locally and in [GitHub Actions run 49605117780](https://github.com/Ankitkumar747/pathcraft-learning/actions/runs/49605117780) for release SHA `b99912fd8855e42a9e7cbb0ec1b94f9d5e911c2f`: 13 utility/workflow, 6 assessment, 11 Firestore Rules, 36 server security/API, 7 roadmap deletion, and 2 Storage Rules tests. The CI `verify` job also passed clean install, TypeScript lint, Rules lint, and production build. Firebase CLI currently does not support multiple Firestore databases in its emulator; tests therefore use the isolated default database with the same Rules file, while production Rules remain bound to the named database in [`firebase.json`](./firebase.json).
 - **Effort:** Medium
 
 ## P2 — Medium priority
