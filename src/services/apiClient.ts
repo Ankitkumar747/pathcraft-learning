@@ -5,6 +5,7 @@ import {
   type TopicContentContext,
 } from '../utils/topicContentQuality';
 import { normalizeRoadmapPrerequisites } from '../utils/roadmapPrerequisites';
+import { SCHEMA_LIMITS } from '../firebase/schemaConstants';
 import type { AssessmentQuestion, GradedQuestionResult, TopicContent } from '../types/models';
 import {
   generateWithContentCache,
@@ -135,6 +136,27 @@ type TopicContentPayload = {
   preferredLanguage: string;
   learningObjectives: string[];
 };
+
+function normalizeTopicContentPayload(payload: TopicContentPayload): TopicContentPayload {
+  return {
+    roadmapTitle: payload.roadmapTitle.trim().slice(0, SCHEMA_LIMITS.MAX_TITLE),
+    roadmapMode: payload.roadmapMode,
+    subjectOrSkill: payload.subjectOrSkill.trim().slice(0, SCHEMA_LIMITS.MAX_TITLE),
+    topicTitle: payload.topicTitle.trim().slice(0, SCHEMA_LIMITS.MAX_TOPIC_TITLE),
+    subtopicTitle: payload.subtopicTitle?.trim().slice(0, 180),
+    subtopics: payload.subtopics
+      .map((subtopic) => subtopic.trim().slice(0, 180))
+      .filter(Boolean)
+      .slice(0, SCHEMA_LIMITS.MAX_SUBTOPICS),
+    skillLevel: payload.skillLevel.trim().slice(0, 40),
+    learningGoal: payload.learningGoal.trim().slice(0, SCHEMA_LIMITS.MAX_GOAL),
+    preferredLanguage: payload.preferredLanguage.trim().slice(0, 60),
+    learningObjectives: payload.learningObjectives
+      .map((objective) => objective.trim().slice(0, 240))
+      .filter(Boolean)
+      .slice(0, SCHEMA_LIMITS.MAX_OBJECTIVES),
+  };
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -289,8 +311,9 @@ export const apiClient = {
   ): Promise<GeneratedContentCacheResult<TopicContent>> {
     const userId = auth.currentUser?.uid;
     if (!userId) throw new Error('Please sign in to use AI features.');
+    const normalizedPayload = normalizeTopicContentPayload(payload);
     if (options.bypassCache) {
-      return postJson<TopicContent>('/api/ai/topic-content', payload).then((value) => ({
+      return postJson<TopicContent>('/api/ai/topic-content', normalizedPayload).then((value) => ({
         value,
         cacheHit: false,
       }));
@@ -298,11 +321,11 @@ export const apiClient = {
     return generateWithContentCache({
       userId,
       kind: 'topic-content',
-      scope: getTopicContentCacheScope(payload),
+      scope: getTopicContentCacheScope(normalizedPayload),
       version: TOPIC_CONTENT_CACHE_VERSION,
-      key: getTopicContentCacheKey(payload),
-      isValidPayload: (value) => isQualityTopicContent(value, toTopicContentContext(payload)),
-      generate: () => postJson<TopicContent>('/api/ai/topic-content', payload),
+      key: getTopicContentCacheKey(normalizedPayload),
+      isValidPayload: (value) => isQualityTopicContent(value, toTopicContentContext(normalizedPayload)),
+      generate: () => postJson<TopicContent>('/api/ai/topic-content', normalizedPayload),
     });
   },
 
@@ -312,15 +335,16 @@ export const apiClient = {
   ): Promise<GeneratedContentCacheResult<TopicContent>> {
     const userId = auth.currentUser?.uid;
     if (!userId) throw new Error('Please sign in to use AI features.');
+    const normalizedPayload = normalizeTopicContentPayload(payload);
     const cacheableContent = { ...content };
     delete cacheableContent.contentVersion;
     return generateWithContentCache({
       userId,
       kind: 'topic-content',
-      scope: getTopicContentCacheScope(payload),
+      scope: getTopicContentCacheScope(normalizedPayload),
       version: TOPIC_CONTENT_CACHE_VERSION,
-      key: getTopicContentCacheKey(payload),
-      isValidPayload: (value) => isQualityTopicContent(value, toTopicContentContext(payload)),
+      key: getTopicContentCacheKey(normalizedPayload),
+      isValidPayload: (value) => isQualityTopicContent(value, toTopicContentContext(normalizedPayload)),
       generate: async () => cacheableContent,
     });
   },
@@ -333,6 +357,11 @@ export const apiClient = {
     weakConcepts?: string[];
     feedbackNote?: string;
     lastScore?: number;
+    learningGoal?: string;
+    skillLevel?: string;
+    preferredLanguage?: string;
+    learningObjectives?: string[];
+    coveredConcepts?: string[];
   }) {
     return postJson<{
       resources: Array<{
@@ -351,7 +380,17 @@ export const apiClient = {
           | 'timeout'
           | 'temporarily_unavailable'
           | 'inconclusive'
-          | 'safe';
+          | 'safe'
+          | 'metadata_matched';
+        thumbnailUrl?: string;
+        channelTitle?: string;
+        duration?: string;
+        viewCount?: number;
+        likeCount?: number;
+        commentCount?: number;
+        publishedAt?: string;
+        coveredConcepts?: string[];
+        missingConcepts?: string[];
       }>;
     }>('/api/ai/topic-resources', payload);
   },

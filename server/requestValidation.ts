@@ -1,4 +1,5 @@
 import { MAX_SYLLABUS_PDF_BYTES } from './aiSecurityConfig';
+import { SCHEMA_LIMITS } from '../src/firebase/schemaConstants';
 
 export interface RequestValidationFailure {
   status: 400 | 413;
@@ -184,16 +185,16 @@ export function getRequestValidationFailure(
         'learningGoal',
         'preferredLanguage',
       ]) &&
-        isOptionalString(body, 'roadmapTitle', 160) &&
+        isOptionalString(body, 'roadmapTitle', SCHEMA_LIMITS.MAX_TITLE) &&
         ['skill', 'academic'].includes(String(body.roadmapMode)) &&
-        isString(body.subjectOrSkill, 1, 160) &&
-        isString(body.topicTitle, 1, 200) &&
+        isString(body.subjectOrSkill, 1, SCHEMA_LIMITS.MAX_TITLE) &&
+        isString(body.topicTitle, 1, SCHEMA_LIMITS.MAX_TOPIC_TITLE) &&
         isOptionalString(body, 'subtopicTitle', 180) &&
-        isStringArray(body.subtopics, 12, 180) &&
-        isStringArray(body.learningObjectives, 12, 240) &&
+        isStringArray(body.subtopics, SCHEMA_LIMITS.MAX_SUBTOPICS, 180) &&
+        isStringArray(body.learningObjectives, SCHEMA_LIMITS.MAX_OBJECTIVES, 240) &&
         isOptionalString(body, 'skillLevel', 40) &&
-        isOptionalString(body, 'learningGoal', 240) &&
-        isOptionalString(body, 'preferredLanguage', 80)
+        isOptionalString(body, 'learningGoal', SCHEMA_LIMITS.MAX_GOAL) &&
+        isOptionalString(body, 'preferredLanguage', 60)
         ? null
         : invalid('Provide valid topic details, learner preferences, and bounded subtopic lists.');
 
@@ -206,18 +207,31 @@ export function getRequestValidationFailure(
         'weakConcepts',
         'feedbackNote',
         'lastScore',
+        'learningGoal',
+        'skillLevel',
+        'preferredLanguage',
+        'learningObjectives',
+        'coveredConcepts',
       ]) &&
         isString(body.subjectOrSkill, 1, 160) &&
         isString(body.topicTitle, 1, 200) &&
         isOptionalString(body, 'subtopicTitle', 180) &&
-        (body.subtopics === undefined || isStringArray(body.subtopics, 12, 180)) &&
+        (body.subtopics === undefined ||
+          isStringArray(body.subtopics, SCHEMA_LIMITS.MAX_SUBTOPICS, 180)) &&
         (body.weakConcepts === undefined || isStringArray(body.weakConcepts, 6, 180)) &&
         isOptionalString(body, 'feedbackNote', 300) &&
         (body.lastScore === undefined ||
           (typeof body.lastScore === 'number' &&
             Number.isFinite(body.lastScore) &&
             body.lastScore >= 0 &&
-            body.lastScore <= 100))
+            body.lastScore <= 100)) &&
+        isOptionalString(body, 'learningGoal', 400) &&
+        isOptionalString(body, 'skillLevel', 40) &&
+        isOptionalString(body, 'preferredLanguage', 60) &&
+        (body.learningObjectives === undefined ||
+          isStringArray(body.learningObjectives, 15, 240)) &&
+        (body.coveredConcepts === undefined ||
+          isStringArray(body.coveredConcepts, 12, 240))
         ? null
         : invalid('Provide valid topic details and bounded resource context.');
 
