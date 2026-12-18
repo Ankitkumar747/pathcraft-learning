@@ -10,10 +10,10 @@ export function ProtectedRoute({
   children: React.ReactNode;
   requireAdmin?: boolean;
 }) {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, isAdmin, loading, signingIn } = useAuth();
   const location = useLocation();
 
-  if (loading) {
+  if (loading || signingIn) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 p-8 max-w-4xl mx-auto">
         <LoadingSkeleton rows={4} />

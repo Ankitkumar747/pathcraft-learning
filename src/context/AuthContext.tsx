@@ -22,6 +22,7 @@ interface AuthContextValue {
   isAdmin: boolean;
   adminAccessError: string | null;
   loading: boolean;
+  signingIn: boolean;
   googleSignInError: string | null;
   clearGoogleSignInError: () => void;
   signInWithGoogle: () => Promise<void>;
@@ -41,8 +42,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminAccessError, setAdminAccessError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
   const [googleSignInError, setGoogleSignInError] = useState<string | null>(null);
   const authStateVersion = useRef(0);
+  const signInPending = useRef(false);
 
   const syncUserState = async (firebaseUser: User | null) => {
     const requestVersion = ++authStateVersion.current;
@@ -123,18 +126,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           });
       }
     } finally {
-      if (isCurrentRequest()) setLoading(false);
+      if (isCurrentRequest()) {
+        setLoading(false);
+        if (signInPending.current) {
+          signInPending.current = false;
+          setSigningIn(false);
+        }
+      }
     }
   };
 
   useEffect(() => {
     let active = true;
-    void getRedirectResult(auth).catch((error: unknown) => {
-      console.error('Google sign-in redirect failed:', error);
-      if (active) {
-        setGoogleSignInError(formatFriendlyError(error, 'Google sign-in failed.'));
-      }
-    });
+    void getRedirectResult(auth)
+      .then((result) => {
+        if (active && result?.user) {
+          signInPending.current = true;
+          setSigningIn(true);
+          setLoading(true);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('Google sign-in redirect failed:', error);
+        if (active) {
+          signInPending.current = false;
+          setSigningIn(false);
+          setGoogleSignInError(formatFriendlyError(error, 'Google sign-in failed.'));
+        }
+      });
 
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       void syncUserState(fbUser);
@@ -147,23 +166,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = async () => {
     setGoogleSignInError(null);
-    if (window.location.hostname === 'pathcraft-learning.vercel.app') {
-      await signInWithRedirect(auth, googleProvider);
-    } else {
-      await signInWithPopup(auth, googleProvider);
+    signInPending.current = true;
+    setSigningIn(true);
+    setLoading(true);
+    try {
+      if (window.location.hostname === 'pathcraft-learning.vercel.app') {
+        await signInWithRedirect(auth, googleProvider);
+      } else {
+        await signInWithPopup(auth, googleProvider);
+      }
+    } catch (error) {
+      signInPending.current = false;
+      setSigningIn(false);
+      setLoading(false);
+      throw error;
     }
   };
 
   const signInWithEmail = async (email: string, password: string) => {
-    await signInWithEmailAndPassword(auth, email, password);
+    signInPending.current = true;
+    setSigningIn(true);
+    setLoading(true);
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (error) {
+      signInPending.current = false;
+      setSigningIn(false);
+      setLoading(false);
+      throw error;
+    }
   };
 
   const signUpWithEmail = async (name: string, email: string, password: string) => {
-    const cred = await createUserWithEmailAndPassword(auth, email, password);
-    if (name.trim()) {
-      await updateProfile(cred.user, { displayName: name.trim() });
+    signInPending.current = true;
+    setSigningIn(true);
+    setLoading(true);
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      if (name.trim()) {
+        await updateProfile(cred.user, { displayName: name.trim() });
+      }
+      await sendEmailVerification(cred.user);
+    } catch (error) {
+      signInPending.current = false;
+      setSigningIn(false);
+      setLoading(false);
+      throw error;
     }
-    await sendEmailVerification(cred.user);
   };
 
   const sendResetPassword = async (email: string) => {
@@ -195,6 +244,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAdmin,
         adminAccessError,
         loading,
+        signingIn,
         googleSignInError,
         clearGoogleSignInError: () => setGoogleSignInError(null),
         signInWithGoogle,

@@ -20,6 +20,7 @@ export function SignupPage() {
   const {
     user,
     loading: authLoading,
+    signingIn,
     googleSignInError,
     clearGoogleSignInError,
     signInWithGoogle,
@@ -39,8 +40,8 @@ export function SignupPage() {
   const submissionInProgress = useRef(false);
 
   useEffect(() => {
-    if (!authLoading && user) navigate(from, { replace: true });
-  }, [authLoading, from, navigate, user]);
+    if (!authLoading && !signingIn && user) navigate(from, { replace: true });
+  }, [authLoading, signingIn, from, navigate, user]);
 
   useEffect(() => {
     if (googleSignInError) setError(googleSignInError);
@@ -83,7 +84,6 @@ export function SignupPage() {
 
     try {
       await signUpWithEmail(name, email.trim(), password);
-      navigate(from, { replace: true });
     } catch (cause) {
       const errorCode =
         typeof cause === 'object' && cause !== null && 'code' in cause && typeof cause.code === 'string'
@@ -105,6 +105,27 @@ export function SignupPage() {
       finishSubmission();
     }
   };
+
+  if (authLoading || signingIn || user) {
+    return (
+      <AuthLayout
+        title="Create your account"
+        description="Start building your own personalized learning journey."
+        pageTitle="Create your account"
+      >
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex min-h-32 flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white text-center dark:border-zinc-800 dark:bg-zinc-900"
+        >
+          <LoaderCircle className="h-6 w-6 animate-spin text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
+          <p className="mt-3 text-sm font-medium text-zinc-800 dark:text-zinc-100">
+            Completing authentication…
+          </p>
+        </div>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout

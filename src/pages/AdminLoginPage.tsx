@@ -20,6 +20,7 @@ export function AdminLoginPage() {
     isAdmin,
     adminAccessError,
     loading: authLoading,
+    signingIn,
     googleSignInError,
     clearGoogleSignInError,
     signInWithGoogle,
@@ -45,8 +46,8 @@ export function AdminLoginPage() {
   );
 
   useEffect(() => {
-    if (!authLoading && user && isAdmin) navigate(returnTo, { replace: true });
-  }, [authLoading, isAdmin, navigate, returnTo, user]);
+    if (!authLoading && !signingIn && user && isAdmin) navigate(returnTo, { replace: true });
+  }, [authLoading, signingIn, isAdmin, navigate, returnTo, user]);
 
   useEffect(() => {
     if (googleSignInError) setError(googleSignInError);
@@ -87,7 +88,6 @@ export function AdminLoginPage() {
     setError(null);
     try {
       await signInWithEmail(email.trim(), password);
-      navigate(returnTo, { replace: true });
     } catch (cause) {
       setError(formatFriendlyError(cause, 'Admin sign-in failed.'));
     } finally {
@@ -146,7 +146,7 @@ export function AdminLoginPage() {
       </header>
 
       <main id="admin-login-main" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-8">
-        {authLoading ? (
+        {authLoading || signingIn ? (
           <section aria-label="Checking administrator access" className="w-full max-w-[420px] rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900 sm:p-8">
             <LoadingSkeleton rows={3} />
           </section>
