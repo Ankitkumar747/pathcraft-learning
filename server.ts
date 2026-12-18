@@ -31,6 +31,18 @@ import {
   ResourceUrlVerifier,
   type ResourceVerificationDetail,
 } from './server/resourceUrlVerifier';
+import {
+  buildTopicContentPrompt,
+  TOPIC_CONTENT_SYSTEM_INSTRUCTION,
+} from './server/topicContentPrompt';
+import {
+  isQualityTopicContent,
+  type TopicContentContext,
+} from './src/utils/topicContentQuality';
+import {
+  describePrerequisiteIssue,
+  normalizeRoadmapPrerequisites,
+} from './src/utils/roadmapPrerequisites';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -373,6 +385,13 @@ function assertGeneratedShape(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
 }
 
+class TopicContentQualityError extends Error {
+  constructor() {
+    super('Generated lesson did not meet the required quality checks.');
+    this.name = 'TopicContentQualityError';
+  }
+}
+
 function isStringList(value: unknown, maxItems: number, maxLength: number): value is string[] {
   return (
     Array.isArray(value) &&
@@ -430,56 +449,6 @@ function isExtractedSyllabusShape(value: unknown): boolean {
     Array.isArray(value.prerequisiteConcepts) &&
     value.prerequisiteConcepts.length <= 10 &&
     value.prerequisiteConcepts.every(isSyllabusTopic)
-  );
-}
-
-function isTopicContentShape(value: unknown): boolean {
-  if (!isRecord(value)) return false;
-  const { overview, whyLearn, realLifeApplications, practicalExamples, studyMaterials } = value;
-  return (
-    isRecord(overview) &&
-    typeof overview.curiosityHook === 'string' &&
-    typeof overview.introduction === 'string' &&
-    typeof overview.detailedExplanation === 'string' &&
-    isStringList(overview.importantConcepts, 12, 500) &&
-    isRecord(whyLearn) &&
-    typeof whyLearn.importance === 'string' &&
-    typeof whyLearn.knowledgeProvided === 'string' &&
-    typeof whyLearn.goalContribution === 'string' &&
-    isStringList(whyLearn.dependentFutureTopics, 12, 200) &&
-    typeof whyLearn.problemItSolves === 'string' &&
-    typeof whyLearn.whyItWasNeeded === 'string' &&
-    typeof whyLearn.whatIfMissing === 'string' &&
-    isRecord(realLifeApplications) &&
-    isStringList(realLifeApplications.useCases, 12, 500) &&
-    typeof realLifeApplications.industryApplications === 'string' &&
-    typeof realLifeApplications.projectExamples === 'string' &&
-    isRecord(practicalExamples) &&
-    typeof practicalExamples.isProgramming === 'boolean' &&
-    Array.isArray(practicalExamples.examples) &&
-    practicalExamples.examples.length <= 10 &&
-    practicalExamples.examples.every(
-      (example) =>
-        isRecord(example) &&
-        typeof example.title === 'string' &&
-        typeof example.explanation === 'string' &&
-        ['codeSnippet', 'expectedOutput', 'scenarioContext'].every(
-          (field) => example[field] === undefined || typeof example[field] === 'string',
-        ),
-    ) &&
-    isRecord(studyMaterials) &&
-    typeof studyMaterials.topicNotes === 'string' &&
-    isStringList(studyMaterials.revisionPoints, 12, 500) &&
-    Array.isArray(value.practiceExercises) &&
-    value.practiceExercises.length <= 10 &&
-    value.practiceExercises.every(
-      (exercise) =>
-        isRecord(exercise) &&
-        typeof exercise.title === 'string' &&
-        typeof exercise.prompt === 'string' &&
-        typeof exercise.hint === 'string' &&
-        typeof exercise.sampleSolution === 'string',
-    )
   );
 }
 
@@ -774,8 +743,19 @@ Keep stage and topic titles specific and easy to scan. Avoid duplicate concepts,
         isSkillRoadmapShape(result),
         'Roadmap response did not match its schema.',
       );
-
-      res.json(result);
+      const prerequisiteNormalization = normalizeRoadmapPrerequisites(result.stages);
+      if (prerequisiteNormalization.issues.length > 0) {
+        res.status(422).json({
+          error: describePrerequisiteIssue(prerequisiteNormalization.issues[0]),
+          code: 'INVALID_PREREQUISITE_GRAPH',
+          retryAfterSeconds: 0,
+        });
+        return;
+      }
+      res.json({
+        ...result,
+        stages: prerequisiteNormalization.stages,
+      });
     } catch (err) {
       sendGeminiError(err, res);
     }
@@ -910,7 +890,7 @@ STRICT EXTRACTION RULES:
     }
   });
 
-  // 3. Topic / Subtopic Learning Content Generation (Overview, Why Learn, Real-Life, Detailed Explanation, Practical/Code, Notes, Practice)
+  // 3. Topic / Subtopic Learning Content Generation
   app.post(
     '/api/ai/topic-content',
     createBodyValidationMiddleware('/api/ai/topic-content'),
@@ -918,83 +898,101 @@ STRICT EXTRACTION RULES:
     async (req: AuthenticatedRequest, res: Response) => {
     try {
       const {
+        roadmapTitle,
         roadmapMode,
         subjectOrSkill,
         topicTitle,
         subtopicTitle,
         subtopics = [],
         learningObjectives = [],
+        skillLevel,
+        learningGoal,
+        preferredLanguage,
       } = req.body || {};
       if (!topicTitle || typeof topicTitle !== 'string') {
         res.status(400).json({ error: 'Topic title is required.' });
         return;
       }
 
-      const cleanSubtopic = typeof subtopicTitle === 'string' && subtopicTitle.trim() ? subtopicTitle.trim().slice(0, 180) : '';
-      const targetSubject = cleanSubtopic || topicTitle;
+      const context: TopicContentContext = {
+        roadmapTitle,
+        roadmapMode,
+        subjectOrSkill,
+        topicTitle,
+        subtopicTitle,
+        subtopics,
+        skillLevel,
+        learningGoal,
+        preferredLanguage,
+        parentLearningObjectives: learningObjectives,
+      };
 
       const ai = aiClientFactory();
-      const prompt = cleanSubtopic
-        ? `Teach the subtopic "${cleanSubtopic}" (part of "${topicTitle}") in very basic English for a beginner.
-Course: ${String(subjectOrSkill || '').slice(0, 160)} (${roadmapMode === 'academic' ? 'Academic' : 'Skill'} track).
-Other subtopics in this topic: ${Array.isArray(subtopics) ? subtopics.slice(0, 12).join(', ') : ''}.
-
-English rules — follow these for every explanation, note, example, hint, and answer:
-- Use common words a young student already knows. Write short sentences with one idea each (about 8–12 words).
-- Use active voice. Avoid formal words, idioms, long sentences, and unexplained acronyms.
-- Keep the correct technical term, then explain it in easy words the first time.
-- Be clear and accurate; do not remove an important idea just to make it shorter.
-
-Content rules — keep it short and easy to follow:
-- overview.curiosityHook: one engaging, topic-specific question that connects "${cleanSubtopic}" to a real problem or familiar experience; no clickbait.
-- overview.introduction: 1–2 simple sentences that answer the curiosity hook and explain what "${cleanSubtopic}" is.
-- overview.detailedExplanation: 3–5 short sentences; explain each step in basic words.
-- overview.importantConcepts: 3–4 short points, one simple idea each.
-- whyLearn.importance: one positive, practical reason to learn "${cleanSubtopic}"—what useful task it enables or how it helps in real work. Do not say that skipping it makes later topics harder.
-- whyLearn.knowledgeProvided: 1 simple sentence describing a capability the learner gains; goalContribution: 1 sentence; dependentFutureTopics: 1–2 items.
-- whyLearn.problemItSolves: state the specific need or problem this concept addresses, using a concrete example when possible.
-- whyLearn.whyItWasNeeded: explain the practical need or motivation behind the concept. Include historical origin only when it is well-established; otherwise describe its purpose. Never invent dates, people, or origin stories.
-- whyLearn.whatIfMissing: describe a realistic consequence of not having this concept; avoid exaggeration.
-- realLifeApplications: 2 simple everyday examples in useCases; use short, clear sentences elsewhere.
-- practicalExamples: 1–2 easy examples showing "${cleanSubtopic}" in action. For code topics, use a short codeSnippet (under 15 lines) and explain every new term simply. For other topics, use a familiar real-life example.
-- studyMaterials: 1–2 short recap sentences in topicNotes + 3 easy revisionPoints.
-- practiceExercises: 1–2 short questions for "${cleanSubtopic}" with an easy hint and a short sampleSolution.`
-        : `Teach "${targetSubject}" in very basic English for a beginner.
-Course: ${String(subjectOrSkill || '').slice(0, 160)}.
-Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 12).join(', ') : ''}.
-
-English rules — follow these for every explanation, note, example, hint, and answer:
-- Use common words a young student already knows. Write short sentences with one idea each (about 8–12 words).
-- Use active voice. Avoid formal words, idioms, long sentences, and unexplained acronyms.
-- Keep the correct technical term, then explain it in easy words the first time.
-- Be clear and accurate; do not remove an important idea just to make it shorter.
-
-Content rules — keep it short and easy to follow:
-- overview.curiosityHook: one engaging, topic-specific question that connects the concept to a real problem or familiar experience; no clickbait.
-- overview.introduction: 1–2 simple sentences that answer the curiosity hook and explain the concept.
-- overview.detailedExplanation: 3–4 short sentences; explain each step in basic words.
-- overview.importantConcepts: 3–4 short points, one simple idea each.
-- whyLearn.importance: one positive, practical reason to learn the concept—what useful task it enables or how it helps in real work. Do not frame it as a warning about skipping the topic.
-- whyLearn.knowledgeProvided: 1 simple sentence describing a capability the learner gains; goalContribution: 1 sentence; dependentFutureTopics: 1–2 items.
-- whyLearn.problemItSolves: name the concrete need or problem this concept addresses.
-- whyLearn.whyItWasNeeded: explain its practical need or motivation; include historical origin only when well-established and never invent dates or people.
-- whyLearn.whatIfMissing: explain one realistic consequence if it were unavailable.
-- realLifeApplications: 2 simple real-life examples; use short, clear sentences elsewhere.
-- practicalExamples: 1–2 easy examples. For code topics, use a short codeSnippet and explain every new term simply; otherwise use a familiar real-life example.
-- studyMaterials: 2 short recap sentences + 3 easy revisionPoints.
-- practiceExercises: 1–2 short questions with an easy hint and a short sampleSolution.`;
+      const prompt = buildTopicContentPrompt(context);
 
       const content = await callGeminiWithRetry(async () => {
         const response = await ai.models.generateContent({
           model: MODEL_NAME,
           contents: prompt,
           config: {
-            systemInstruction:
-              'You are a clear, fact-conscious teacher for a beginner. Use very basic English, common words, and short sentences with one idea each. Explain technical terms in easy words the first time. Begin with a useful curiosity question and connect the idea to real use. Give a positive, practical reason to learn it; never warn about skipping it. Never invent historical origins.',
+            systemInstruction: TOPIC_CONTENT_SYSTEM_INSTRUCTION,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
               properties: {
+                lesson: {
+                  type: Type.OBJECT,
+                  properties: {
+                    title: { type: Type.STRING },
+                    description: { type: Type.STRING },
+                    learningObjectives: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    prerequisites: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    sections: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          title: { type: Type.STRING },
+                          explanation: { type: Type.STRING },
+                          steps: { type: Type.ARRAY, items: { type: Type.STRING } },
+                          formula: { type: Type.STRING },
+                          table: {
+                            type: Type.OBJECT,
+                            properties: {
+                              headers: { type: Type.ARRAY, items: { type: Type.STRING } },
+                              rows: {
+                                type: Type.ARRAY,
+                                items: { type: Type.ARRAY, items: { type: Type.STRING } },
+                              },
+                            },
+                            required: ['headers', 'rows'],
+                          },
+                        },
+                        required: ['title', 'explanation'],
+                      },
+                    },
+                    commonMistakes: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          mistake: { type: Type.STRING },
+                          correction: { type: Type.STRING },
+                          explanation: { type: Type.STRING },
+                        },
+                        required: ['mistake', 'correction', 'explanation'],
+                      },
+                    },
+                  },
+                  required: [
+                    'title',
+                    'description',
+                    'learningObjectives',
+                    'prerequisites',
+                    'sections',
+                    'commonMistakes',
+                  ],
+                },
                 overview: {
                   type: Type.OBJECT,
                   properties: {
@@ -1046,9 +1044,12 @@ Content rules — keep it short and easy to follow:
                         properties: {
                           title: { type: Type.STRING },
                           explanation: { type: Type.STRING },
+                          codeLanguage: { type: Type.STRING },
                           codeSnippet: { type: Type.STRING },
+                          codeExplanation: { type: Type.STRING },
                           expectedOutput: { type: Type.STRING },
                           scenarioContext: { type: Type.STRING },
+                          workedSteps: { type: Type.ARRAY, items: { type: Type.STRING } },
                         },
                         required: ['title', 'explanation'],
                       },
@@ -1079,6 +1080,7 @@ Content rules — keep it short and easy to follow:
                 },
               },
               required: [
+                'lesson',
                 'overview',
                 'whyLearn',
                 'realLifeApplications',
@@ -1089,15 +1091,24 @@ Content rules — keep it short and easy to follow:
             },
           },
         });
-        return safeJsonParse(response.text);
+        try {
+          return safeJsonParse(response.text);
+        } catch {
+          throw new TopicContentQualityError();
+        }
       }, securityConfig.geminiMaxRetries);
-      assertGeneratedShape(
-        isTopicContentShape(content),
-        'Topic content response did not match its schema.',
-      );
+      if (!isQualityTopicContent(content, context)) throw new TopicContentQualityError();
 
       res.json(content);
     } catch (err) {
+      if (err instanceof TopicContentQualityError) {
+        console.warn(JSON.stringify({ event: 'topic_content_quality_rejected' }));
+        res.status(502).json({
+          error: 'A complete, relevant lesson could not be generated. Please retry.',
+          code: 'TOPIC_CONTENT_INVALID',
+        });
+        return;
+      }
       sendGeminiError(err, res);
     }
   });

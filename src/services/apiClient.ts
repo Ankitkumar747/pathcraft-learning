@@ -1,5 +1,10 @@
 import { auth } from '../firebase/auth';
 import { TOPIC_CONTENT_CACHE_VERSION } from '../constants/studyContent';
+import {
+  isQualityTopicContent,
+  type TopicContentContext,
+} from '../utils/topicContentQuality';
+import { normalizeRoadmapPrerequisites } from '../utils/roadmapPrerequisites';
 import type { AssessmentQuestion, GradedQuestionResult, TopicContent } from '../types/models';
 import {
   generateWithContentCache,
@@ -125,6 +130,9 @@ type TopicContentPayload = {
   topicTitle: string;
   subtopicTitle?: string;
   subtopics: string[];
+  skillLevel: string;
+  learningGoal: string;
+  preferredLanguage: string;
   learningObjectives: string[];
 };
 
@@ -162,45 +170,19 @@ function isGeneratedSkillRoadmap(value: unknown): value is GeneratedSkillRoadmap
   );
 }
 
-function isTopicContent(value: unknown): value is TopicContent {
-  if (!isRecord(value)) return false;
-  const { overview, whyLearn, realLifeApplications, practicalExamples, studyMaterials } = value;
-  return (
-    isRecord(overview) &&
-    typeof overview.introduction === 'string' &&
-    typeof overview.detailedExplanation === 'string' &&
-    isStringArray(overview.importantConcepts) &&
-    isRecord(whyLearn) &&
-    typeof whyLearn.importance === 'string' &&
-    typeof whyLearn.knowledgeProvided === 'string' &&
-    typeof whyLearn.goalContribution === 'string' &&
-    isStringArray(whyLearn.dependentFutureTopics) &&
-    isRecord(realLifeApplications) &&
-    isStringArray(realLifeApplications.useCases) &&
-    typeof realLifeApplications.industryApplications === 'string' &&
-    typeof realLifeApplications.projectExamples === 'string' &&
-    isRecord(practicalExamples) &&
-    typeof practicalExamples.isProgramming === 'boolean' &&
-    Array.isArray(practicalExamples.examples) &&
-    practicalExamples.examples.every(
-      (example) =>
-        isRecord(example) &&
-        typeof example.title === 'string' &&
-        typeof example.explanation === 'string'
-    ) &&
-    isRecord(studyMaterials) &&
-    typeof studyMaterials.topicNotes === 'string' &&
-    isStringArray(studyMaterials.revisionPoints) &&
-    Array.isArray(value.practiceExercises) &&
-    value.practiceExercises.every(
-      (exercise) =>
-        isRecord(exercise) &&
-        typeof exercise.title === 'string' &&
-        typeof exercise.prompt === 'string' &&
-        typeof exercise.hint === 'string' &&
-        typeof exercise.sampleSolution === 'string'
-    )
-  );
+function toTopicContentContext(payload: TopicContentPayload): TopicContentContext {
+  return {
+    roadmapTitle: payload.roadmapTitle,
+    roadmapMode: payload.roadmapMode,
+    subjectOrSkill: payload.subjectOrSkill,
+    topicTitle: payload.topicTitle,
+    subtopicTitle: payload.subtopicTitle,
+    subtopics: payload.subtopics,
+    skillLevel: payload.skillLevel,
+    learningGoal: payload.learningGoal,
+    preferredLanguage: payload.preferredLanguage,
+    parentLearningObjectives: payload.learningObjectives,
+  };
 }
 
 function isExtractedSyllabus(value: unknown): value is ExtractedSyllabusResponse {
@@ -227,13 +209,21 @@ function isExtractedSyllabus(value: unknown): value is ExtractedSyllabusResponse
 
 function getTopicContentCacheKey(payload: TopicContentPayload) {
   return {
+    roadmapTitle: payload.roadmapTitle.trim().toLocaleLowerCase(),
     roadmapMode: payload.roadmapMode.trim().toLocaleLowerCase(),
     subjectOrSkill: payload.subjectOrSkill.trim().toLocaleLowerCase(),
     topicTitle: payload.topicTitle.trim().toLocaleLowerCase(),
     subtopicTitle: (payload.subtopicTitle || '').trim().toLocaleLowerCase(),
     subtopics: payload.subtopics.map((item) => item.trim().toLocaleLowerCase()),
+    skillLevel: payload.skillLevel.trim().toLocaleLowerCase(),
+    learningGoal: payload.learningGoal.trim().toLocaleLowerCase(),
+    preferredLanguage: payload.preferredLanguage.trim().toLocaleLowerCase(),
     learningObjectives: payload.learningObjectives.map((item) => item.trim().toLocaleLowerCase()),
   };
+}
+
+function getTopicContentCacheScope(payload: TopicContentPayload): 'private' | 'shared' {
+  return payload.learningGoal.trim() ? 'private' : 'shared';
 }
 
 export const apiClient = {
@@ -262,6 +252,15 @@ export const apiClient = {
       },
       isValidPayload: isGeneratedSkillRoadmap,
       generate: () => postJson<GeneratedSkillRoadmapResponse>('/api/ai/skill-roadmap', payload),
+    }).then((result) => {
+      const normalized = normalizeRoadmapPrerequisites(result.value.stages);
+      return {
+        ...result,
+        value: {
+          ...result.value,
+          stages: normalized.stages,
+        },
+      };
     });
   },
 
@@ -299,10 +298,10 @@ export const apiClient = {
     return generateWithContentCache({
       userId,
       kind: 'topic-content',
-      scope: 'shared',
+      scope: getTopicContentCacheScope(payload),
       version: TOPIC_CONTENT_CACHE_VERSION,
       key: getTopicContentCacheKey(payload),
-      isValidPayload: isTopicContent,
+      isValidPayload: (value) => isQualityTopicContent(value, toTopicContentContext(payload)),
       generate: () => postJson<TopicContent>('/api/ai/topic-content', payload),
     });
   },
@@ -318,10 +317,10 @@ export const apiClient = {
     return generateWithContentCache({
       userId,
       kind: 'topic-content',
-      scope: 'shared',
+      scope: getTopicContentCacheScope(payload),
       version: TOPIC_CONTENT_CACHE_VERSION,
       key: getTopicContentCacheKey(payload),
-      isValidPayload: isTopicContent,
+      isValidPayload: (value) => isQualityTopicContent(value, toTopicContentContext(payload)),
       generate: async () => cacheableContent,
     });
   },

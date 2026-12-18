@@ -28,6 +28,11 @@ import {
   buildStandardLearningPlan,
   standardizeRoadmapTemplate,
 } from '../utils/roadmapCurriculum';
+import {
+  describePrerequisiteIssue,
+  normalizeRoadmapPrerequisites,
+  resolveLegacyRoadmapPrerequisites,
+} from '../utils/roadmapPrerequisites';
 import type {
   AssessmentAttempt,
   CatalogTopic,
@@ -305,9 +310,15 @@ export async function createRoadmapWithTopics(params: {
     throw new Error('A roadmap must contain at least one topic.');
   }
 
-  // Resolve prerequisite IDs by title; topics without an explicit list depend on the previous topic.
-  const titleToId = new Map<string, string>();
-  flatTopics.forEach((t) => titleToId.set(t.title.toLowerCase(), t.id));
+  const prerequisiteNormalization = normalizeRoadmapPrerequisites([{ topics: flatTopics }]);
+  if (prerequisiteNormalization.issues.length > 0) {
+    throw new Error(describePrerequisiteIssue(prerequisiteNormalization.issues[0]));
+  }
+  flatTopics.splice(
+    0,
+    flatTopics.length,
+    ...prerequisiteNormalization.stages[0].topics,
+  );
 
   const roadmapPayload: Record<string, unknown> = {
     id: roadmapId,
@@ -347,6 +358,30 @@ export async function createRoadmapWithTopics(params: {
     roadmapPayload.syllabusStoragePath = params.syllabusStoragePath;
   }
 
+  const resolvedPrerequisites = flatTopics.map((topic, index) => {
+    const resolved = topic.prerequisiteTitles.map((title) => {
+      const prerequisite = flatTopics.find(
+        (candidate) => candidate.title.toLowerCase() === title.toLowerCase(),
+      );
+      if (!prerequisite || prerequisite.orderIndex >= topic.orderIndex) {
+        throw new Error(
+          `Prerequisite "${title}" for "${topic.title}" must match a unique earlier topic. Edit the prerequisite or add its topic before saving.`,
+        );
+      }
+      return prerequisite.id;
+    });
+    if (new Set(resolved).size !== resolved.length) {
+      throw new Error(`Topic "${topic.title}" contains a duplicate prerequisite.`);
+    }
+    if (topic.prerequisiteTitles.length === 0 && index > 0) {
+      resolved.push(flatTopics[index - 1].id);
+    }
+    if (resolved.length > SCHEMA_LIMITS.MAX_PREREQUISITES) {
+      throw new Error(`Topic "${topic.title}" exceeds the supported prerequisite limit.`);
+    }
+    return resolved;
+  });
+
   try {
     const roadmapRef = doc(db, 'roadmaps', roadmapId);
     const existingRoadmap = params.preserveTopicIds ? await getDoc(roadmapRef) : null;
@@ -371,28 +406,6 @@ export async function createRoadmapWithTopics(params: {
     const childWritesByTopic: Array<Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }>> = [];
 
     flatTopics.forEach((t, idx) => {
-      const resolvedPrereqs: string[] = [];
-      for (const pTitle of t.prerequisiteTitles) {
-        const matchedId = titleToId.get(pTitle.toLowerCase());
-        const prerequisite = flatTopics.find((candidate) => candidate.id === matchedId);
-        if (!matchedId || !prerequisite) {
-          throw new Error(`Prerequisite "${pTitle}" for "${t.title}" is not present in this roadmap.`);
-        }
-        if (matchedId === t.id || prerequisite.orderIndex >= t.orderIndex) {
-          throw new Error(`Prerequisite "${pTitle}" for "${t.title}" must be an earlier topic.`);
-        }
-        if (resolvedPrereqs.includes(matchedId)) {
-          throw new Error(`Topic "${t.title}" contains a duplicate prerequisite: "${pTitle}".`);
-        }
-        resolvedPrereqs.push(matchedId);
-      }
-      if (t.prerequisiteTitles.length === 0 && idx > 0) {
-        resolvedPrereqs.push(flatTopics[idx - 1].id);
-      }
-      if (resolvedPrereqs.length > SCHEMA_LIMITS.MAX_PREREQUISITES) {
-        throw new Error(`Topic "${t.title}" exceeds the supported prerequisite limit.`);
-      }
-
       const topicDoc: Record<string, unknown> = {
         id: t.id,
         userId: params.userId,
@@ -403,7 +416,7 @@ export async function createRoadmapWithTopics(params: {
         title: t.title,
         description: t.description,
         subtopics: t.subtopics,
-        prerequisites: resolvedPrereqs,
+        prerequisites: resolvedPrerequisites[idx],
         prerequisiteTitles: t.prerequisiteTitles,
         isPrerequisiteBridge: t.isPrerequisiteBridge,
         learningObjectives: t.learningObjectives,
@@ -413,9 +426,9 @@ export async function createRoadmapWithTopics(params: {
         passingScore: 70,
         bestScore: 0,
         attemptsCount: 0,
-        contentCached: Boolean(t.initialContent),
+        contentCached: false,
         ...(t.initialContent
-          ? { content: { ...t.initialContent, contentVersion: TOPIC_CONTENT_VERSION } }
+          ? { content: { ...t.initialContent, contentVersion: 0 } }
           : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -438,9 +451,9 @@ export async function createRoadmapWithTopics(params: {
             orderIndex: subIdx,
             title: sanitizeString(subTitle, SCHEMA_LIMITS.MAX_TOPIC_TITLE),
             status: subIdx === 0 ? 'current' : 'pending',
-            contentCached: Boolean(subContent),
+            contentCached: false,
             ...(subContent
-              ? { content: { ...subContent, contentVersion: TOPIC_CONTENT_VERSION } }
+              ? { content: { ...subContent, contentVersion: 0 } }
               : {}),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -801,7 +814,8 @@ export async function getRoadmapWithTopics(roadmapId: string): Promise<{ roadmap
       .map((d) => d.data() as Topic)
       .filter((t) => t.roadmapId === roadmapId)
       .sort((a, b) => a.orderIndex - b.orderIndex);
-    return { roadmap, topics };
+    const legacyResolution = resolveLegacyRoadmapPrerequisites(topics);
+    return { roadmap, topics: legacyResolution.topics };
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, `roadmaps/${roadmapId}`);
   }

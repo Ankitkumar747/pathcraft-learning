@@ -33,6 +33,10 @@ import type { ExtractedSyllabus } from '../types/models';
 import { formatFriendlyError } from '../utils/errorFormat';
 import { mapAcademicTemplateToSyllabus } from '../utils/roadmapTemplates';
 import { saveReviewedSyllabus } from '../utils/syllabusSave';
+import {
+  describePrerequisiteIssue,
+  normalizeRoadmapPrerequisites,
+} from '../utils/roadmapPrerequisites';
 
 const MAX_PDF_SIZE = 10 * 1024 * 1024;
 
@@ -52,6 +56,46 @@ function getSubtopicCount(syllabus: ExtractedSyllabus): number {
       total + unit.topics.reduce((topicTotal, topic) => topicTotal + topic.subtopics.length, 0),
     0
   );
+}
+
+function getOrderedSyllabusTopics(syllabus: ExtractedSyllabus) {
+  return [
+    ...syllabus.prerequisiteConcepts
+      .filter((prerequisite) => prerequisite.included),
+    ...syllabus.units.flatMap((unit) => unit.topics),
+  ];
+}
+
+function normalizeSyllabusPrerequisites(syllabus: ExtractedSyllabus): ExtractedSyllabus {
+  const prerequisiteTopics = syllabus.prerequisiteConcepts.filter(
+    (prerequisite) => prerequisite.included
+  );
+  const unitTopics = syllabus.units.flatMap((unit) => unit.topics);
+  const normalized = normalizeRoadmapPrerequisites([
+    { topics: [...prerequisiteTopics, ...unitTopics] },
+  ]);
+  const normalizedTopics = normalized.stages[0].topics;
+  const prerequisiteCount = prerequisiteTopics.length;
+  let topicIndex = 0;
+  const normalizedPrerequisites = syllabus.prerequisiteConcepts.map((prerequisite) => {
+    if (!prerequisite.included) return prerequisite;
+    return {
+      ...normalizedTopics[topicIndex++],
+      included: true,
+    };
+  });
+  const normalizedUnits = syllabus.units.map((unit) => ({
+    ...unit,
+    topics: unit.topics.map(() => normalizedTopics[topicIndex++]),
+  }));
+  if (topicIndex !== prerequisiteCount + unitTopics.length) {
+    throw new Error('Unable to normalize syllabus prerequisite order.');
+  }
+  return {
+    ...syllabus,
+    prerequisiteConcepts: normalizedPrerequisites,
+    units: normalizedUnits,
+  };
 }
 
 export function CreateSyllabusRoadmapPage() {
@@ -85,7 +129,9 @@ export function CreateSyllabusRoadmapPage() {
 
   useEffect(() => {
     if (!templateToLoad || templateToLoad.mode !== 'academic') return;
-    const mappedSyllabus = mapAcademicTemplateToSyllabus(templateToLoad);
+    const mappedSyllabus = normalizeSyllabusPrerequisites(
+      mapAcademicTemplateToSyllabus(templateToLoad)
+    );
     setSyllabusDraft((current) => ({
       ...current,
       subjectName: templateToLoad.subjectOrSkill,
@@ -198,7 +244,7 @@ export function CreateSyllabusRoadmapPage() {
         pdfMimeType: 'application/pdf',
       });
       const response = result.value;
-      const nextReview: ExtractedSyllabus = {
+      const nextReview = normalizeSyllabusPrerequisites({
         subjectName: response.subjectName || subjectName.trim(),
         units: (response.units || []).map((unit, unitIndex) => ({
           id: generateSafeId(`unit${unitIndex}`),
@@ -221,7 +267,7 @@ export function CreateSyllabusRoadmapPage() {
           learningObjectives: prerequisite.learningObjectives || [],
           included: true,
         })),
-      };
+      });
       setSyllabusDraft((current) => ({
         ...current,
         subjectName: nextReview.subjectName,
@@ -309,7 +355,12 @@ export function CreateSyllabusRoadmapPage() {
   const updateTopic = (
     unitId: string,
     topicId: string,
-    patch: Partial<{ title: string; description: string; subtopicsText: string }>
+    patch: Partial<{
+      title: string;
+      description: string;
+      subtopicsText: string;
+      prerequisiteTitlesText: string;
+    }>
   ) => {
     setSyllabusDraft((current) => {
       if (!current.reviewed) return current;
@@ -335,10 +386,41 @@ export function CreateSyllabusRoadmapPage() {
                           .filter(Boolean),
                       }
                     : {}),
+                  ...(patch.prerequisiteTitlesText !== undefined
+                    ? {
+                        prerequisiteTitles: patch.prerequisiteTitlesText
+                          .split(',')
+                          .map((title) => title.trim())
+                          .filter(Boolean),
+                      }
+                    : {}),
                 };
               }),
             };
           }),
+        },
+      };
+    });
+  };
+
+  const updatePrerequisiteConcepts = (prerequisiteId: string, value: string) => {
+    setSyllabusDraft((current) => {
+      if (!current.reviewed) return current;
+      return {
+        ...current,
+        reviewed: {
+          ...current.reviewed,
+          prerequisiteConcepts: current.reviewed.prerequisiteConcepts.map((prerequisite) =>
+            prerequisite.id === prerequisiteId
+              ? {
+                  ...prerequisite,
+                  prerequisiteTitles: value
+                    .split(',')
+                    .map((title) => title.trim())
+                    .filter(Boolean),
+                }
+              : prerequisite
+          ),
         },
       };
     });
@@ -490,6 +572,12 @@ export function CreateSyllabusRoadmapPage() {
         });
       });
 
+      const prerequisiteNormalization = normalizeRoadmapPrerequisites(stagesOrUnits);
+      if (prerequisiteNormalization.issues.length > 0) {
+        setError(describePrerequisiteIssue(prerequisiteNormalization.issues[0]));
+        return;
+      }
+
       const storagePath = getSyllabusStoragePath(user.uid, roadmapId);
       const result = await saveReviewedSyllabus({
         includePdf,
@@ -508,7 +596,7 @@ export function CreateSyllabusRoadmapPage() {
             skillLevel: 'Academic',
             syllabusFileName: includePdf ? pdfFile?.name : undefined,
             syllabusStoragePath,
-            stagesOrUnits,
+            stagesOrUnits: prerequisiteNormalization.stages,
           }),
       });
 
@@ -544,6 +632,9 @@ export function CreateSyllabusRoadmapPage() {
     saveIssue === 'upload' ||
     saveIssue === 'cleanup' ||
     (saveIssue === 'save' && inputMode === 'pdf' && Boolean(pdfFile));
+  const prerequisiteIssues = reviewed
+    ? normalizeRoadmapPrerequisites([{ topics: getOrderedSyllabusTopics(reviewed) }]).issues
+    : [];
 
   return (
     <DashboardLayout>
@@ -567,6 +658,20 @@ export function CreateSyllabusRoadmapPage() {
 
         {step === 'review' && reviewed ? (
           <section aria-labelledby="syllabus-review-title" className="space-y-4">
+            {prerequisiteIssues.length > 0 && (
+              <StatusMessage tone="warning">
+                <span className="font-medium">
+                  Review {prerequisiteIssues.length === 1 ? 'this prerequisite' : 'these prerequisites'} before saving.
+                </span>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  {prerequisiteIssues.map((issue, index) => (
+                    <li key={`${issue.topicTitle}-${issue.prerequisiteTitle}-${index}`}>
+                      {describePrerequisiteIssue(issue)}
+                    </li>
+                  ))}
+                </ul>
+              </StatusMessage>
+            )}
             <header className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
@@ -630,6 +735,28 @@ export function CreateSyllabusRoadmapPage() {
                           {prerequisite.description && (
                             <span className="mt-0.5 block text-xs text-zinc-600 dark:text-zinc-400">
                               {prerequisite.description}
+                            </span>
+                          )}
+                          {(prerequisite.prerequisiteTitles?.length || 0) > 0 && (
+                            <span className="mt-2 block">
+                              <label
+                                htmlFor={`bridge-prerequisites-${prerequisite.id}`}
+                                className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
+                              >
+                                Prerequisites (earlier topic titles, comma-separated)
+                              </label>
+                              <input
+                                id={`bridge-prerequisites-${prerequisite.id}`}
+                                type="text"
+                                value={prerequisite.prerequisiteTitles?.join(', ') || ''}
+                                onChange={(event) =>
+                                  updatePrerequisiteConcepts(prerequisite.id, event.target.value)
+                                }
+                                aria-invalid={prerequisiteIssues.some(
+                                  (issue) => issue.topicTitle === prerequisite.title
+                                )}
+                                className="min-h-9 w-full rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 text-xs text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                              />
                             </span>
                           )}
                         </span>
@@ -780,6 +907,30 @@ export function CreateSyllabusRoadmapPage() {
                                     className="w-full rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
                                   />
                                 </div>
+                                {(topic.prerequisiteTitles?.length || 0) > 0 && (
+                                  <div>
+                                    <label
+                                      htmlFor={`topic-prerequisites-${topic.id}`}
+                                      className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
+                                    >
+                                      Prerequisites (earlier topic titles, comma-separated)
+                                    </label>
+                                    <input
+                                      id={`topic-prerequisites-${topic.id}`}
+                                      type="text"
+                                      value={topic.prerequisiteTitles?.join(', ') || ''}
+                                      onChange={(event) =>
+                                        updateTopic(unit.id, topic.id, {
+                                          prerequisiteTitlesText: event.target.value,
+                                        })
+                                      }
+                                      aria-invalid={prerequisiteIssues.some(
+                                        (issue) => issue.topicTitle === topic.title
+                                      )}
+                                      className="min-h-9 w-full rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 text-xs text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                    />
+                                  </div>
+                                )}
                               </li>
                             ))}
                           </ol>
@@ -817,7 +968,7 @@ export function CreateSyllabusRoadmapPage() {
                 <Button
                   size="md"
                   variant="primary"
-                  disabled={saving || extracting}
+                  disabled={saving || extracting || prerequisiteIssues.length > 0}
                   onClick={() =>
                     void handleConfirmAndCreate(saveIssue === 'cleanup' ? false : undefined)
                   }

@@ -3,14 +3,20 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   CircleDot,
+  Code2,
+  Dumbbell,
   ExternalLink,
   FileText,
   Flag,
   Focus,
+  HelpCircle,
+  Lightbulb,
   Loader2,
   Lock,
+  MapPin,
   MessageSquare,
   PanelRight,
   RefreshCw,
@@ -21,6 +27,7 @@ import { DashboardLayout } from '../layouts/DashboardLayout';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../services/apiClient';
 import { TOPIC_CONTENT_VERSION } from '../constants/studyContent';
+import { isQualityTopicContent } from '../utils/topicContentQuality';
 import { getPrebuiltSubtopicResources } from '../data/prebuiltRoadmaps';
 import {
   ensureTopicSubtopics,
@@ -35,7 +42,7 @@ import {
 } from '../services/firestoreService';
 import type { LearningResource, Roadmap, Subtopic, Topic } from '../types/models';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
-import { LessonFrameworkContent } from '../components/LessonFrameworkContent';
+import { LessonCodeBlock } from '../components/LessonCodeBlock';
 import { LearningContextPanel } from '../components/LearningContextPanel';
 import type { LessonSectionNavigationItem } from '../components/LearningContextPanel';
 import { isValidHttpUrl } from '../utils/cn';
@@ -46,6 +53,45 @@ const QUICK_FEEDBACK_OPTIONS = [
   'Coding example video',
   'Official docs',
 ];
+
+const hasLessonText = (value: string | null | undefined): value is string =>
+  typeof value === 'string' && value.trim().length > 0;
+
+function LessonPrimarySection({
+  id,
+  number,
+  label,
+  title,
+  icon,
+  children,
+}: {
+  id: string;
+  number: string;
+  label: string;
+  title: string;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      id={id}
+      data-lesson-nav={`${number} — ${label}`}
+      className="lesson-section lesson-primary-section"
+      aria-labelledby={`${id}-heading`}
+    >
+      <header className="lesson-section-heading-row">
+        <span className="lesson-section-icon">{icon}</span>
+        <div>
+          <p className="lesson-section-label">{number} — {label}</p>
+          <h2 id={`${id}-heading`} className="lesson-section-heading">
+            {title}
+          </h2>
+        </div>
+      </header>
+      <div className="lesson-primary-section-content">{children}</div>
+    </section>
+  );
+}
 
 export function TopicLearningPage() {
   const { roadmapId, topicId, subtopicId } = useParams<{
@@ -195,6 +241,118 @@ export function TopicLearningPage() {
     );
   }, [subtopics, activeSubtopicId]);
   const subContent = activeSubtopic?.content;
+  const lessonContext = {
+    roadmapTitle: roadmap?.title,
+    roadmapMode: roadmap?.mode,
+    subjectOrSkill: roadmap?.subjectOrSkill || '',
+    skillLevel: roadmap?.skillLevel,
+    learningGoal: roadmap?.learningGoal,
+    preferredLanguage: roadmap?.preferredLanguage,
+    topicTitle: topic?.title || '',
+    subtopicTitle: activeSubtopic?.title,
+    subtopics: topic?.subtopics,
+    parentLearningObjectives: topic?.learningObjectives,
+  };
+  const currentLessonIsValid = useMemo(
+    () =>
+      Boolean(
+        roadmap &&
+          topic &&
+          activeSubtopic &&
+          subContent?.contentVersion === TOPIC_CONTENT_VERSION &&
+          isQualityTopicContent(subContent, lessonContext),
+      ),
+    [
+      roadmap?.title,
+      roadmap?.mode,
+      roadmap?.subjectOrSkill,
+      roadmap?.skillLevel,
+      roadmap?.learningGoal,
+      roadmap?.preferredLanguage,
+      topic?.title,
+      topic?.subtopics,
+      topic?.learningObjectives,
+      activeSubtopic?.title,
+      subContent,
+    ],
+  );
+  const lessonContent = currentLessonIsValid ? subContent : undefined;
+  const lesson = lessonContent?.lesson;
+  const overview = lessonContent?.overview;
+  const whyLearn = lessonContent?.whyLearn;
+  const applications = lessonContent?.realLifeApplications;
+  const studyMaterials = lessonContent?.studyMaterials;
+  const learningObjectives = lesson?.learningObjectives?.filter(hasLessonText) ?? [];
+  const prerequisites = lesson?.prerequisites?.filter(hasLessonText) ?? [];
+  const importantConcepts = overview?.importantConcepts?.filter(hasLessonText) ?? [];
+  const whyContentItems = [
+    { heading: 'The problem it solves', content: whyLearn?.problemItSolves },
+    { heading: 'Why it was needed', content: whyLearn?.whyItWasNeeded },
+    { heading: 'If it were missing', content: whyLearn?.whatIfMissing },
+    { heading: 'Why it matters', content: whyLearn?.importance },
+    { heading: 'Knowledge you gain', content: whyLearn?.knowledgeProvided },
+    { heading: 'How it supports your goal', content: whyLearn?.goalContribution },
+  ].filter(
+    (item): item is { heading: string; content: string } => hasLessonText(item.content),
+  );
+  const conceptSections = (lesson?.sections ?? []).filter(
+    (section) =>
+      section &&
+      (hasLessonText(section.title) ||
+        hasLessonText(section.explanation) ||
+        Boolean(section.steps?.some(hasLessonText)) ||
+        hasLessonText(section.formula) ||
+        Boolean(section.table?.headers?.length && section.table.rows?.length)),
+  );
+  const practicalExamples = (lessonContent?.practicalExamples?.examples ?? []).filter(
+    (example) =>
+      example &&
+      (hasLessonText(example.title) ||
+        hasLessonText(example.explanation) ||
+        hasLessonText(example.scenarioContext) ||
+        Boolean(example.workedSteps?.some(hasLessonText)) ||
+        hasLessonText(example.codeSnippet) ||
+        hasLessonText(example.codeExplanation) ||
+        hasLessonText(example.expectedOutput)),
+  );
+  const commonMistakes = (lesson?.commonMistakes ?? []).filter(
+    (item) =>
+      item &&
+      (hasLessonText(item.mistake) ||
+        hasLessonText(item.correction) ||
+        hasLessonText(item.explanation)),
+  );
+  const practiceExercises = (lessonContent?.practiceExercises ?? []).filter(
+    (exercise) =>
+      exercise &&
+      (hasLessonText(exercise.title) ||
+        hasLessonText(exercise.prompt) ||
+        hasLessonText(exercise.hint) ||
+        hasLessonText(exercise.sampleSolution)),
+  );
+  const useCases = applications?.useCases?.filter(hasLessonText) ?? [];
+  const dependentFutureTopics = whyLearn?.dependentFutureTopics?.filter(hasLessonText) ?? [];
+  const practicalTasks = topic?.practicalTasks?.filter(hasLessonText) ?? [];
+  const suggestedProjects = topic?.suggestedProjects?.filter(hasLessonText) ?? [];
+  const revisionPoints = studyMaterials?.revisionPoints?.filter(hasLessonText) ?? [];
+
+  const hasWhatContent = Boolean(
+    hasLessonText(overview?.curiosityHook) ||
+      hasLessonText(overview?.introduction) ||
+      hasLessonText(overview?.detailedExplanation) ||
+      importantConcepts.length,
+  );
+  const hasHowContent = Boolean(conceptSections.length || practicalExamples.length || commonMistakes.length);
+  const hasWhereContent = Boolean(
+    useCases.length ||
+      hasLessonText(applications?.industryApplications) ||
+      hasLessonText(applications?.projectExamples) ||
+      dependentFutureTopics.length,
+  );
+  const hasPracticeContent = Boolean(
+    practiceExercises.length || practicalTasks.length || suggestedProjects.length,
+  );
+  const hasTakeaways = Boolean(hasLessonText(studyMaterials?.topicNotes) || revisionPoints.length);
 
   const activeSubtopicIndex = activeSubtopic
     ? subtopics.findIndex((subtopic) => subtopic.id === activeSubtopic.id)
@@ -230,6 +388,9 @@ export function TopicLearningPage() {
       topicTitle: topic.title,
       subtopicTitle: activeSubtopic.title,
       subtopics: topic.subtopics,
+      skillLevel: roadmap.skillLevel,
+      learningGoal: roadmap.learningGoal || '',
+      preferredLanguage: roadmap.preferredLanguage || 'English',
       learningObjectives: topic.learningObjectives,
     };
 
@@ -237,7 +398,19 @@ export function TopicLearningPage() {
       if (
         !activeSubtopic.contentCached ||
         !activeSubtopic.content ||
-        activeSubtopic.content.contentVersion !== TOPIC_CONTENT_VERSION
+        activeSubtopic.content.contentVersion !== TOPIC_CONTENT_VERSION ||
+        !isQualityTopicContent(activeSubtopic.content, {
+          roadmapTitle: roadmap.title,
+          roadmapMode: roadmap.mode,
+          subjectOrSkill: roadmap.subjectOrSkill,
+          skillLevel: roadmap.skillLevel,
+          learningGoal: roadmap.learningGoal,
+          preferredLanguage: roadmap.preferredLanguage,
+          topicTitle: topic.title,
+          subtopicTitle: activeSubtopic.title,
+          subtopics: topic.subtopics,
+          parentLearningObjectives: topic.learningObjectives,
+        })
       ) {
         setGeneratingContent(true);
         setError(null);
@@ -329,6 +502,9 @@ export function TopicLearningPage() {
     activeSubtopic?.content?.contentVersion,
     topic?.id,
     roadmap?.id,
+    roadmap?.skillLevel,
+    roadmap?.learningGoal,
+    roadmap?.preferredLanguage,
     user?.uid,
   ]);
 
@@ -466,6 +642,9 @@ export function TopicLearningPage() {
         topicTitle: topic.title,
         subtopicTitle: activeSubtopic.title,
         subtopics: topic.subtopics,
+        skillLevel: roadmap.skillLevel,
+        learningGoal: roadmap.learningGoal || '',
+        preferredLanguage: roadmap.preferredLanguage || 'English',
         learningObjectives: topic.learningObjectives,
       }, { bypassCache: true });
       const generated = result.value;
@@ -697,12 +876,14 @@ export function TopicLearningPage() {
                 type="button"
                 disabled={generatingContent}
                 onClick={() => void handleRegenerateSubtopicLesson()}
-                aria-label="Rewrite lesson in Basic English"
-                title="Rewrite in Basic English"
+                aria-label={currentLessonIsValid ? 'Regenerate lesson' : 'Retry lesson generation'}
+                title={currentLessonIsValid ? 'Regenerate lesson' : 'Retry lesson generation'}
                 className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${generatingContent ? 'animate-spin' : ''}`} />
-                <span className="hidden xl:inline">Rewrite Content</span>
+                <span className="hidden xl:inline">
+                  {currentLessonIsValid ? 'Refresh lesson' : 'Retry lesson'}
+                </span>
               </button>
             )}
                 {topic.status !== 'locked' && (
@@ -770,7 +951,10 @@ export function TopicLearningPage() {
       ) : (
         <div className="learning-article-container">
           {error && (
-            <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
+            <div
+              role="alert"
+              className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300"
+            >
               {error}
             </div>
           )}
@@ -814,19 +998,26 @@ export function TopicLearningPage() {
                     )}
                   </p>
                 </div>
-                <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-[32px]">
-                  {activeSubtopic.title}
-                </h1>
-                {topic.description && (
-                  <p className="lesson-header-description whitespace-pre-line">
-                    {topic.description}
-                  </p>
-                )}
-                {topic.learningObjectives?.length > 0 && (
+                <div>
+                  <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-[32px]">
+                    {lesson
+                      ? lesson.title
+                      : activeSubtopic.title}
+                  </h1>
+                  {hasLessonText(lesson?.description) && (
+                    <p className="lesson-header-description">{lesson.description}</p>
+                  )}
+                  {prerequisites.length > 0 && (
+                    <p className="lesson-prerequisites">
+                      <strong>Before you begin:</strong> {prerequisites.join('; ')}
+                    </p>
+                  )}
+                </div>
+                {learningObjectives.length > 0 && (
                   <div className="lesson-header-objectives">
                     <h2>Learning objectives</h2>
                     <ul className="lesson-objectives-list">
-                      {topic.learningObjectives.map((objective, index) => (
+                      {learningObjectives.map((objective, index) => (
                         <li key={index}>
                           <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-indigo-500" aria-hidden="true" />
                           <span>{objective}</span>
@@ -841,21 +1032,324 @@ export function TopicLearningPage() {
                 <div role="status" className="flex items-center gap-3 py-8 text-sm text-slate-600 dark:text-slate-300">
                   <Loader2 className="w-6 h-6 text-blue-700 dark:text-blue-400 animate-spin mx-auto" />
                   <p>
-                    Writing simple notes for &ldquo;{activeSubtopic.title}&rdquo;...
+                    Preparing the lesson for &ldquo;{activeSubtopic.title}&rdquo;...
                   </p>
                 </div>
-              ) : subContent ? (
-                <LessonFrameworkContent
-                  content={subContent}
-                  topic={topic}
-                  lessonId={activeSubtopic.id}
-                  openHints={openHints}
-                  openSolutions={openSolutions}
-                  onToggleHint={(index) => setOpenHints((prev) => ({ ...prev, [index]: !prev[index] }))}
-                  onToggleSolution={(index) => setOpenSolutions((prev) => ({ ...prev, [index]: !prev[index] }))}
-                />
-              ) : null}
+              ) : currentLessonIsValid && lesson ? (
+                <article className="lesson-reading lesson-article">
+                  {hasWhatContent && (
+                    <LessonPrimarySection
+                      id={getLessonSectionId('what')}
+                      number="01"
+                      label="WHAT"
+                      title="Conceptual understanding"
+                      icon={<BookOpen className="h-4 w-4" aria-hidden="true" />}
+                    >
+                      {hasLessonText(overview?.curiosityHook) && (
+                        <blockquote className="lesson-question-callout">
+                          <p>{overview.curiosityHook}</p>
+                        </blockquote>
+                      )}
+                      {hasLessonText(overview?.introduction) && (
+                        <p className="whitespace-pre-line">{overview.introduction}</p>
+                      )}
+                      {hasLessonText(overview?.detailedExplanation) && (
+                        <div className="lesson-content-block">
+                          <h3 className="lesson-subsection-heading">Detailed explanation</h3>
+                          <p className="whitespace-pre-line">{overview.detailedExplanation}</p>
+                        </div>
+                      )}
+                      {importantConcepts.length > 0 && (
+                        <div className="lesson-content-block">
+                          <h3 className="lesson-subsection-heading">Fundamental concepts</h3>
+                          <ul className="lesson-concept-list">
+                            {importantConcepts.map((concept, index) => (
+                              <li key={index}>{concept}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </LessonPrimarySection>
+                  )}
 
+                  {whyContentItems.length > 0 && (
+                    <LessonPrimarySection
+                      id={getLessonSectionId('why')}
+                      number="02"
+                      label="WHY"
+                      title="Problem and motivation"
+                      icon={<Lightbulb className="h-4 w-4" aria-hidden="true" />}
+                    >
+                      <div className="lesson-why-list">
+                        {whyContentItems.map((item) => (
+                          <div key={item.heading} className="lesson-why-item">
+                            <div>
+                              <h3>{item.heading}</h3>
+                              <p className="whitespace-pre-line">{item.content}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </LessonPrimarySection>
+                  )}
+
+                  {hasHowContent && (
+                    <LessonPrimarySection
+                      id={getLessonSectionId('how')}
+                      number="03"
+                      label="HOW"
+                      title="Working, implementation and examples"
+                      icon={<Code2 className="h-4 w-4" aria-hidden="true" />}
+                    >
+                      {conceptSections.length > 0 && (
+                        <div className="lesson-concept-sections">
+                          {conceptSections.map((section, index) => (
+                            <div key={`${section.title}-${index}`} className="lesson-concept-section">
+                              {hasLessonText(section.title) && <h3>{section.title}</h3>}
+                              {hasLessonText(section.explanation) && (
+                                <p className="whitespace-pre-line">{section.explanation}</p>
+                              )}
+                              {section.steps?.some(hasLessonText) && (
+                                <ol>
+                                  {section.steps.filter(hasLessonText).map((step, stepIndex) => (
+                                    <li key={stepIndex}>{step}</li>
+                                  ))}
+                                </ol>
+                              )}
+                              {hasLessonText(section.formula) && (
+                                <div className="lesson-formula">
+                                  <code>{section.formula}</code>
+                                </div>
+                              )}
+                              {section.table?.headers?.length && section.table.rows?.length ? (
+                                <div className="lesson-table-scroll" role="region" aria-label={`${section.title || 'Lesson'} table`} tabIndex={0}>
+                                  <table>
+                                    <thead>
+                                      <tr>
+                                        {section.table.headers.map((header, headerIndex) => (
+                                          <th key={headerIndex} scope="col">{header}</th>
+                                        ))}
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {section.table.rows.map((row, rowIndex) => (
+                                        <tr key={rowIndex}>
+                                          {row.map((cell, cellIndex) => (
+                                            <td key={cellIndex}>{cell}</td>
+                                          ))}
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              ) : null}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {practicalExamples.length > 0 && (
+                        <div className="lesson-how-group">
+                          <h3 className="lesson-subsection-heading">Practical examples</h3>
+                          {practicalExamples.map((example, index) => (
+                            <div key={`${example.title}-${index}`} className="lesson-example">
+                              {hasLessonText(example.title) && <h4>{example.title}</h4>}
+                              {hasLessonText(example.explanation) && (
+                                <p className="whitespace-pre-line">{example.explanation}</p>
+                              )}
+                              {hasLessonText(example.scenarioContext) && (
+                                <p className="lesson-scenario whitespace-pre-line">{example.scenarioContext}</p>
+                              )}
+                              {example.workedSteps?.some(hasLessonText) && (
+                                <ol className="lesson-worked-steps">
+                                  {example.workedSteps.filter(hasLessonText).map((step, stepIndex) => (
+                                    <li key={stepIndex}>{step}</li>
+                                  ))}
+                                </ol>
+                              )}
+                              {hasLessonText(example.codeSnippet) && (
+                                <LessonCodeBlock
+                                  code={example.codeSnippet}
+                                  language={example.codeLanguage}
+                                  title={example.title}
+                                />
+                              )}
+                              {hasLessonText(example.codeExplanation) && (
+                                <p className="whitespace-pre-line">{example.codeExplanation}</p>
+                              )}
+                              {hasLessonText(example.expectedOutput) && (
+                                <div className="lesson-expected-output">
+                                  <span>Expected output</span>
+                                  <pre>{example.expectedOutput}</pre>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {commonMistakes.length > 0 && (
+                        <div className="lesson-how-group">
+                          <h3 className="lesson-subsection-heading">Common mistakes</h3>
+                          <ul className="lesson-mistakes">
+                            {commonMistakes.map((item, index) => (
+                              <li key={index}>
+                                {hasLessonText(item.mistake) && <p><strong>Common mistake:</strong> {item.mistake}</p>}
+                                {hasLessonText(item.correction) && <p><strong>Correction:</strong> {item.correction}</p>}
+                                {hasLessonText(item.explanation) && <p>{item.explanation}</p>}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </LessonPrimarySection>
+                  )}
+
+                  {hasWhereContent && (
+                    <LessonPrimarySection
+                      id={getLessonSectionId('where')}
+                      number="04"
+                      label="WHERE"
+                      title="Real-world and industry applications"
+                      icon={<MapPin className="h-4 w-4" aria-hidden="true" />}
+                    >
+                      {useCases.length > 0 && (
+                        <div className="lesson-content-block">
+                          <h3 className="lesson-subsection-heading">Real-world use cases</h3>
+                          <ul className="lesson-use-cases">
+                            {useCases.map((useCase, index) => <li key={index}>{useCase}</li>)}
+                          </ul>
+                        </div>
+                      )}
+                      {hasLessonText(applications?.industryApplications) && (
+                        <div className="lesson-content-block">
+                          <h3 className="lesson-subsection-heading">Industry applications</h3>
+                          <p className="whitespace-pre-line">{applications.industryApplications}</p>
+                        </div>
+                      )}
+                      {hasLessonText(applications?.projectExamples) && (
+                        <div className="lesson-content-block">
+                          <h3 className="lesson-subsection-heading">Real-world projects</h3>
+                          <p className="whitespace-pre-line">{applications.projectExamples}</p>
+                        </div>
+                      )}
+                      {dependentFutureTopics.length > 0 && (
+                        <div className="lesson-content-block">
+                          <h3 className="lesson-subsection-heading">Topics this prepares you for</h3>
+                          <ul className="lesson-use-cases">
+                            {dependentFutureTopics.map((futureTopic, index) => (
+                              <li key={index}>{futureTopic}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </LessonPrimarySection>
+                  )}
+
+                  {hasPracticeContent && (
+                    <LessonPrimarySection
+                      id={getLessonSectionId('practice')}
+                      number="05"
+                      label="PRACTICE"
+                      title="Exercises and knowledge check"
+                      icon={<Dumbbell className="h-4 w-4" aria-hidden="true" />}
+                    >
+                      {practiceExercises.length > 0 && (
+                        <div className="lesson-practice-list">
+                          {practiceExercises.map((exercise, index) => (
+                            <article key={index} className="lesson-practice-item">
+                              {hasLessonText(exercise.title) && <h3>{exercise.title}</h3>}
+                              {hasLessonText(exercise.prompt) && (
+                                <p className="font-medium text-zinc-800 dark:text-zinc-100 whitespace-pre-line">
+                                  {exercise.prompt}
+                                </p>
+                              )}
+                              {(hasLessonText(exercise.hint) || hasLessonText(exercise.sampleSolution)) && (
+                                <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+                                  {hasLessonText(exercise.hint) && (
+                                    <button
+                                      type="button"
+                                      aria-expanded={Boolean(openHints[index])}
+                                      onClick={() => setOpenHints((prev) => ({ ...prev, [index]: !prev[index] }))}
+                                      className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-indigo-300"
+                                    >
+                                      <HelpCircle aria-hidden="true" className="h-3.5 w-3.5" />
+                                      {openHints[index] ? 'Hide hint' : 'Show hint'}
+                                    </button>
+                                  )}
+                                  {hasLessonText(exercise.sampleSolution) && (
+                                    <button
+                                      type="button"
+                                      aria-expanded={Boolean(openSolutions[index])}
+                                      onClick={() =>
+                                        setOpenSolutions((prev) => ({ ...prev, [index]: !prev[index] }))
+                                      }
+                                      className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-zinc-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-zinc-300"
+                                    >
+                                      <BookOpen aria-hidden="true" className="h-3.5 w-3.5" />
+                                      {openSolutions[index] ? 'Hide solution' : 'Show solution'}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                              {openHints[index] && hasLessonText(exercise.hint) && (
+                                <p className="mt-3 whitespace-pre-line text-sm">
+                                  <strong>Hint:</strong> {exercise.hint}
+                                </p>
+                              )}
+                              {openSolutions[index] && hasLessonText(exercise.sampleSolution) && (
+                                <p className="mt-3 whitespace-pre-line text-sm">
+                                  <strong>Solution:</strong> {exercise.sampleSolution}
+                                </p>
+                              )}
+                            </article>
+                          ))}
+                        </div>
+                      )}
+
+                      {practicalTasks.length > 0 && (
+                        <div className="lesson-content-block">
+                          <h3 className="lesson-subsection-heading">Practical tasks</h3>
+                          <ul className="lesson-task-list">
+                            {practicalTasks.map((task, index) => <li key={index}><span>{task}</span></li>)}
+                          </ul>
+                        </div>
+                      )}
+                      {suggestedProjects.length > 0 && (
+                        <div className="lesson-content-block">
+                          <h3 className="lesson-subsection-heading">Suggested projects</h3>
+                          <ul className="lesson-project-list">
+                            {suggestedProjects.map((project, index) => (
+                              <li key={index}><span>{project}</span></li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </LessonPrimarySection>
+                  )}
+
+                  {hasTakeaways && (
+                    <section
+                      id={getLessonSectionId('takeaways')}
+                      data-lesson-nav="Key takeaways"
+                      className="lesson-section lesson-takeaways"
+                      aria-labelledby={getLessonSectionId('takeaways-heading')}
+                    >
+                      <h2 id={getLessonSectionId('takeaways-heading')} className="lesson-section-heading">
+                        Key takeaways
+                      </h2>
+                      {hasLessonText(studyMaterials?.topicNotes) && (
+                        <p className="lesson-revision-note whitespace-pre-line">{studyMaterials.topicNotes}</p>
+                      )}
+                      {revisionPoints.length > 0 && (
+                        <ul className="lesson-revision-list">
+                          {revisionPoints.map((point, index) => <li key={index}><span>{point}</span></li>)}
+                        </ul>
+                      )}
+                    </section>
+                  )}
+                </article>
+              ) : null}
               {/* Study Resources (YouTube & Official Docs) */}
               <section
                 id={getLessonSectionId('resources')}

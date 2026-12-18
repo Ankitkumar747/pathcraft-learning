@@ -180,6 +180,9 @@ export function getRequestValidationFailure(
         'subtopicTitle',
         'subtopics',
         'learningObjectives',
+        'skillLevel',
+        'learningGoal',
+        'preferredLanguage',
       ]) &&
         isOptionalString(body, 'roadmapTitle', 160) &&
         ['skill', 'academic'].includes(String(body.roadmapMode)) &&
@@ -187,9 +190,12 @@ export function getRequestValidationFailure(
         isString(body.topicTitle, 1, 200) &&
         isOptionalString(body, 'subtopicTitle', 180) &&
         isStringArray(body.subtopics, 12, 180) &&
-        isStringArray(body.learningObjectives, 12, 240)
+        isStringArray(body.learningObjectives, 12, 240) &&
+        isOptionalString(body, 'skillLevel', 40) &&
+        isOptionalString(body, 'learningGoal', 240) &&
+        isOptionalString(body, 'preferredLanguage', 80)
         ? null
-        : invalid('Provide valid topic details, learning context, and bounded subtopic lists.');
+        : invalid('Provide valid topic details, learner preferences, and bounded subtopic lists.');
 
     case 'topic-resources':
       return hasOnlyKeys(body, [

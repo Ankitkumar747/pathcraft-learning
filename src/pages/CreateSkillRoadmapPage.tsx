@@ -23,6 +23,10 @@ import { apiClient, type GeneratedSkillRoadmapResponse } from '../services/apiCl
 import { adminSaveRoadmapTemplate, createRoadmapWithTopics } from '../services/firestoreService';
 import { generateSafeId } from '../firebase/schemaConstants';
 import { formatFriendlyError } from '../utils/errorFormat';
+import {
+  describePrerequisiteIssue,
+  normalizeRoadmapPrerequisites,
+} from '../utils/roadmapPrerequisites';
 
 const POPULAR_SKILLS = [
   'Frontend Development',
@@ -81,6 +85,41 @@ export function CreateSkillRoadmapPage() {
     setTemplateSavedMessage(null);
   };
 
+  const updateTopicPrerequisites = (
+    stageIndex: number,
+    topicIndex: number,
+    value: string
+  ) => {
+    setSkillDraft((current) => {
+      if (!current.preview) return current;
+      return {
+        ...current,
+        preview: {
+          ...current.preview,
+          stages: current.preview.stages.map((stage, currentStageIndex) =>
+            currentStageIndex !== stageIndex
+              ? stage
+              : {
+                  ...stage,
+                  topics: stage.topics.map((topic, currentTopicIndex) =>
+                    currentTopicIndex !== topicIndex
+                      ? topic
+                      : {
+                          ...topic,
+                          prerequisiteTopicTitles: value
+                            .split(',')
+                            .map((title) => title.trim())
+                            .filter(Boolean),
+                        }
+                  ),
+                }
+          ),
+        },
+      };
+    });
+    setError(null);
+  };
+
   const generateRoadmap = async () => {
     if (!skill.trim() || generating) return;
     setError(null);
@@ -135,6 +174,11 @@ export function CreateSkillRoadmapPage() {
   const handleSaveAndStart = async () => {
     if (!user || !preview || saving) return;
     setError(null);
+    const prerequisiteValidation = normalizeRoadmapPrerequisites(preview.stages);
+    if (prerequisiteValidation.issues.length > 0) {
+      setError(describePrerequisiteIssue(prerequisiteValidation.issues[0]));
+      return;
+    }
     setSaving(true);
     try {
       const roadmapId = await createRoadmapWithTopics({
@@ -159,6 +203,11 @@ export function CreateSkillRoadmapPage() {
   const handleSaveAsSharedTemplate = async () => {
     if (!isAdmin || !preview || savingTemplate) return;
     setError(null);
+    const prerequisiteValidation = normalizeRoadmapPrerequisites(preview.stages);
+    if (prerequisiteValidation.issues.length > 0) {
+      setError(describePrerequisiteIssue(prerequisiteValidation.issues[0]));
+      return;
+    }
     setSavingTemplate(true);
     try {
       const stagesOrUnits = buildStages(preview);
@@ -184,6 +233,9 @@ export function CreateSkillRoadmapPage() {
   };
 
   const topicCount = preview?.stages.reduce((total, stage) => total + stage.topics.length, 0) || 0;
+  const prerequisiteIssues = preview
+    ? normalizeRoadmapPrerequisites(preview.stages).issues
+    : [];
   const popularSkills = showAllSkills ? POPULAR_SKILLS : POPULAR_SKILLS.slice(0, 6);
 
   return (
@@ -209,6 +261,20 @@ export function CreateSkillRoadmapPage() {
 
         {step === 'review' && preview ? (
           <section aria-labelledby="generated-roadmap-title" className="space-y-4">
+            {prerequisiteIssues.length > 0 && (
+              <StatusMessage tone="warning">
+                <span className="font-medium">
+                  Review {prerequisiteIssues.length === 1 ? 'this prerequisite' : 'these prerequisites'} before saving.
+                </span>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  {prerequisiteIssues.map((issue, index) => (
+                    <li key={`${issue.topicTitle}-${issue.prerequisiteTitle}-${index}`}>
+                      {describePrerequisiteIssue(issue)}
+                    </li>
+                  ))}
+                </ul>
+              </StatusMessage>
+            )}
             <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
               <div className="flex flex-col gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-800 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
@@ -269,6 +335,28 @@ export function CreateSkillRoadmapPage() {
                                 {topic.subtopics.join(' · ')}
                               </p>
                             )}
+                            {topic.prerequisiteTopicTitles.length > 0 && (
+                              <div className="mt-2">
+                                <label
+                                  htmlFor={`skill-prerequisites-${stageIndex}-${topicIndex}`}
+                                  className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
+                                >
+                                  Prerequisites (earlier topic titles, comma-separated)
+                                </label>
+                                <input
+                                  id={`skill-prerequisites-${stageIndex}-${topicIndex}`}
+                                  type="text"
+                                  value={topic.prerequisiteTopicTitles.join(', ')}
+                                  onChange={(event) =>
+                                    updateTopicPrerequisites(stageIndex, topicIndex, event.target.value)
+                                  }
+                                  aria-invalid={prerequisiteIssues.some(
+                                    (issue) => issue.topicTitle === topic.title
+                                  )}
+                                  className="min-h-9 w-full rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 text-xs text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                />
+                              </div>
+                            )}
                           </article>
                         ))}
                       </div>
@@ -299,7 +387,7 @@ export function CreateSkillRoadmapPage() {
                   <Button
                     size="sm"
                     variant="secondary"
-                    disabled={savingTemplate}
+                    disabled={savingTemplate || prerequisiteIssues.length > 0}
                     onClick={() => void handleSaveAsSharedTemplate()}
                     leadingIcon={
                       savingTemplate ? (
@@ -315,7 +403,7 @@ export function CreateSkillRoadmapPage() {
                 <Button
                   size="md"
                   variant="primary"
-                  disabled={saving || generating}
+                  disabled={saving || generating || prerequisiteIssues.length > 0}
                   onClick={() => void handleSaveAndStart()}
                   leadingIcon={
                     saving ? (

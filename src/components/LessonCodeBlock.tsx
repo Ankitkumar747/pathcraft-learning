@@ -1,7 +1,22 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Check, Copy } from 'lucide-react';
 
-type CodeLanguage = 'html' | 'javascript' | 'typescript' | 'python' | 'css' | 'sql' | 'code';
+type CodeLanguage =
+  | 'html'
+  | 'javascript'
+  | 'typescript'
+  | 'python'
+  | 'css'
+  | 'sql'
+  | 'kotlin'
+  | 'java'
+  | 'c'
+  | 'cpp'
+  | 'csharp'
+  | 'go'
+  | 'rust'
+  | 'pseudocode'
+  | 'code';
 
 const KEYWORDS: Record<CodeLanguage, string[]> = {
   html: ['doctype'],
@@ -32,14 +47,68 @@ const KEYWORDS: Record<CodeLanguage, string[]> = {
     'insert', 'into', 'join', 'limit', 'not', 'null', 'on', 'or', 'order', 'select',
     'set', 'table', 'update', 'values', 'where',
   ],
+  kotlin: [
+    'as', 'break', 'class', 'continue', 'do', 'else', 'false', 'for', 'fun', 'if', 'in',
+    'interface', 'is', 'null', 'object', 'package', 'return', 'super', 'this', 'throw',
+    'true', 'try', 'typealias', 'val', 'var', 'when', 'while',
+  ],
+  java: [
+    'abstract', 'boolean', 'break', 'case', 'catch', 'char', 'class', 'continue', 'default',
+    'do', 'double', 'else', 'extends', 'false', 'final', 'finally', 'float', 'for', 'if',
+    'implements', 'import', 'int', 'interface', 'long', 'new', 'null', 'package', 'private',
+    'protected', 'public', 'return', 'static', 'super', 'switch', 'this', 'throw', 'throws',
+    'true', 'try', 'void', 'while',
+  ],
+  c: [
+    'auto', 'break', 'case', 'char', 'const', 'continue', 'default', 'do', 'double', 'else',
+    'enum', 'extern', 'float', 'for', 'if', 'include', 'int', 'long', 'register', 'return',
+    'short', 'signed', 'sizeof', 'static', 'struct', 'switch', 'typedef', 'union', 'unsigned',
+    'void', 'volatile', 'while',
+  ],
+  cpp: [
+    'auto', 'bool', 'break', 'case', 'catch', 'char', 'class', 'const', 'continue', 'default',
+    'delete', 'do', 'double', 'else', 'enum', 'false', 'float', 'for', 'if', 'include', 'int',
+    'namespace', 'new', 'nullptr', 'private', 'protected', 'public', 'return', 'short', 'signed',
+    'sizeof', 'static', 'std', 'struct', 'switch', 'template', 'this', 'throw', 'true', 'try',
+    'using', 'void', 'while',
+  ],
+  csharp: [
+    'abstract', 'bool', 'break', 'byte', 'case', 'catch', 'char', 'class', 'const', 'continue',
+    'decimal', 'default', 'do', 'double', 'else', 'enum', 'false', 'finally', 'float', 'for',
+    'if', 'int', 'interface', 'internal', 'long', 'namespace', 'new', 'null', 'private',
+    'protected', 'public', 'return', 'short', 'static', 'string', 'switch', 'this', 'throw',
+    'true', 'try', 'using', 'var', 'void', 'while',
+  ],
+  go: [
+    'break', 'case', 'chan', 'const', 'continue', 'default', 'defer', 'else', 'fallthrough',
+    'for', 'func', 'go', 'goto', 'if', 'import', 'interface', 'map', 'package', 'range',
+    'return', 'select', 'struct', 'switch', 'type', 'var',
+  ],
+  rust: [
+    'as', 'async', 'await', 'break', 'const', 'continue', 'crate', 'else', 'enum', 'false',
+    'fn', 'for', 'if', 'impl', 'in', 'let', 'loop', 'match', 'mod', 'move', 'mut', 'pub',
+    'ref', 'return', 'self', 'Self', 'static', 'struct', 'super', 'trait', 'true', 'type',
+    'use', 'where', 'while',
+  ],
+  pseudocode: [
+    'and', 'else', 'end', 'false', 'for', 'function', 'if', 'in', 'not', 'or', 'print',
+    'repeat', 'return', 'then', 'true', 'until', 'while',
+  ],
   code: [],
 };
 
 function detectLanguage(code: string): CodeLanguage {
   if (/<\s*!doctype|<\/?[a-z][\w:-]*[\s>]/i.test(code)) return 'html';
+  if (/\bfun\s+\w+|\b(?:val|var)\s+\w+\s*=|println\s*\(/.test(code)) return 'kotlin';
+  if (/\bpublic\s+class\b|\bSystem\.out\.print/.test(code)) return 'java';
+  if (/#include\s*<[^>]+>/.test(code)) return 'cpp';
+  if (/\busing\s+System\b|\bConsole\.Write/.test(code)) return 'csharp';
+  if (/\bpackage\s+main\b|\bfunc\s+\w+/.test(code)) return 'go';
+  if (/\bfn\s+main\s*\(|\blet\s+mut\b/.test(code)) return 'rust';
   if (/^\s*(from\s+\w+\s+import|import\s+\w+|def\s+\w+\s*\(|class\s+\w+\s*[:(])/m.test(code)) {
     return 'python';
   }
+  if (/^\s*#include\s+<stdio\.h>/.test(code) || /\bprintf\s*\(/.test(code)) return 'c';
   if (/\b(select|insert\s+into|update\s+\w+\s+set|create\s+table|delete\s+from)\b/i.test(code)) {
     return 'sql';
   }
@@ -116,12 +185,63 @@ function tokenize(code: string, language: CodeLanguage) {
 
 interface LessonCodeBlockProps {
   code: string;
+  language?: string;
   title?: string;
 }
 
-export function LessonCodeBlock({ code, title }: LessonCodeBlockProps) {
+function declaredLanguage(language?: string): CodeLanguage | null {
+  const normalized = language?.trim().toLocaleLowerCase().replace(/[\s_-]+/g, '');
+  const aliases: Record<string, CodeLanguage> = {
+    html: 'html',
+    javascript: 'javascript',
+    js: 'javascript',
+    typescript: 'typescript',
+    ts: 'typescript',
+    python: 'python',
+    css: 'css',
+    sql: 'sql',
+    kotlin: 'kotlin',
+    java: 'java',
+    c: 'c',
+    'c++': 'cpp',
+    cpp: 'cpp',
+    'c#': 'csharp',
+    csharp: 'csharp',
+    go: 'go',
+    golang: 'go',
+    rust: 'rust',
+    pseudocode: 'pseudocode',
+  };
+  return normalized ? aliases[normalized] || null : null;
+}
+
+function getLanguageLabel(language: CodeLanguage): string {
+  const labels: Record<CodeLanguage, string> = {
+    html: 'HTML',
+    javascript: 'JavaScript',
+    typescript: 'TypeScript',
+    python: 'Python',
+    css: 'CSS',
+    sql: 'SQL',
+    kotlin: 'Kotlin',
+    java: 'Java',
+    c: 'C',
+    cpp: 'C++',
+    csharp: 'C#',
+    go: 'Go',
+    rust: 'Rust',
+    pseudocode: 'Pseudocode',
+    code: 'Code',
+  };
+  return labels[language];
+}
+
+export function LessonCodeBlock({ code, language: declaredLanguageName, title }: LessonCodeBlockProps) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
-  const language = useMemo(() => detectLanguage(code), [code]);
+  const language = useMemo(
+    () => declaredLanguage(declaredLanguageName) || detectLanguage(code),
+    [code, declaredLanguageName]
+  );
   const tokens = useMemo(() => tokenize(code, language), [code, language]);
   const lineCount = useMemo(() => code.split('\n').length, [code]);
 
@@ -143,7 +263,7 @@ export function LessonCodeBlock({ code, title }: LessonCodeBlockProps) {
     <div className="lesson-code">
       <div className="lesson-code-toolbar">
         <div className="min-w-0">
-          <span className="lesson-code-language">{language}</span>
+          <span className="lesson-code-language">{getLanguageLabel(language)}</span>
           {title && <span className="lesson-code-title">{title}</span>}
         </div>
         <button

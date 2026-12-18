@@ -55,14 +55,14 @@
   --radius-xl: 0.875rem;
   --radius-2xl: 0.875rem;
   --radius-3xl: 0.875rem;
+  --font-sans: 'Google Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Google Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
-
-
 
 @layer base {
   :root {
-    --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-display: 'Google Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-sans: 'Google Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-mono: 'SFMono-Regular', Consolas, monospace;
     --app-background: #f8fafc;
     --app-surface: #ffffff;
@@ -779,7 +779,7 @@ textarea:focus-visible {
 
 .lesson-reading {
   width: 100%;
-  max-width: none;
+  max-width: 78ch;
   font-family: var(--font-sans);
 }
 
@@ -788,9 +788,140 @@ textarea:focus-visible {
   color: var(--app-text);
 }
 
+.lesson-introduction {
+  padding: 0.75rem 0 1.25rem;
+}
+
+.lesson-introduction h2 {
+  color: var(--app-text);
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+
+.lesson-introduction p,
+.lesson-motivation {
+  margin-top: 0.75rem;
+  color: var(--app-muted);
+  font-size: 1.05rem;
+  line-height: 1.8;
+}
+
 .lesson-article h3 {
   font-size: 1rem;
   line-height: 1.45;
+}
+
+.lesson-concept-sections {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.lesson-concept-section h3,
+.lesson-example h3,
+.lesson-practice-item h3 {
+  margin-bottom: 0.5rem;
+  color: var(--app-text);
+  font-weight: 650;
+}
+
+.lesson-concept-section ol,
+.lesson-worked-steps {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.8rem 0 0;
+  padding-left: 1.4rem;
+  list-style: decimal;
+}
+
+.lesson-concept-section li,
+.lesson-worked-steps li {
+  padding-left: 0.2rem;
+}
+
+.lesson-formula {
+  overflow-x: auto;
+  margin-top: 0.85rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.5rem;
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+  font-family: var(--font-mono);
+}
+
+.lesson-table-scroll {
+  max-width: 100%;
+  margin-top: 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--app-border);
+  border-radius: 0.6rem;
+  overscroll-behavior-inline: contain;
+}
+
+.lesson-table-scroll table {
+  width: 100%;
+  min-width: 32rem;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.lesson-table-scroll th,
+.lesson-table-scroll td {
+  padding: 0.7rem 0.85rem;
+  border-bottom: 1px solid var(--app-border);
+  vertical-align: top;
+}
+
+.lesson-table-scroll th {
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.lesson-table-scroll td {
+  color: var(--app-muted);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.lesson-motivation {
+  margin-top: 1rem;
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--app-primary);
+}
+
+.lesson-use-cases {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+
+.lesson-mistakes {
+  display: grid;
+  gap: 0.85rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lesson-mistakes li {
+  padding: 0.9rem 1rem;
+  border-left: 3px solid #d97706;
+  background: color-mix(in srgb, #d97706 7%, var(--app-surface));
+}
+
+.lesson-mistakes p + p {
+  margin-top: 0.45rem;
+}
+
+.lesson-revision-note {
+  margin-bottom: 0.85rem;
+  font-weight: 550;
 }
 
 .lesson-section {
@@ -1292,7 +1423,7 @@ textarea:focus-visible {
 
 .lesson-header {
   max-width: 78ch;
-  padding-block: clamp(1.1rem, 3vw, 1.75rem) 1.5rem;
+  padding: clamp(1.1rem, 3vw, 1.75rem) 0 1.5rem;
 }
 
 .lesson-header-meta {
@@ -1303,8 +1434,7 @@ textarea:focus-visible {
   margin-bottom: 0.75rem;
 }
 
-.lesson-header-meta > p:first-child,
-.lesson-header-status {
+.lesson-header-meta > p:first-child {
   margin: 0;
 }
 
@@ -1312,6 +1442,7 @@ textarea:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+  margin: 0;
   color: var(--app-muted);
   font-size: 0.75rem;
   font-weight: 550;
@@ -1325,6 +1456,17 @@ textarea:focus-visible {
   line-height: 1.75;
 }
 
+.lesson-prerequisites {
+  margin-top: 0.75rem;
+  color: var(--app-muted);
+  font-size: 0.85rem;
+  line-height: 1.7;
+}
+
+.lesson-prerequisites strong {
+  color: var(--app-text);
+}
+
 .lesson-header-objectives {
   margin-top: 1.25rem;
   padding-top: 1rem;
@@ -1336,6 +1478,7 @@ textarea:focus-visible {
   color: var(--app-text);
   font-size: 0.82rem;
   font-weight: 650;
+  letter-spacing: 0.01em;
 }
 
 .lesson-header-objectives .lesson-objectives-list {
@@ -1394,10 +1537,7 @@ textarea:focus-visible {
   line-height: 1.25;
 }
 
-.lesson-primary-section-content,
-.lesson-content-block,
-.lesson-how-group,
-.lesson-practice-list {
+.lesson-primary-section-content {
   display: grid;
   gap: 1.1rem;
 }
@@ -1416,19 +1556,63 @@ textarea:focus-visible {
 
 .lesson-content-block,
 .lesson-how-group {
+  display: grid;
   gap: 0.65rem;
 }
 
 .lesson-why-list {
-  display: grid;
-  gap: 0.75rem;
+  gap: 0.75rem 1.5rem;
 }
 
-.lesson-use-cases {
-  display: grid;
-  gap: 0.4rem;
+.lesson-why-item {
+  padding: 0.7rem 0 0;
+}
+
+.lesson-why-item h3 {
+  margin: 0 0 0.3rem;
+  color: var(--app-text);
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+
+.lesson-why-item p {
   margin: 0;
-  padding-left: 1.1rem;
+}
+
+.lesson-concept-sections {
+  gap: 1.25rem;
+}
+
+.lesson-concept-section {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.lesson-concept-section h3,
+.lesson-example h4 {
+  margin: 0;
+  color: var(--app-text);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.lesson-concept-section ol {
+  margin-top: 0.2rem;
+}
+
+.lesson-mistakes {
+  gap: 0.55rem;
+}
+
+.lesson-mistakes li {
+  padding: 0.65rem 0 0.65rem 0.85rem;
+  border-left-width: 2px;
+  background: transparent;
+}
+
+.lesson-mistakes p + p {
+  margin-top: 0.35rem;
 }
 
 .lesson-takeaways {
@@ -1471,8 +1655,7 @@ textarea:focus-visible {
     height: 2rem;
   }
 
-  .lesson-primary-section-content,
-  .lesson-practice-list {
+  .lesson-primary-section-content {
     gap: 0.9rem;
   }
 }

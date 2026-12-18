@@ -49,9 +49,38 @@ export interface Roadmap {
 export interface PracticalExample {
   title: string;
   explanation: string;
+  codeLanguage?: string;
   codeSnippet?: string;
+  codeExplanation?: string;
   expectedOutput?: string;
   scenarioContext?: string;
+  workedSteps?: string[];
+}
+
+export interface TopicLessonSection {
+  title: string;
+  explanation: string;
+  steps?: string[];
+  formula?: string;
+  table?: {
+    headers: string[];
+    rows: string[][];
+  };
+}
+
+export interface TopicLessonMistake {
+  mistake: string;
+  correction: string;
+  explanation: string;
+}
+
+export interface TopicLesson {
+  title: string;
+  description: string;
+  learningObjectives: string[];
+  prerequisites: string[];
+  sections: TopicLessonSection[];
+  commonMistakes: TopicLessonMistake[];
 }
 
 export interface PracticeExercise {
@@ -63,6 +92,7 @@ export interface PracticeExercise {
 
 export interface TopicContent {
   contentVersion?: number;
+  lesson?: TopicLesson;
   overview: {
     curiosityHook?: string;
     introduction: string;

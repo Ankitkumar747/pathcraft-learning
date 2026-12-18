@@ -9,6 +9,7 @@ import {
   type Query,
   type Transaction,
 } from 'firebase-admin/firestore';
+import { resolveLegacyRoadmapPrerequisites } from '../src/utils/roadmapPrerequisites';
 
 export interface AssessmentQuestion {
   id: string;
@@ -28,9 +29,11 @@ interface TopicDocument extends DocumentData {
   userId: string;
   roadmapId: string;
   title: string;
+  orderIndex: number;
   status: 'locked' | 'unlocked' | 'completed';
   subtopics: string[];
   prerequisites: string[];
+  prerequisiteTitles?: string[];
   learningObjectives: string[];
   passingScore: number;
   bestScore: number;
@@ -203,7 +206,14 @@ function validateAnswerMap(
 }
 
 function assertAcyclicTopicGraph(topics: TopicDocument[]): void {
-  const topicsById = new Map(topics.map((topic) => [topic.id, topic]));
+  const resolved = resolveLegacyRoadmapPrerequisites(topics);
+  const normalizedTopics = resolved.topics;
+  const normalizedById = new Map(normalizedTopics.map((topic) => [topic.id, topic]));
+  for (const topic of topics) {
+    topic.prerequisites =
+      normalizedById.get(topic.id)?.prerequisites || topic.prerequisites;
+  }
+  const topicsById = new Map(normalizedTopics.map((topic) => [topic.id, topic]));
   const state = new Map<string, 'visiting' | 'visited'>();
 
   const visit = (topicId: string) => {
@@ -227,7 +237,7 @@ function assertAcyclicTopicGraph(topics: TopicDocument[]): void {
     state.set(topicId, 'visited');
   };
 
-  for (const topic of topics) {
+  for (const topic of normalizedTopics) {
     if (!Array.isArray(topic.prerequisites) || topic.prerequisites.length > MAX_PREREQUISITES) {
       throw new AssessmentServiceError(
         `This roadmap topic has more than ${MAX_PREREQUISITES} prerequisites. Review the roadmap before assessing it.`,
