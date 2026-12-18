@@ -72,6 +72,10 @@
     --app-muted: #64748b;
     --app-primary: #4f46e5;
     --app-primary-hover: #4338ca;
+    --app-gradient-indigo: #e0e7ff;
+    --app-gradient-lavender: #ede9fe;
+    --app-gradient-blue: #dbeafe;
+    --app-gradient-dot: rgb(79 70 229 / 0.045);
     --app-control-radius: 0.65rem;
     color-scheme: light;
   }
@@ -85,6 +89,10 @@
     --app-muted: #94a3b8;
     --app-primary: #818cf8;
     --app-primary-hover: #6366f1;
+    --app-gradient-indigo: #1e1b4b;
+    --app-gradient-lavender: #251b40;
+    --app-gradient-blue: #102441;
+    --app-gradient-dot: rgb(165 180 252 / 0.04);
     color-scheme: dark;
   }
 
@@ -164,6 +172,65 @@
   .workspace-background {
     background-color: var(--app-background);
     color: var(--app-text);
+  }
+
+  .landing-hero-gradient {
+    position: relative;
+    isolation: isolate;
+    background-color: var(--app-background);
+    background-image:
+      radial-gradient(circle at 18% 22%, color-mix(in srgb, var(--app-gradient-indigo) 82%, transparent) 0, transparent 44%),
+      radial-gradient(circle at 78% 18%, color-mix(in srgb, var(--app-gradient-lavender) 74%, transparent) 0, transparent 40%),
+      radial-gradient(circle at 62% 82%, color-mix(in srgb, var(--app-gradient-blue) 82%, transparent) 0, transparent 46%);
+  }
+
+  .landing-hero-gradient::before {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    background-image: radial-gradient(circle, var(--app-gradient-dot) 0.75px, transparent 0.75px);
+    background-size: 20px 20px;
+    content: '';
+    pointer-events: none;
+    mask-image: radial-gradient(ellipse at center, #000 35%, transparent 78%);
+  }
+
+  .landing-hero-gradient > div {
+    position: relative;
+    z-index: 1;
+  }
+
+  .auth-brand-gradient {
+    position: relative;
+    isolation: isolate;
+    background-color: var(--app-background);
+    background-image:
+      radial-gradient(circle at 16% 20%, color-mix(in srgb, var(--app-gradient-indigo) 78%, transparent) 0, transparent 48%),
+      radial-gradient(circle at 82% 32%, color-mix(in srgb, var(--app-gradient-lavender) 70%, transparent) 0, transparent 44%),
+      radial-gradient(circle at 58% 82%, color-mix(in srgb, var(--app-gradient-blue) 72%, transparent) 0, transparent 48%);
+  }
+
+  .auth-brand-gradient::before {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    background-image: radial-gradient(circle, var(--app-gradient-dot) 0.75px, transparent 0.75px);
+    background-size: 18px 18px;
+    content: '';
+    pointer-events: none;
+    mask-image: radial-gradient(ellipse at center, #000 38%, transparent 80%);
+  }
+
+  .auth-brand-gradient > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .workspace-gradient {
+    background-color: var(--app-background);
+    background-image:
+      radial-gradient(circle at 82% 8%, color-mix(in srgb, var(--app-gradient-indigo) 42%, transparent) 0, transparent 48%),
+      radial-gradient(circle at 12% 72%, color-mix(in srgb, var(--app-gradient-blue) 24%, transparent) 0, transparent 52%);
   }
 
   .page-container {

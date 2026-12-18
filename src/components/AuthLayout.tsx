@@ -33,7 +33,7 @@ export function AuthLayout({
       >
         Skip to authentication form
       </a>
-      <aside className="hidden min-h-dvh flex-col justify-between border-r border-indigo-100 bg-indigo-50/70 px-10 py-10 dark:border-indigo-950 dark:bg-indigo-950/20 lg:flex xl:px-16">
+      <aside className="auth-brand-gradient hidden min-h-dvh flex-col justify-between border-r border-indigo-100 px-10 py-10 dark:border-indigo-950 lg:flex xl:px-16">
         <BrandHomeLink
           to="/"
           className="inline-flex w-fit items-center gap-3 text-base font-bold tracking-tight text-zinc-950 dark:text-white"

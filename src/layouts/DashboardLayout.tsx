@@ -87,6 +87,9 @@ export function AppShell({
   const isDashboardPage = location.pathname === '/dashboard';
   const showRoadmapList =
     isDashboardPage && new URLSearchParams(location.search).get('view') === 'roadmaps';
+  const showWorkspaceGradient =
+    (isDashboardPage && !showRoadmapList) ||
+    /^\/create-roadmap(?:\/|$)/.test(location.pathname);
   const showCurrentLearning = isLearningRoute && Boolean(learningContext);
   const learningPanelVisible =
     showCurrentLearning && Boolean(learningPanel) && learningPanelOpen && !focusMode && !tutorOpen;
@@ -390,7 +393,7 @@ export function AppShell({
 
         <main
           id="main-content"
-          className={`min-h-0 w-full flex-1 ${
+          className={`min-h-0 w-full flex-1 ${showWorkspaceGradient ? 'workspace-gradient' : ''} ${
             fullHeightContent
               ? 'overflow-hidden p-0'
               : hasLearningWorkspace
