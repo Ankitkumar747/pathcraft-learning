@@ -3104,19 +3104,6 @@ function getDomainBucketKey(template: RoadmapTemplate): string {
   return 'academic_cs';
 }
 
-function isConceptualNonCodingTopic(topic: RoadmapTemplateTopic): boolean {
-  const lower = topic.title.toLowerCase();
-  return (
-    lower.includes('er modeling') ||
-    lower.includes('normalization') ||
-    lower.includes('osi vs tcp') ||
-    lower.includes('deadlock') ||
-    lower.includes('file organizations') ||
-    lower.includes('architecture & shared types') ||
-    lower.includes('system call')
-  );
-}
-
 function buildDomainCodeSnippet(subjectOrSkill: string, subtopicTitle: string, parentTopicTitle: string): {
   isProgramming: boolean;
   codeSnippet?: string;

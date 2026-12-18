@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ClipboardCheck,
   ExternalLink,
-  FileText,
   Flag,
   Loader2,
   Lock,
@@ -16,7 +15,6 @@ import {
   RotateCcw,
   Sparkles,
   XCircle,
-  Youtube,
 } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -89,7 +87,6 @@ export function TopicAssessmentPage() {
   const [answerFilter, setAnswerFilter] = useState<'all' | 'correct' | 'incorrect'>('all');
   const [feedbackResources, setFeedbackResources] = useState<LearningResource[]>([]);
   const [loadingFeedbackRes, setLoadingFeedbackRes] = useState(false);
-  const [customFeedback, setCustomFeedback] = useState('');
 
   const loadContext = async () => {
     if (!roadmapId || !topicId || !user) return;

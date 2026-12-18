@@ -21,7 +21,7 @@ import {
   getCatalogResources,
 } from '../../services/firestoreService';
 import type { LearningResource, ResourceType, VerificationStatus } from '../../types/models';
-import { formatDate, isValidHttpUrl } from '../../utils/cn';
+import { isValidHttpUrl } from '../../utils/cn';
 import { formatFriendlyError } from '../../utils/errorFormat';
 
 const resourceTypes: ResourceType[] = ['documentation', 'youtube', 'article', 'tutorial', 'reference'];

@@ -204,7 +204,7 @@ test('rejects incomplete or invalid answers without recording an attempt', async
 test('assessment generation, progress, restoration, and grading stop once roadmap cleanup begins', async () => {
   await seedRoadmap([{ id: 'topic1', status: 'unlocked' }]);
   const session = await service.startAssessment('student1', 'topic1', 5);
-  const answers = Object.fromEntries(session.questions.map((question, index) => [`q_${index + 1}`, 0]));
+  const answers = Object.fromEntries(session.questions.map((_, index) => [`q_${index + 1}`, 0]));
   await db.collection('roadmaps').doc('roadmap1').update({ deletionStatus: 'deleting' });
 
   await assert.rejects(

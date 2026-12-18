@@ -27,10 +27,7 @@ import {
   type AiSecurityConfig,
 } from './server/aiSecurityConfig';
 import { getRequestValidationFailure } from './server/requestValidation';
-import {
-  ResourceUrlVerifier,
-  type ResourceVerificationDetail,
-} from './server/resourceUrlVerifier';
+import { ResourceUrlVerifier } from './server/resourceUrlVerifier';
 import {
   buildTopicContentPrompt,
   TOPIC_CONTENT_SYSTEM_INSTRUCTION,

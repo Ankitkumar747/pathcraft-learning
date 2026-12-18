@@ -38,7 +38,6 @@ import type {
   CatalogTopic,
   ChatMessage,
   Conversation,
-  LearningProgress,
   LearningResource,
   PrebuiltResourceItem,
   ReportStatus,
