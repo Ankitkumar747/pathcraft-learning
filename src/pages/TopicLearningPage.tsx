@@ -72,11 +72,12 @@ function LessonPrimarySection({
   icon: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const tone = label.toLowerCase();
   return (
     <section
       id={id}
       data-lesson-nav={`${number} — ${label}`}
-      className="lesson-section lesson-primary-section"
+      className={`lesson-section lesson-primary-section lesson-section-${tone}`}
       aria-labelledby={`${id}-heading`}
     >
       <header className="lesson-section-heading-row">
@@ -1042,7 +1043,7 @@ export function TopicLearningPage() {
                       id={getLessonSectionId('what')}
                       number="01"
                       label="WHAT"
-                      title="Conceptual understanding"
+                      title="Understanding the Concept"
                       icon={<BookOpen className="h-4 w-4" aria-hidden="true" />}
                     >
                       {hasLessonText(overview?.curiosityHook) && (
@@ -1077,7 +1078,7 @@ export function TopicLearningPage() {
                       id={getLessonSectionId('why')}
                       number="02"
                       label="WHY"
-                      title="Problem and motivation"
+                      title="Why It Matters"
                       icon={<Lightbulb className="h-4 w-4" aria-hidden="true" />}
                     >
                       <div className="lesson-why-list">
@@ -1098,7 +1099,7 @@ export function TopicLearningPage() {
                       id={getLessonSectionId('how')}
                       number="03"
                       label="HOW"
-                      title="Working, implementation and examples"
+                      title="Working and Implementation"
                       icon={<Code2 className="h-4 w-4" aria-hidden="true" />}
                     >
                       {conceptSections.length > 0 && (
@@ -1210,7 +1211,7 @@ export function TopicLearningPage() {
                       id={getLessonSectionId('where')}
                       number="04"
                       label="WHERE"
-                      title="Real-world and industry applications"
+                      title="Real-World Applications"
                       icon={<MapPin className="h-4 w-4" aria-hidden="true" />}
                     >
                       {useCases.length > 0 && (
@@ -1251,7 +1252,7 @@ export function TopicLearningPage() {
                       id={getLessonSectionId('practice')}
                       number="05"
                       label="PRACTICE"
-                      title="Exercises and knowledge check"
+                      title="Apply Your Knowledge"
                       icon={<Dumbbell className="h-4 w-4" aria-hidden="true" />}
                     >
                       {practiceExercises.length > 0 && (
@@ -1335,17 +1336,24 @@ export function TopicLearningPage() {
                       className="lesson-section lesson-takeaways"
                       aria-labelledby={getLessonSectionId('takeaways-heading')}
                     >
-                      <h2 id={getLessonSectionId('takeaways-heading')} className="lesson-section-heading">
-                        Key takeaways
-                      </h2>
-                      {hasLessonText(studyMaterials?.topicNotes) && (
-                        <p className="lesson-revision-note whitespace-pre-line">{studyMaterials.topicNotes}</p>
-                      )}
-                      {revisionPoints.length > 0 && (
-                        <ul className="lesson-revision-list">
-                          {revisionPoints.map((point, index) => <li key={index}><span>{point}</span></li>)}
-                        </ul>
-                      )}
+                      <header className="lesson-additional-heading-row">
+                        <span className="lesson-additional-icon">
+                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <h2 id={getLessonSectionId('takeaways-heading')} className="lesson-section-heading">
+                          Key Takeaways
+                        </h2>
+                      </header>
+                      <div className="lesson-additional-content">
+                        {hasLessonText(studyMaterials?.topicNotes) && (
+                          <p className="lesson-revision-note whitespace-pre-line">{studyMaterials.topicNotes}</p>
+                        )}
+                        {revisionPoints.length > 0 && (
+                          <ul className="lesson-revision-list">
+                            {revisionPoints.map((point, index) => <li key={index}><span>{point}</span></li>)}
+                          </ul>
+                        )}
+                      </div>
                     </section>
                   )}
                 </article>
@@ -1358,13 +1366,18 @@ export function TopicLearningPage() {
                 aria-labelledby={getLessonSectionId('resources-heading')}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h2 id={getLessonSectionId('resources-heading')} className="lesson-section-heading">
-                      Study Videos &amp; Docs
-                    </h2>
+                  <div className="lesson-additional-heading-row">
+                    <span className="lesson-additional-icon">
+                      <FileText className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h2 id={getLessonSectionId('resources-heading')} className="lesson-section-heading">
+                        Study Videos &amp; Docs
+                      </h2>
                     <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                       Topic-matched learning sites, official references, and trusted video lessons.
                     </p>
+                    </div>
                   </div>
                   <button
                     type="button"

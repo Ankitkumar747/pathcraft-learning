@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   BookOpen,
+  CheckCircle2,
   Code2,
   Dumbbell,
   Lightbulb,
@@ -27,11 +28,12 @@ function LessonPrimarySection({
   icon: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const tone = label.toLowerCase();
   return (
     <section
       id={id}
       data-lesson-nav={`${number} — ${label}`}
-      className="lesson-section lesson-primary-section"
+      className={`lesson-section lesson-primary-section lesson-section-${tone}`}
       aria-labelledby={`${id}-heading`}
     >
       <header className="lesson-section-heading-row">
@@ -115,7 +117,7 @@ export function LessonFrameworkContent({
           id={`lesson-${lessonId}-what`}
           number="01"
           label="WHAT"
-          title="Conceptual understanding"
+          title="Understanding the Concept"
           icon={<BookOpen className="h-4 w-4" aria-hidden="true" />}
         >
           {hasText(overview?.curiosityHook) && (
@@ -150,7 +152,7 @@ export function LessonFrameworkContent({
           id={`lesson-${lessonId}-why`}
           number="02"
           label="WHY"
-          title="Problem and motivation"
+          title="Why It Matters"
           icon={<Lightbulb className="h-4 w-4" aria-hidden="true" />}
         >
           <div className="lesson-why-list">
@@ -171,7 +173,7 @@ export function LessonFrameworkContent({
           id={`lesson-${lessonId}-how`}
           number="03"
           label="HOW"
-          title="Working, implementation and examples"
+          title="Working and Implementation"
           icon={<Code2 className="h-4 w-4" aria-hidden="true" />}
         >
           <div className="lesson-how-group">
@@ -209,7 +211,7 @@ export function LessonFrameworkContent({
           id={`lesson-${lessonId}-where`}
           number="04"
           label="WHERE"
-          title="Real-world and industry applications"
+          title="Real-World Applications"
           icon={<MapPin className="h-4 w-4" aria-hidden="true" />}
         >
           {useCases.length > 0 && (
@@ -248,7 +250,7 @@ export function LessonFrameworkContent({
           id={`lesson-${lessonId}-practice`}
           number="05"
           label="PRACTICE"
-          title="Exercises and knowledge check"
+          title="Apply Your Knowledge"
           icon={<Dumbbell className="h-4 w-4" aria-hidden="true" />}
         >
           {exercises.length > 0 && (
@@ -328,19 +330,26 @@ export function LessonFrameworkContent({
           className="lesson-section lesson-takeaways"
           aria-labelledby={`lesson-${lessonId}-takeaways-heading`}
         >
-          <h2 id={`lesson-${lessonId}-takeaways-heading`} className="lesson-section-heading">
-            Key takeaways
-          </h2>
-          {hasText(content.studyMaterials?.topicNotes) && (
-            <p className="lesson-revision-note whitespace-pre-line">
-              {content.studyMaterials.topicNotes}
-            </p>
-          )}
-          {revisionPoints.length > 0 && (
-            <ul className="lesson-revision-list">
-              {revisionPoints.map((point, index) => <li key={index}><span>{point}</span></li>)}
-            </ul>
-          )}
+          <header className="lesson-additional-heading-row">
+            <span className="lesson-additional-icon">
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <h2 id={`lesson-${lessonId}-takeaways-heading`} className="lesson-section-heading">
+              Key Takeaways
+            </h2>
+          </header>
+          <div className="lesson-additional-content">
+            {hasText(content.studyMaterials?.topicNotes) && (
+              <p className="lesson-revision-note whitespace-pre-line">
+                {content.studyMaterials.topicNotes}
+              </p>
+            )}
+            {revisionPoints.length > 0 && (
+              <ul className="lesson-revision-list">
+                {revisionPoints.map((point, index) => <li key={index}><span>{point}</span></li>)}
+              </ul>
+            )}
+          </div>
         </section>
       )}
     </article>
