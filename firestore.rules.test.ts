@@ -106,6 +106,74 @@ beforeEach(async () => {
   await (await testEnv).clearFirestore();
 });
 
+test('topic lesson caches are private to the learner who created them', async () => {
+  const env = await testEnv;
+  const owner = env.authenticatedContext('student1').firestore();
+  const otherUser = env.authenticatedContext('student2').firestore();
+  const lessonPayload = {
+    lesson: {
+      title: 'Private lesson',
+      description: 'Learner-specific lesson content.',
+      learningObjectives: ['Understand private material'],
+      prerequisites: ['Basic knowledge'],
+      sections: [],
+      commonMistakes: [],
+    },
+    overview: {
+      introduction: 'Private overview.',
+      detailedExplanation: 'Private detailed explanation.',
+      importantConcepts: ['Private concept'],
+    },
+    whyLearn: {
+      importance: 'Private importance.',
+      knowledgeProvided: 'Private knowledge.',
+      goalContribution: 'Private goal.',
+      dependentFutureTopics: [],
+    },
+    realLifeApplications: {
+      useCases: ['Private use case'],
+      industryApplications: 'Private application.',
+      projectExamples: 'Private project.',
+    },
+    practicalExamples: {
+      isProgramming: true,
+      examples: [],
+    },
+    studyMaterials: {
+      topicNotes: 'Private study notes.',
+      revisionPoints: [],
+    },
+    practiceExercises: [],
+  };
+
+  await assertSucceeds(
+    owner.doc('generatedContentCache/gcache_topic_private').set({
+      id: 'gcache_topic_private',
+      kind: 'topic-content',
+      scope: 'private',
+      version: 'topic-content-v6',
+      createdBy: 'student1',
+      payload: lessonPayload,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+  await assertSucceeds(owner.doc('generatedContentCache/gcache_topic_private').get());
+  await assertFails(otherUser.doc('generatedContentCache/gcache_topic_private').get());
+  await assertFails(
+    env.authenticatedContext('student2').firestore()
+      .doc('generatedContentCache/gcache_topic_private')
+      .set({
+        id: 'gcache_topic_private',
+        kind: 'topic-content',
+        scope: 'private',
+        version: 'topic-content-v6',
+        createdBy: 'student2',
+        payload: lessonPayload,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      }),
+  );
+});
+
 export interface DirtyDozenCase {
   id: number;
   name: string;

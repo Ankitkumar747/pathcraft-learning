@@ -224,6 +224,16 @@ export interface LearningResource {
   relevantTopic: string;
   description: string;
   verificationStatus: VerificationStatus;
+  verificationDetail?: string;
+  thumbnailUrl?: string;
+  channelTitle?: string;
+  duration?: string;
+  viewCount?: number;
+  likeCount?: number;
+  commentCount?: number;
+  publishedAt?: string;
+  coveredConcepts?: string[];
+  missingConcepts?: string[];
   isCatalogItem: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;

@@ -474,6 +474,15 @@ export function TopicLearningPage() {
             subtopics: topic.subtopics,
             weakConcepts,
             lastScore,
+            learningGoal: roadmap.learningGoal || '',
+            skillLevel: roadmap.skillLevel,
+            preferredLanguage: roadmap.preferredLanguage || 'English',
+            learningObjectives: topic.learningObjectives,
+            coveredConcepts: [
+              ...importantConcepts,
+              ...conceptSections.map((section) => section.title).filter(hasLessonText),
+              ...practicalExamples.map((example) => example.title).filter(hasLessonText),
+            ],
           });
           if (!cancelled && resOut.resources.length > 0) {
             const persisted = await saveTopicResources({
@@ -483,7 +492,10 @@ export function TopicLearningPage() {
               subtopicId: activeSubtopic.id,
               resources: resOut.resources,
             });
-            setResources((prev) => [...persisted, ...prev]);
+            const enriched = persisted.map((saved) =>
+              ({ ...saved, ...resOut.resources.find((resource) => resource.url === saved.url) })
+            );
+            setResources((prev) => [...enriched, ...prev]);
           }
         } catch {
           // Non-blocking
@@ -547,7 +559,10 @@ export function TopicLearningPage() {
   );
   const visibleResources = showAllResources
     ? orderedResources
-    : orderedResources.slice(0, 3);
+    : [
+        ...youtubeResources.slice(0, 3),
+        ...docResources.slice(0, 3),
+      ];
 
   useEffect(() => {
     const sectionElements = Array.from(
@@ -684,6 +699,15 @@ export function TopicLearningPage() {
         weakConcepts,
         feedbackNote: noteToSend,
         lastScore,
+        learningGoal: roadmap.learningGoal || '',
+        skillLevel: roadmap.skillLevel,
+        preferredLanguage: roadmap.preferredLanguage || 'English',
+        learningObjectives: topic.learningObjectives,
+        coveredConcepts: [
+          ...importantConcepts,
+          ...conceptSections.map((section) => section.title).filter(hasLessonText),
+          ...practicalExamples.map((example) => example.title).filter(hasLessonText),
+        ],
       });
       if (resOut.resources.length > 0) {
         const persisted = await saveTopicResources({
@@ -693,11 +717,14 @@ export function TopicLearningPage() {
           subtopicId: activeSubtopic.id,
           resources: resOut.resources,
         });
+        const enriched = persisted.map((saved) =>
+          ({ ...saved, ...resOut.resources.find((resource) => resource.url === saved.url) })
+        );
         setResources((prev) => {
           const existingUrls = new Set(
             prev.filter((p) => p.subtopicId === activeSubtopic.id).map((p) => p.url)
           );
-          const uniqueNew = persisted.filter((p) => !p.url || !existingUrls.has(p.url));
+          const uniqueNew = enriched.filter((p) => !p.url || !existingUrls.has(p.url));
           return [...uniqueNew, ...prev];
         });
         setFeedbackSuccess('Updated study links for you.');
@@ -748,12 +775,14 @@ export function TopicLearningPage() {
         ? res.verificationDetail
         : '';
     const verificationLabel =
-      res.verificationStatus === 'verified'
+      verificationDetail === 'metadata_matched'
+        ? 'Metadata matched'
+        : res.verificationStatus === 'verified'
         ? youtubeSearchUrl
           ? 'Reachable search link'
-          : 'Reachable link · quality not assessed'
+          : 'Availability checked'
         : res.verificationStatus === 'ai_suggested'
-          ? 'AI suggested'
+          ? 'Verification unavailable'
           : {
               invalid_url: 'Invalid URL',
               unsafe_destination: 'Unsafe destination blocked',
@@ -766,17 +795,28 @@ export function TopicLearningPage() {
     return (
       <article key={res.id} className="lesson-resource-row">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-            {res.resourceType === 'youtube' ? (
-              <Youtube className="h-4 w-4 text-red-600 dark:text-red-400" aria-hidden="true" />
-            ) : (
-              <FileText className="h-4 w-4 text-indigo-700 dark:text-indigo-300" aria-hidden="true" />
-            )}
-          </span>
+          {res.resourceType === 'youtube' && res.thumbnailUrl ? (
+            <img
+              src={res.thumbnailUrl}
+              alt=""
+              loading="lazy"
+              className="mt-0.5 h-12 w-20 shrink-0 rounded-md object-cover"
+            />
+          ) : (
+            <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+              {res.resourceType === 'youtube' ? (
+                <Youtube className="h-4 w-4 text-red-600 dark:text-red-400" aria-hidden="true" />
+              ) : (
+                <FileText className="h-4 w-4 text-indigo-700 dark:text-indigo-300" aria-hidden="true" />
+              )}
+            </span>
+          )}
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
               <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                {res.resourceType === 'youtube' ? 'YouTube' : res.platform}
+                {res.resourceType === 'youtube'
+                  ? res.channelTitle || 'YouTube'
+                  : res.platform}
               </span>
               <span aria-hidden="true">·</span>
               <span
@@ -790,9 +830,30 @@ export function TopicLearningPage() {
               </span>
             </div>
             <h4 className="lesson-resource-title break-words">{res.title}</h4>
+            {res.resourceType === 'youtube' && (
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-zinc-500 dark:text-zinc-400">
+                {res.duration && <span>{res.duration}</span>}
+                {typeof res.viewCount === 'number' && <span>{res.viewCount.toLocaleString()} views</span>}
+                {typeof res.likeCount === 'number' && <span>{res.likeCount.toLocaleString()} likes</span>}
+                {typeof res.commentCount === 'number' && <span>{res.commentCount.toLocaleString()} comments</span>}
+                {res.publishedAt && (
+                  <span>{new Date(res.publishedAt).toLocaleDateString()}</span>
+                )}
+              </div>
+            )}
             <p className="max-w-2xl break-words text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
               {res.description}
             </p>
+            {res.coveredConcepts && res.coveredConcepts.length > 0 && (
+              <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                Covered concepts: {res.coveredConcepts.join(', ')}
+              </p>
+            )}
+            {res.missingConcepts && res.missingConcepts.length > 0 && (
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Metadata could not confirm: {res.missingConcepts.join(', ')}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -803,7 +864,13 @@ export function TopicLearningPage() {
               rel="noopener noreferrer"
               className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
-              <span>{youtubeSearchUrl ? 'Search YouTube' : 'Open'}</span>
+              <span>
+                {youtubeSearchUrl
+                  ? 'Search YouTube'
+                  : res.resourceType === 'youtube'
+                    ? 'Watch Video'
+                    : 'Open Documentation'}
+              </span>
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
           )}
@@ -1417,7 +1484,7 @@ export function TopicLearningPage() {
                 ) : (
                   <div className="mt-3">
                     {visibleResources.map(renderResourceRow)}
-                    {orderedResources.length > 3 && (
+                    {orderedResources.length > 6 && (
                       <button
                         type="button"
                         aria-expanded={showAllResources}

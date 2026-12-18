@@ -120,10 +120,20 @@ export async function generateWithContentCache<T>(
       cacheReadError = readError;
     }
 
-    console.warn('Generated content could not be saved to the cache.', {
-      readError: cacheReadError,
-      writeError,
-    });
+    const getSafeErrorCode = (error: unknown): string | null => {
+      if (typeof error === 'object' && error !== null && 'code' in error) {
+        const code = (error as { code?: unknown }).code;
+        return typeof code === 'string' ? code : null;
+      }
+      return null;
+    };
+    console.warn(JSON.stringify({
+      event: 'generated_content_cache_write_failed',
+      kind: options.kind,
+      scope: options.scope,
+      writeErrorCode: getSafeErrorCode(writeError),
+      readErrorCode: cacheReadError ? getSafeErrorCode(cacheReadError) : null,
+    }));
     return {
       value: generated,
       cacheHit: false,

@@ -245,7 +245,7 @@ function getTopicContentCacheKey(payload: TopicContentPayload) {
 }
 
 function getTopicContentCacheScope(payload: TopicContentPayload): 'private' | 'shared' {
-  return payload.learningGoal.trim() ? 'private' : 'shared';
+  return 'private';
 }
 
 export const apiClient = {

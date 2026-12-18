@@ -241,43 +241,6 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidStringList(value, maxItems, maxLength) {
-      return value is list
-        && value.size() <= maxItems
-        && (value.size() == 0 || (value[0] is string && value[0].size() <= maxLength));
-    }
-
-    function isValidTopicContent(value) {
-      return value is map
-        && value.keys().hasAll(['overview', 'whyLearn', 'realLifeApplications', 'practicalExamples', 'studyMaterials', 'practiceExercises'])
-        && value.keys().hasOnly(['overview', 'whyLearn', 'realLifeApplications', 'practicalExamples', 'studyMaterials', 'practiceExercises'])
-        && value.overview is map
-        && value.overview.keys().hasAll(['introduction', 'detailedExplanation', 'importantConcepts'])
-        && value.overview.introduction is string && value.overview.introduction.size() <= 1000
-        && value.overview.detailedExplanation is string && value.overview.detailedExplanation.size() <= 3000
-        && isValidStringList(value.overview.importantConcepts, 10, 500)
-        && value.whyLearn is map
-        && value.whyLearn.keys().hasAll(['importance', 'knowledgeProvided', 'goalContribution', 'dependentFutureTopics'])
-        && value.whyLearn.importance is string && value.whyLearn.importance.size() <= 1000
-        && value.whyLearn.knowledgeProvided is string && value.whyLearn.knowledgeProvided.size() <= 1000
-        && value.whyLearn.goalContribution is string && value.whyLearn.goalContribution.size() <= 1000
-        && isValidStringList(value.whyLearn.dependentFutureTopics, 10, 500)
-        && value.realLifeApplications is map
-        && value.realLifeApplications.keys().hasAll(['useCases', 'industryApplications', 'projectExamples'])
-        && isValidStringList(value.realLifeApplications.useCases, 10, 1000)
-        && value.realLifeApplications.industryApplications is string && value.realLifeApplications.industryApplications.size() <= 1000
-        && value.realLifeApplications.projectExamples is string && value.realLifeApplications.projectExamples.size() <= 1000
-        && value.practicalExamples is map
-        && value.practicalExamples.keys().hasAll(['isProgramming', 'examples'])
-        && value.practicalExamples.isProgramming is bool
-        && value.practicalExamples.examples is list && value.practicalExamples.examples.size() <= 10
-        && value.studyMaterials is map
-        && value.studyMaterials.keys().hasAll(['topicNotes', 'revisionPoints'])
-        && value.studyMaterials.topicNotes is string && value.studyMaterials.topicNotes.size() <= 3000
-        && isValidStringList(value.studyMaterials.revisionPoints, 15, 500)
-        && value.practiceExercises is list && value.practiceExercises.size() <= 10;
-    }
-
     function isValidSkillRoadmapCachePayload(value) {
       return value is map
         && value.keys().hasAll(['title', 'stages'])
@@ -319,7 +282,13 @@ service cloud.firestore {
         && data.createdAt is timestamp
         && (
           (data.kind == 'skill-roadmap' && isValidSkillRoadmapCachePayload(data.payload)) ||
-          (data.kind == 'topic-content' && data.scope == 'shared' && isValidTopicContent(data.payload)) ||
+          (
+            data.kind == 'topic-content'
+            && data.scope == 'private'
+            && data.payload is map
+            && data.payload.keys().hasAll(['overview', 'whyLearn', 'realLifeApplications', 'practicalExamples', 'studyMaterials', 'practiceExercises'])
+            && data.payload.keys().hasOnly(['lesson', 'overview', 'whyLearn', 'realLifeApplications', 'practicalExamples', 'studyMaterials', 'practiceExercises'])
+          ) ||
           (data.kind == 'syllabus-extraction' && data.scope == 'private' && isValidSyllabusCachePayload(data.payload))
         );
     }
@@ -642,8 +611,8 @@ service cloud.firestore {
         && isSignedIn()
         && (
           !exists(/databases/$(database)/documents/generatedContentCache/$(cacheId)) ||
-          existing().scope == 'shared' ||
-          existing().createdBy == request.auth.uid ||
+          (existing().scope == 'shared' && existing().kind != 'topic-content') ||
+          (existing().scope == 'private' && existing().createdBy == request.auth.uid) ||
           isAdmin()
         );
       allow list: if false;
@@ -654,11 +623,11 @@ service cloud.firestore {
         && (
           (
             incoming().scope == 'shared' &&
-            incoming().kind in ['skill-roadmap', 'topic-content']
+            incoming().kind == 'skill-roadmap'
           ) ||
           (
             incoming().scope == 'private' &&
-            incoming().kind in ['skill-roadmap', 'syllabus-extraction'] &&
+            incoming().kind in ['skill-roadmap', 'syllabus-extraction', 'topic-content'] &&
             incoming().createdBy == request.auth.uid
           )
         );

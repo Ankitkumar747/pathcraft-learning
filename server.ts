@@ -36,6 +36,8 @@ import {
   isQualityTopicContent,
   type TopicContentContext,
 } from './src/utils/topicContentQuality';
+import { discoverYouTubeResources } from './server/youtubeResourceDiscovery';
+import { getPrebuiltSubtopicResources } from './src/data/prebuiltRoadmaps';
 import {
   describePrerequisiteIssue,
   normalizeRoadmapPrerequisites,
@@ -55,7 +57,7 @@ if (envPaths.length > 0) {
 }
 
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
 
 function createGeminiClient(timeoutMs: number): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -214,6 +216,7 @@ function formatGeminiError(err: unknown): { status: number; message: string; cod
       code: 'AI_PROVIDER_RATE_LIMITED',
     };
   }
+
   if (status === 403 || errorMessage.includes('PERMISSION_DENIED')) {
     return {
       status: 503,
@@ -233,6 +236,45 @@ function formatGeminiError(err: unknown): { status: number; message: string; cod
     message: 'AI generation failed. Please try again.',
     code: 'AI_PROVIDER_ERROR',
   };
+}
+
+function getSanitizedProviderFailure(err: unknown): {
+  kind: 'quota_exhausted' | 'permission_denied' | 'model_not_found' | 'timeout' | 'invalid_provider_response' | 'unknown';
+  providerStatus: number | null;
+  providerCode: string | null;
+} {
+  const status = getProviderStatus(err);
+  const message = err instanceof Error ? err.message : '';
+  const lower = message.toLocaleLowerCase();
+  let kind:
+    | 'quota_exhausted'
+    | 'permission_denied'
+    | 'model_not_found'
+    | 'timeout'
+    | 'invalid_provider_response'
+    | 'unknown' = 'unknown';
+  if (status === 429 || lower.includes('resource_exhausted') || lower.includes('quota')) {
+    kind = 'quota_exhausted';
+  } else if (status === 403 || lower.includes('permission_denied')) {
+    kind = 'permission_denied';
+  } else if (status === 404 || lower.includes('not found') || lower.includes('not available')) {
+    kind = 'model_not_found';
+  } else if (status === 408 || lower.includes('timeout') || lower.includes('timed out')) {
+    kind = 'timeout';
+  } else if (
+    lower.includes('empty response') ||
+    lower.includes('json') ||
+    lower.includes('schema') ||
+    lower.includes('parse')
+  ) {
+    kind = 'invalid_provider_response';
+  }
+  let providerCode: string | null = null;
+  if (typeof err === 'object' && err !== null && 'code' in err) {
+    const code = (err as { code?: unknown }).code;
+    if (typeof code === 'string' || typeof code === 'number') providerCode = String(code);
+  }
+  return { kind, providerStatus: status ?? null, providerCode };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -367,12 +409,16 @@ function createAiReservationMiddleware(
 
 function sendGeminiError(err: unknown, res: Response): void {
   const formatted = formatGeminiError(err);
+  const providerFailure = getSanitizedProviderFailure(err);
   if (formatted.status === 429) res.setHeader('Retry-After', '30');
   console.error(
     JSON.stringify({
       event: 'gemini_request_failed',
       status: formatted.status,
       code: formatted.code,
+      providerKind: providerFailure.kind,
+      providerStatus: providerFailure.providerStatus,
+      providerCode: providerFailure.providerCode,
     }),
   );
   res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
@@ -1048,7 +1094,7 @@ STRICT EXTRACTION RULES:
                           scenarioContext: { type: Type.STRING },
                           workedSteps: { type: Type.ARRAY, items: { type: Type.STRING } },
                         },
-                        required: ['title', 'explanation'],
+                        required: ['title', 'explanation', 'codeExplanation'],
                       },
                     },
                   },
@@ -1125,6 +1171,11 @@ STRICT EXTRACTION RULES:
         weakConcepts = [],
         feedbackNote = '',
         lastScore,
+        learningGoal = '',
+        skillLevel = '',
+        preferredLanguage = '',
+        learningObjectives = [],
+        coveredConcepts = [],
       } = req.body || {};
       if (!topicTitle || typeof topicTitle !== 'string') {
         res.status(400).json({ error: 'Topic title is required.' });
@@ -1138,28 +1189,54 @@ STRICT EXTRACTION RULES:
         ? weakConcepts.map((c) => String(c).trim()).filter(Boolean).slice(0, 6)
         : [];
       const cleanFeedback = typeof feedbackNote === 'string' ? feedbackNote.trim().slice(0, 300) : '';
+      const cleanLearningGoal = typeof learningGoal === 'string' ? learningGoal.trim().slice(0, 400) : '';
+      const cleanSkillLevel = typeof skillLevel === 'string' ? skillLevel.trim().slice(0, 40) : '';
+      const cleanPreferredLanguage = typeof preferredLanguage === 'string' ? preferredLanguage.trim().slice(0, 60) : '';
+      const cleanObjectives = Array.isArray(learningObjectives)
+        ? learningObjectives.map((item) => String(item).trim()).filter(Boolean).slice(0, 15)
+        : [];
+      const cleanCoveredConcepts = Array.isArray(coveredConcepts)
+        ? coveredConcepts.map((item) => String(item).trim()).filter(Boolean).slice(0, 12)
+        : [];
       const scoreContext = typeof lastScore === 'number' ? `Latest assessment score: ${lastScore}%.` : '';
 
       const ai = aiClientFactory();
-      const prompt = `Recommend exactly 4 concise, high-value study resources for "${targetFocus}" (${String(subjectOrSkill || '').slice(0, 140)}):
-- 2 targeted YouTube video tutorials/walkthroughs (resourceType: "youtube")
-- 2 written learning resources (resourceType: "documentation", "article", "tutorial", or "reference")
+      const prompt = `Recommend exactly 3 concise, topic-specific written study resources for "${targetFocus}" (${String(subjectOrSkill || '').slice(0, 140)}):
+- Use resourceType "documentation", "article", "tutorial", or "reference".
+- Prefer authoritative topic pages, official documentation, open textbooks, or credible university materials.
+- Do not recommend generic documentation homepages or unrelated search URLs.
 
 ${cleanSubtopic ? `Target Subtopic: ${cleanSubtopic} | Parent Topic: ${topicTitle}` : `Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 8).join(', ') : ''}.`}
+${cleanLearningGoal ? `Roadmap Goal: ${cleanLearningGoal}.` : ''}
+${cleanSkillLevel ? `Difficulty Level: ${cleanSkillLevel}.` : ''}
+${cleanPreferredLanguage ? `Preferred Language: ${cleanPreferredLanguage}.` : ''}
+${cleanObjectives.length > 0 ? `Learning Objectives: ${cleanObjectives.join('; ')}.` : ''}
+${cleanCoveredConcepts.length > 0 ? `Concepts Already Covered: ${cleanCoveredConcepts.join(', ')}.` : ''}
 ${cleanWeak.length > 0 ? `Assessment Weak Concepts to address directly: ${cleanWeak.join(', ')}.` : ''}
 ${scoreContext}
 ${cleanFeedback ? `Learner Feedback / Request: "${cleanFeedback}". Tailor the recommendations directly to this feedback!` : ''}
 
 IMPORTANT SOURCE, URL & QUALITY RULES:
-- Make both written resources directly useful for the exact subtopic. When relevant, include at least one established educational site (such as GeeksforGeeks, W3Schools, freeCodeCamp, MDN, Cisco Networking Academy, or Cloudflare Learning Center) and use the other slot for an official documentation, standards, or university reference when available.
-- Choose sources by subject, not by quota: for computer science and networking, prefer relevant GeeksforGeeks articles and sources such as Cisco Networking Academy or Cloudflare Learning Center; for HTML/CSS/JavaScript, prefer MDN, W3Schools, web.dev, or freeCodeCamp; for a technology with strong official docs, include those docs. W3Schools is primarily for web fundamentals—do not force it onto networking or unrelated topics.
-- Recommend a page that teaches the target subtopic, not a broad landing page or unrelated framework docs. Never invent deep links; prefer a verified section URL over a generic homepage.
-- For videos, use targeted YouTube search URLs (https://www.youtube.com/results?search_query=...) with the exact subtopic and a reputable educator/channel such as freeCodeCamp, MIT OpenCourseWare, Traversy Media, Fireship, Abdul Bari, or Kevin Powell when relevant. Do not invent direct video URLs or imply a search link is a single verified video.
+- Make every written resource directly useful for the exact subtopic and concept coverage.
+- Choose sources by subject: Kotlin -> kotlinlang.org, Android -> developer.android.com, Web -> MDN/web.dev, Java -> dev.java/docs, Python -> docs.python.org, React -> react.dev, academic -> university/open-textbook sources.
+- Recommend a page that teaches the target subtopic, not a broad landing page or unrelated framework docs.
+- Never invent URLs. If a specific URL cannot be verified from a known authoritative source, omit that resource.
 - Keep each description to 1–2 short sentences explaining why the material is useful and how it relates to the learner's feedback or missed concepts.
 - Never recommend React material for HTML/CSS/JavaScript basics, or documentation for a technology unrelated to the target.
-- Allowed resourceType values: youtube, documentation, article, tutorial, reference.`;
+- Allowed resourceType values: documentation, article, tutorial, reference.`;
 
-      const raw = await callGeminiWithRetry(async () => {
+      let raw: {
+        resources: Array<{
+          title: string;
+          resourceType: string;
+          platform: string;
+          url: string;
+          relevantTopic: string;
+          description: string;
+        }>;
+      };
+      try {
+        raw = await callGeminiWithRetry(async () => {
         const response = await ai.models.generateContent({
           model: MODEL_NAME,
           contents: prompt,
@@ -1200,12 +1277,14 @@ IMPORTANT SOURCE, URL & QUALITY RULES:
             description: string;
           }>;
           }>(response.text);
-      }, securityConfig.geminiMaxRetries);
+        }, securityConfig.geminiMaxRetries);
+      } catch {
+        raw = { resources: [] };
+      }
       const allowedTypes = new Set(['youtube', 'documentation', 'article', 'tutorial', 'reference']);
       assertGeneratedShape(
         isRecord(raw) &&
           Array.isArray(raw.resources) &&
-          raw.resources.length > 0 &&
           raw.resources.length <= 6 &&
           raw.resources.every(
             (item) =>
@@ -1228,8 +1307,41 @@ IMPORTANT SOURCE, URL & QUALITY RULES:
         'Resource recommendation response did not match its schema.',
       );
 
+      let writtenResources = raw.resources
+        .filter((item) => item.resourceType !== 'youtube')
+        .slice(0, 3);
+      if (writtenResources.length === 0) {
+        const prebuilt = getPrebuiltSubtopicResources(
+          String(subjectOrSkill || ''),
+          topicTitle,
+          cleanSubtopic,
+        );
+        raw.resources = prebuilt
+          .filter((item) => item.resourceType !== 'youtube')
+          .slice(0, 3)
+          .map((item) => ({
+            title: item.title,
+            resourceType: item.resourceType,
+            platform: item.platform,
+            url: item.url,
+            relevantTopic: item.relevantTopic,
+            description: item.description,
+          }));
+        writtenResources = raw.resources.slice(0, 3);
+      }
+
+      const discoveredVideos = await discoverYouTubeResources({
+        subjectOrSkill: String(subjectOrSkill || ''),
+        topicTitle,
+        subtopicTitle: cleanSubtopic,
+        learningObjectives: cleanObjectives,
+        coveredConcepts: cleanCoveredConcepts,
+        preferredLanguage: cleanPreferredLanguage,
+        skillLevel: cleanSkillLevel,
+      });
+
       const checkedResources = await Promise.all(
-        raw.resources.map(async (item) => {
+        writtenResources.map(async (item) => {
           const cleanType = allowedTypes.has(item.resourceType) ? item.resourceType : 'reference';
           const cleanUrl = item.url.trim();
           const youtubeSearch = isYoutubeSearchUrl(cleanUrl);
@@ -1261,8 +1373,28 @@ IMPORTANT SOURCE, URL & QUALITY RULES:
           };
         })
       );
+      const checkedVideos = await Promise.all(
+        discoveredVideos.slice(0, 3).map(async (video) => {
+          const verification = await resourceUrlVerifier.verify(video.url, {
+            checkReachability: true,
+          });
+          if (verification.detail !== 'reachable') {
+            return null;
+          }
+          return {
+            ...video,
+            verificationStatus: 'ai_suggested' as const,
+            verificationDetail: 'metadata_matched' as const,
+          };
+        }),
+      );
 
-      res.json({ resources: checkedResources });
+      res.json({
+        resources: [
+          ...checkedVideos.filter((video): video is NonNullable<typeof video> => video !== null),
+          ...checkedResources,
+        ].slice(0, 6),
+      });
     } catch (err) {
       sendGeminiError(err, res);
     }
