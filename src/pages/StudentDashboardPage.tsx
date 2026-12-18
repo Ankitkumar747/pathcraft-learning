@@ -173,7 +173,7 @@ function RoadmapCategorySection({
         </h3>
         <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{totalCount}</span>
       </header>
-      <div className="dashboard-scroll-area flex min-h-0 min-w-0 flex-1 flex-col gap-1.5 overflow-visible xl:overflow-y-auto xl:pr-1">
+      <div className="dashboard-scroll-area flex min-h-0 min-w-0 flex-1 flex-col gap-1.5 overflow-y-auto pb-1 pr-1">
         {roadmaps.length === 0 ? (
           <div className="flex flex-1 flex-col items-start justify-center gap-2 rounded-lg border border-dashed border-zinc-200 px-3 py-3 dark:border-zinc-800">
             <p className="text-xs text-zinc-600 dark:text-zinc-300">
@@ -382,7 +382,7 @@ export function StudentDashboardPage() {
       sortRoadmapsByRecentActivity(
         roadmaps.filter((roadmap) => roadmap.mode === 'skill'),
         activityByRoadmap
-      ).slice(0, 2),
+      ),
     [roadmaps, activityByRoadmap]
   );
   const recentAcademicRoadmaps = useMemo(
@@ -390,7 +390,7 @@ export function StudentDashboardPage() {
       sortRoadmapsByRecentActivity(
         roadmaps.filter((roadmap) => roadmap.mode === 'academic'),
         activityByRoadmap
-      ).slice(0, 2),
+      ),
     [roadmaps, activityByRoadmap]
   );
   const skillRoadmapCount = roadmaps.filter((roadmap) => roadmap.mode === 'skill').length;
