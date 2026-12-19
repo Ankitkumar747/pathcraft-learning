@@ -241,6 +241,27 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidStudyPlannerData(data, uid) {
+      return data.keys().hasAll(['userId', 'preferences', 'sessions', 'weekStartDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'preferences', 'sessions', 'weekStartDate', 'createdAt', 'updatedAt'])
+        && data.userId == uid
+        && isValidId(data.userId)
+        && data.preferences is map
+        && data.preferences.keys().hasAll(['availableDays', 'studyHoursPerDay', 'preferredTimeSlots', 'sessionDuration', 'roadmapPriorities', 'breakDuration', 'startDate'])
+        && data.preferences.keys().hasOnly(['availableDays', 'studyHoursPerDay', 'preferredTimeSlots', 'sessionDuration', 'roadmapPriorities', 'breakDuration', 'startDate'])
+        && data.preferences.availableDays is list && data.preferences.availableDays.size() <= 7
+        && data.preferences.studyHoursPerDay is int && data.preferences.studyHoursPerDay >= 0 && data.preferences.studyHoursPerDay <= 24
+        && data.preferences.preferredTimeSlots is list && data.preferences.preferredTimeSlots.size() <= 20
+        && data.preferences.sessionDuration is int && data.preferences.sessionDuration >= 15 && data.preferences.sessionDuration <= 480
+        && data.preferences.roadmapPriorities is map
+        && data.preferences.breakDuration is int && data.preferences.breakDuration >= 0 && data.preferences.breakDuration <= 120
+        && data.preferences.startDate is string && data.preferences.startDate.size() <= 20
+        && data.sessions is list && data.sessions.size() <= 200
+        && data.weekStartDate is string && data.weekStartDate.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidSkillRoadmapCachePayload(value) {
       return value is map
         && value.keys().hasAll(['title', 'stages'])
@@ -633,6 +654,25 @@ service cloud.firestore {
         );
       allow update: if isValidId(cacheId) && isAdmin();
       allow delete: if isValidId(cacheId) && isAdmin();
+    }
+
+    match /studyPlanners/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && isValidStudyPlannerData(incoming(), userId)
+        && incoming().userId == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && isValidStudyPlannerData(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['preferences', 'sessions', 'weekStartDate', 'updatedAt'])));
+      allow delete: if isValidId(userId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
   }
 }
