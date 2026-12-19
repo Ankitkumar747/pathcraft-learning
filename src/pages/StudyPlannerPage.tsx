@@ -353,16 +353,21 @@ export function StudyPlannerPage() {
     });
   };
 
-  // Helper: Validate form
-  const isValid = () => {
+  // Helper: Validate form (pure function)
+  const isValid = (prefs: StudyPlannerPreferences) => {
+    const error = validateTimeSlots(prefs);
+    return !error &&
+      prefs.availableDays.length > 0 &&
+      prefs.timeSlotStarts.length > 0 &&
+      prefs.timeSlotStarts.every((s, i) => s && prefs.timeSlotEnds[i]) &&
+      prefs.selectedRoadmaps.length > 0;
+  };
+
+  // Sync validation error to state when preferences change
+  useEffect(() => {
     const error = validateTimeSlots(editPreferences);
     setTimeSlotError(error);
-    return !error &&
-      editPreferences.availableDays.length > 0 &&
-      editPreferences.timeSlotStarts.length > 0 &&
-      editPreferences.timeSlotStarts.every((s, i) => s && editPreferences.timeSlotEnds[i]) &&
-      editPreferences.selectedRoadmaps.length > 0;
-  };
+  }, [editPreferences]);
 
   // Validate time slots
   const validateTimeSlots = (prefs: StudyPlannerPreferences): string | null => {
@@ -927,7 +932,7 @@ export function StudyPlannerPage() {
               <button onClick={() => setShowPreferences(false)} className="rounded-lg border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800">
                 Cancel
               </button>
-              <button onClick={handleSavePreferences} disabled={saving || !isValid()} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
+              <button onClick={handleSavePreferences} disabled={saving || !isValid(editPreferences)} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
                 <Save className="h-4 w-4 mr-1.5" /> Generate Plan
               </button>
             </div>
