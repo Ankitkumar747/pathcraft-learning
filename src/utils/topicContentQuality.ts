@@ -457,8 +457,10 @@ export function isQualityTopicContent(
         isMeaningfulText(example.title, 4) &&
         isMeaningfulText(example.explanation, 30) &&
         (example.scenarioContext === undefined ||
+          example.scenarioContext === '' ||
           isMeaningfulText(example.scenarioContext, 20)) &&
         (example.codeSnippet === undefined ||
+          example.codeSnippet === '' ||
           (isMeaningfulText(example.codeSnippet, 20) &&
             isMeaningfulText(example.codeLanguage, 2) &&
             isMeaningfulText(example.codeExplanation, 30) &&
@@ -466,7 +468,9 @@ export function isQualityTopicContent(
             (expectedLanguage === null ||
               normalizeLanguage(example.codeLanguage) === normalizeLanguage(expectedLanguage)) &&
             hasExpectedCodeSyntax(example.codeSnippet, example.codeLanguage))) &&
-        (example.workedSteps === undefined || isTextList(example.workedSteps, 2, 10, 12)),
+        (example.workedSteps === undefined ||
+          (Array.isArray(example.workedSteps) && example.workedSteps.length === 0) ||
+          isTextList(example.workedSteps, 2, 10, 12)),
     ) &&
     programmingExamplesValid &&
     mathHasWorkedExample &&

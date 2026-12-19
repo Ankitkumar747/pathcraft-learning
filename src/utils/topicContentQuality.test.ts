@@ -319,3 +319,155 @@ test('builds a lesson prompt from roadmap level, goal, language, and subtopic co
   assert.match(prompt, /Required executable-code language: Kotlin/);
   assert.match(prompt, /Current lesson: Null Safety in Kotlin/);
 });
+
+// --- Regression tests for empty optional field handling (topicContentQuality fix) ---
+
+test('accepts theoretical lesson with empty optional code fields', () => {
+  const context: TopicContentContext = {
+    roadmapTitle: 'Software Architecture',
+    roadmapMode: 'academic',
+    subjectOrSkill: 'Software Architecture',
+    skillLevel: 'Academic',
+    learningGoal: 'Understand design principles',
+    preferredLanguage: 'English',
+    topicTitle: 'Software Engineering',
+    subtopicTitle: 'Basic Software Design Principles',
+    subtopics: ['SOLID', 'DRY', 'KISS'],
+    parentLearningObjectives: ['Understand core principles'],
+  };
+  const content = makeContent('Software Architecture', 'Basic Software Design Principles');
+  // Override with empty optional code fields
+  content.practicalExamples.isProgramming = false;
+  content.practicalExamples.examples = [
+    {
+      title: 'Applying SRP',
+      explanation: 'Each module should have one reason to change.',
+      scenarioContext: '',
+      codeSnippet: '',
+      codeLanguage: '',
+      codeExplanation: '',
+      expectedOutput: '',
+      workedSteps: [],
+    },
+  ];
+  assert.equal(getTopicLessonDomain(context), 'theory');
+  assert.equal(isQualityTopicContent(content, context), true);
+});
+
+test('accepts theoretical lesson with empty optional scenarioContext and workedSteps', () => {
+  const context: TopicContentContext = {
+    roadmapTitle: 'Computer Science Theory',
+    roadmapMode: 'academic',
+    subjectOrSkill: 'Theoretical Computer Science',
+    skillLevel: 'Academic',
+    learningGoal: 'Understand automata',
+    preferredLanguage: 'English',
+    topicTitle: 'Automata Theory',
+    subtopicTitle: 'Finite-State Machines',
+  };
+  const content = makeContent('Theoretical Computer Science', 'Finite-State Machines');
+  content.practicalExamples.isProgramming = false;
+  content.practicalExamples.examples = [
+    {
+      title: 'FSM example',
+      explanation: 'A turnstile is a classic FSM example.',
+      scenarioContext: '',
+      workedSteps: [],
+    },
+  ];
+  assert.equal(getTopicLessonDomain(context), 'theory');
+  assert.equal(isQualityTopicContent(content, context), true);
+});
+
+test('rejects programming lesson missing required code fields', () => {
+  const context: TopicContentContext = {
+    roadmapTitle: 'JavaScript Fundamentals',
+    roadmapMode: 'skill',
+    subjectOrSkill: 'JavaScript',
+    skillLevel: 'Beginner',
+    learningGoal: 'Build web apps',
+    preferredLanguage: 'English',
+    topicTitle: 'JavaScript Functions',
+    subtopicTitle: 'Arrow Functions',
+  };
+  const content = makeContent('JavaScript', 'Arrow Functions', true);
+  // Empty code fields should fail for programming content
+  content.practicalExamples!.examples = [
+    {
+      title: 'Arrow function example',
+      explanation: 'Arrow functions provide concise syntax.',
+      codeSnippet: '',
+      codeLanguage: 'JavaScript',
+      codeExplanation: 'Arrow function syntax',
+      expectedOutput: '42',
+    },
+  ];
+  assert.equal(getExpectedCodeLanguage(context), 'JavaScript');
+  assert.equal(isQualityTopicContent(content, context), false);
+});
+
+test('rejects programming lesson with invalid code syntax for declared language', () => {
+  const context: TopicContentContext = {
+    roadmapTitle: 'Python Basics',
+    roadmapMode: 'skill',
+    subjectOrSkill: 'Python',
+    skillLevel: 'Beginner',
+    learningGoal: 'Learn Python',
+    preferredLanguage: 'English',
+    topicTitle: 'Python Functions',
+    subtopicTitle: 'Defining Functions',
+  };
+  const content = makeContent('Python', 'Defining Functions', true);
+  content.practicalExamples!.examples = [
+    {
+      title: 'Python function',
+      explanation: 'Define a function with def.',
+      codeLanguage: 'Python',
+      codeSnippet: 'function greet() { return "Hello"; }', // JavaScript syntax, not Python
+      codeExplanation: 'Defines a greeting function.',
+      expectedOutput: 'Hello',
+    },
+  ];
+  assert.equal(getExpectedCodeLanguage(context), 'Python');
+  assert.equal(isQualityTopicContent(content, context), false);
+});
+
+test('rejects lesson with empty mandatory educational sections', () => {
+  const context: TopicContentContext = {
+    roadmapTitle: 'Test Subject',
+    roadmapMode: 'skill',
+    subjectOrSkill: 'Test Subject',
+    skillLevel: 'Beginner',
+    learningGoal: 'Learn test subject',
+    preferredLanguage: 'English',
+    topicTitle: 'Test Topic',
+  };
+  const content = makeContent('Test Subject', 'Test Topic');
+  // Empty mandatory fields
+  content.lesson!.title = '';
+  content.overview.introduction = '';
+  content.whyLearn.importance = '';
+  content.practiceExercises = [];
+  assert.equal(isQualityTopicContent(content, context), false);
+});
+
+test('previously valid lesson content remains accepted', () => {
+  // Re-verify the original passing test cases still work
+  const kotlinContent = makeContent('Kotlin', 'Null Safety in Kotlin', true);
+  kotlinContent.lesson!.sections[0].explanation =
+    'A nullable type, such as String?, can hold null, while String cannot. Kotlin checks this distinction at compile time so code must handle absence explicitly before accessing a value.';
+  kotlinContent.lesson!.sections[1].title = 'Safe call, Elvis, and let';
+  kotlinContent.lesson!.sections[1].explanation =
+    'The safe call operator ?. accesses a member only when its receiver exists. The Elvis operator ?: supplies a fallback for null, while ?.let runs a block only for a non-null value.';
+  kotlinContent.lesson!.sections[2].title = 'The not-null assertion';
+  kotlinContent.lesson!.sections[2].explanation =
+    'The !! operator forces a nullable value into a non-null context. If the value is null at runtime, it throws NullPointerException, so prefer a safe call or an explicit fallback.';
+  kotlinContent.lesson!.commonMistakes[0] = {
+    mistake: 'Using !! because a nullable value is expected to be present.',
+    correction: 'Use ?. or ?: and handle the missing-value case explicitly.',
+    explanation: 'The value can still be null at runtime, and !! converts that case into a crash.',
+  };
+
+  assert.equal(getExpectedCodeLanguage(kotlinContext), 'Kotlin');
+  assert.equal(isQualityTopicContent(kotlinContent, kotlinContext), true);
+});
