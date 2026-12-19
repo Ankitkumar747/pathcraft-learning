@@ -6,6 +6,7 @@ import {
   AssessmentService,
   AssessmentServiceError,
   type GeneratedQuestion,
+  type GenerateQuestionsResult,
 } from './assessmentService';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST || !(process.env.GCLOUD_PROJECT || '').startsWith('demo-')) {
@@ -28,9 +29,9 @@ function makeQuestions(count: number): GeneratedQuestion[] {
   }));
 }
 
-const service = new AssessmentService(db, async ({ questionCount }) => {
+const service = new AssessmentService(db, async ({ questionCount }): Promise<GenerateQuestionsResult> => {
   generationCalls += 1;
-  return makeQuestions(questionCount);
+  return { questions: makeQuestions(questionCount), attempts: 1 };
 });
 
 async function clearTestCollections(): Promise<void> {
@@ -130,7 +131,7 @@ test('keeps answer keys private and grades, progresses, and retries atomically',
     { id: 'topic2', status: 'locked', prerequisites: ['topic1'] },
   ]);
 
-  const session = await service.startAssessment('student1', 'topic1', 5);
+  const { session } = await service.startAssessment('student1', 'topic1', 5);
   assert.equal(session.passingScore, 80);
   assert.equal(session.questions.length, 5);
   assert.ok(session.questions.every((question) => !('correctIndex' in question) && !('explanation' in question)));
@@ -183,7 +184,7 @@ test('keeps answer keys private and grades, progresses, and retries atomically',
 
 test('rejects incomplete or invalid answers without recording an attempt', async () => {
   await seedRoadmap([{ id: 'topic1', status: 'unlocked' }]);
-  const session = await service.startAssessment('student1', 'topic1', 5);
+  const { session } = await service.startAssessment('student1', 'topic1', 5);
 
   await assert.rejects(
     service.gradeAssessment('student1', session.assessmentId, { q_1: 0 }),
@@ -203,7 +204,7 @@ test('rejects incomplete or invalid answers without recording an attempt', async
 
 test('assessment generation, progress, restoration, and grading stop once roadmap cleanup begins', async () => {
   await seedRoadmap([{ id: 'topic1', status: 'unlocked' }]);
-  const session = await service.startAssessment('student1', 'topic1', 5);
+  const { session } = await service.startAssessment('student1', 'topic1', 5);
   const answers = Object.fromEntries(session.questions.map((_, index) => [`q_${index + 1}`, 0]));
   await db.collection('roadmaps').doc('roadmap1').update({ deletionStatus: 'deleting' });
 
@@ -266,7 +267,7 @@ test('rejects cyclic prerequisites even when the requested topic is unlocked', a
 
 test('concurrent duplicate grading submissions create only one attempt and progression update', async () => {
   await seedRoadmap([{ id: 'topic1', status: 'unlocked' }]);
-  const session = await service.startAssessment('student1', 'topic1', 5);
+  const { session } = await service.startAssessment('student1', 'topic1', 5);
   const privateSession = await db.collection('assessmentSessions').doc(session.assessmentId).get();
   const answerKey = privateSession.data()?.answerKey as GeneratedQuestion[];
   const answers = Object.fromEntries(

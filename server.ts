@@ -15,6 +15,7 @@ import {
   AssessmentService,
   AssessmentServiceError,
   type AssessmentGenerationInput,
+  type GenerateQuestionsResult,
 } from './server/assessmentService';
 import {
   RoadmapDeletionError,
@@ -176,16 +177,30 @@ function getProviderStatus(error: unknown): number | undefined {
   return undefined;
 }
 
+interface GeminiRetryResult<T> {
+  value: T;
+  attempts: number;
+}
+
+class GeminiRetryError<T> extends Error {
+  constructor(
+    public readonly attempts: number,
+    public readonly lastError: unknown,
+  ) {
+    super('Gemini request failed after retries');
+    this.name = 'GeminiRetryError';
+  }
+}
+
 async function callGeminiWithRetry<T>(
   fn: () => Promise<T>,
   maxRetries: number,
-): Promise<T> {
-  let lastError: unknown;
+): Promise<GeminiRetryResult<T>> {
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      return await fn();
+      const value = await fn();
+      return { value, attempts: attempt + 1 };
     } catch (err: unknown) {
-      lastError = err;
       const status = getProviderStatus(err);
       const message = err instanceof Error ? err.message : '';
       const isRetryable =
@@ -197,13 +212,13 @@ async function callGeminiWithRetry<T>(
         status === 504 ||
         message.includes('RESOURCE_EXHAUSTED');
       if (!isRetryable || attempt === maxRetries) {
-        break;
+        throw new GeminiRetryError(attempt + 1, err);
       }
       const backoffMs = Math.min(250 * 2 ** attempt + Math.floor(Math.random() * 150), 2000);
       await new Promise((resolve) => setTimeout(resolve, backoffMs));
     }
   }
-  throw lastError;
+  throw new Error('Unexpected exit from callGeminiWithRetry');
 }
 
 function formatGeminiError(err: unknown): { status: number; message: string; code: string } {
@@ -284,6 +299,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function respondAssessmentError(err: unknown, res: Response): void {
   if (err instanceof AssessmentServiceError) {
     res.status(err.status).json({ error: err.message, code: 'ASSESSMENT_REQUEST_FAILED' });
+    return;
+  }
+  if (err instanceof GeminiRetryError) {
+    const formatted = formatGeminiError(err.lastError);
+    res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
     return;
   }
   console.error(JSON.stringify({ event: 'assessment_service_failed' }));
@@ -388,21 +408,28 @@ function createAiReservationMiddleware(
     }
 
     let released = false;
+    let actualAttempts: number | undefined;
+    (res as Response & { __aiAttempts?: number }).__aiAttempts = undefined;
+
     const release = async () => {
       if (released) return;
       released = true;
       try {
-        await reservation.release();
+        await reservation.release(actualAttempts);
       } catch {
         console.error(JSON.stringify({ event: 'ai_concurrency_lease_release_failed', category }));
       }
     };
     const sendJson = res.json.bind(res);
     res.json = ((body: unknown) => {
+      actualAttempts = (res as Response & { __aiAttempts?: number }).__aiAttempts;
       void release().then(() => sendJson(body));
       return res;
     }) as Response['json'];
-    res.once('finish', () => void release());
+    res.once('finish', () => {
+      actualAttempts = (res as Response & { __aiAttempts?: number }).__aiAttempts;
+      void release();
+    });
     next();
   };
 }
@@ -547,68 +574,62 @@ export async function createApp(dependencies: ServerDependencies = {}) {
     dependencies.assessmentService ||
     new AssessmentService(
       firestore!,
-      async (input: AssessmentGenerationInput) => {
-        try {
-          const ai = aiClientFactory();
-          const prompt = `Create a rigorous ${input.questionCount}-question assessment for the topic "${input.topicTitle.slice(0, 180)}".
+      async (input: AssessmentGenerationInput): Promise<GenerateQuestionsResult> => {
+        const ai = aiClientFactory();
+        const prompt = `Create a rigorous ${input.questionCount}-question assessment for the topic "${input.topicTitle.slice(0, 180)}".
 Subtopics: ${input.subtopics.slice(0, 10).join(', ')}.
 Learning Objectives: ${input.learningObjectives.slice(0, 8).join('; ')}.
 
 Include a balanced mix of multiple-choice conceptual, scenario-based, and practical application questions. Each question must have exactly four distinct options, a valid 0-based correctIndex, a clear explanation, and a concise conceptTag.`;
 
-          const generated = await callGeminiWithRetry(async () => {
-            const response = await ai.models.generateContent({
-              model: MODEL_NAME,
-              contents: prompt,
-              config: {
-                systemInstruction:
-                  'You are an academic assessment designer. Return unambiguous 4-option multiple-choice questions with exact 0-based correctIndex and clear pedagogical explanations.',
-                responseMimeType: 'application/json',
-                responseSchema: {
-                  type: Type.OBJECT,
-                  properties: {
-                    questions: {
-                      type: Type.ARRAY,
-                      items: {
-                        type: Type.OBJECT,
-                        properties: {
-                          prompt: { type: Type.STRING },
-                          questionType: { type: Type.STRING },
-                          options: { type: Type.ARRAY, items: { type: Type.STRING } },
-                          correctIndex: { type: Type.INTEGER },
-                          explanation: { type: Type.STRING },
-                          conceptTag: { type: Type.STRING },
-                        },
-                        required: [
-                          'prompt',
-                          'questionType',
-                          'options',
-                          'correctIndex',
-                          'explanation',
-                          'conceptTag',
-                        ],
+        const generatedResult = await callGeminiWithRetry(async () => {
+          const response = await ai.models.generateContent({
+            model: MODEL_NAME,
+            contents: prompt,
+            config: {
+              systemInstruction:
+                'You are an academic assessment designer. Return unambiguous 4-option multiple-choice questions with exact 0-based correctIndex and clear pedagogical explanations.',
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  questions: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        prompt: { type: Type.STRING },
+                        questionType: { type: Type.STRING },
+                        options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                        correctIndex: { type: Type.INTEGER },
+                        explanation: { type: Type.STRING },
+                        conceptTag: { type: Type.STRING },
                       },
+                      required: [
+                        'prompt',
+                        'questionType',
+                        'options',
+                        'correctIndex',
+                        'explanation',
+                        'conceptTag',
+                      ],
                     },
                   },
-                  required: ['questions'],
                 },
               },
-            });
-            const parsed = safeJsonParse<{
-              questions: import('./server/assessmentService').GeneratedQuestion[];
-            }>(response.text);
-            assertGeneratedShape(
-              isRecord(parsed) && Array.isArray(parsed.questions),
-              'Assessment response did not match its schema.',
-            );
-            return parsed.questions;
-          }, securityConfig.geminiMaxRetries);
+            },
+          });
+          const parsed = safeJsonParse<{
+            questions: import('./server/assessmentService').GeneratedQuestion[];
+          }>(response.text);
+          assertGeneratedShape(
+            isRecord(parsed) && Array.isArray(parsed.questions),
+            'Assessment response did not match its schema.',
+          );
+          return parsed.questions;
+        }, securityConfig.geminiMaxRetries);
 
-          return generated;
-        } catch (err) {
-          const formatted = formatGeminiError(err);
-          throw new AssessmentServiceError(formatted.message, formatted.status);
-        }
+        return { questions: generatedResult.value, attempts: generatedResult.attempts };
       },
     );
 
@@ -782,11 +803,12 @@ Keep stage and topic titles specific and easy to scan. Avoid duplicate concepts,
           }>;
         }>(response.text);
       }, securityConfig.geminiMaxRetries);
+      (res as Response & { __aiAttempts?: number }).__aiAttempts = result.attempts;
       assertGeneratedShape(
-        isSkillRoadmapShape(result),
+        isSkillRoadmapShape(result.value),
         'Roadmap response did not match its schema.',
       );
-      const prerequisiteNormalization = normalizeRoadmapPrerequisites(result.stages);
+      const prerequisiteNormalization = normalizeRoadmapPrerequisites(result.value.stages);
       if (prerequisiteNormalization.issues.length > 0) {
         res.status(422).json({
           error: describePrerequisiteIssue(prerequisiteNormalization.issues[0]),
@@ -796,10 +818,13 @@ Keep stage and topic titles specific and easy to scan. Avoid duplicate concepts,
         return;
       }
       res.json({
-        ...result,
+        ...result.value,
         stages: prerequisiteNormalization.stages,
       });
     } catch (err) {
+      if (err instanceof GeminiRetryError) {
+        (res as Response & { __aiAttempts?: number }).__aiAttempts = err.attempts;
+      }
       sendGeminiError(err, res);
     }
   });
@@ -916,19 +941,23 @@ STRICT EXTRACTION RULES:
           }>;
         }>(response.text);
       }, securityConfig.geminiMaxRetries);
+      (res as Response & { __aiAttempts?: number }).__aiAttempts = extracted.attempts;
 
       assertGeneratedShape(
-        isExtractedSyllabusShape(extracted),
+        isExtractedSyllabusShape(extracted.value),
         'Syllabus response did not match its schema.',
       );
 
-      if (!extracted?.units?.length) {
+      if (!extracted.value?.units?.length) {
         res.status(422).json({ error: 'Could not detect syllabus units from the input. Please check the syllabus text or PDF.' });
         return;
       }
 
-      res.json(extracted);
+      res.json(extracted.value);
     } catch (err) {
+      if (err instanceof GeminiRetryError) {
+        (res as Response & { __aiAttempts?: number }).__aiAttempts = err.attempts;
+      }
       sendGeminiError(err, res);
     }
   });
@@ -1140,10 +1169,14 @@ STRICT EXTRACTION RULES:
           throw new TopicContentQualityError();
         }
       }, securityConfig.geminiMaxRetries);
-      if (!isQualityTopicContent(content, context)) throw new TopicContentQualityError();
+      (res as Response & { __aiAttempts?: number }).__aiAttempts = content.attempts;
+      if (!isQualityTopicContent(content.value, context)) throw new TopicContentQualityError();
 
-      res.json(content);
+      res.json(content.value);
     } catch (err) {
+      if (err instanceof GeminiRetryError) {
+        (res as Response & { __aiAttempts?: number }).__aiAttempts = err.attempts;
+      }
       if (err instanceof TopicContentQualityError) {
         console.warn(JSON.stringify({ event: 'topic_content_quality_rejected' }));
         res.status(502).json({
@@ -1236,7 +1269,7 @@ IMPORTANT SOURCE, URL & QUALITY RULES:
         }>;
       };
       try {
-        raw = await callGeminiWithRetry(async () => {
+        const rawResult = await callGeminiWithRetry(async () => {
         const response = await ai.models.generateContent({
           model: MODEL_NAME,
           contents: prompt,
@@ -1278,7 +1311,13 @@ IMPORTANT SOURCE, URL & QUALITY RULES:
           }>;
           }>(response.text);
         }, securityConfig.geminiMaxRetries);
-      } catch {
+        (res as Response & { __aiAttempts?: number }).__aiAttempts = rawResult.attempts;
+        raw = rawResult.value;
+      } catch (err) {
+        if (err instanceof GeminiRetryError) {
+          (res as Response & { __aiAttempts?: number }).__aiAttempts = err.attempts;
+          throw err;
+        }
         raw = { resources: [] };
       }
       const allowedTypes = new Set(['youtube', 'documentation', 'article', 'tutorial', 'reference']);
@@ -1408,12 +1447,13 @@ IMPORTANT SOURCE, URL & QUALITY RULES:
     async (req: AuthenticatedRequest, res: Response) => {
     try {
       const body = isRecord(req.body) ? req.body : {};
-      const session = await assessmentService.startAssessment(
+      const result = await assessmentService.startAssessment(
         req.user!.uid,
         typeof body.topicId === 'string' ? body.topicId : '',
         body.questionCount,
       );
-      res.json(session);
+      (res as Response & { __aiAttempts?: number }).__aiAttempts = result.attempts;
+      res.json(result.session);
     } catch (err) {
       respondAssessmentError(err, res);
     }
@@ -1590,9 +1630,13 @@ Rules:
         }
         return text;
       }, securityConfig.geminiMaxRetries);
+      (res as Response & { __aiAttempts?: number }).__aiAttempts = reply.attempts;
 
-      res.json({ reply });
+      res.json({ reply: reply.value });
     } catch (err) {
+      if (err instanceof GeminiRetryError) {
+        (res as Response & { __aiAttempts?: number }).__aiAttempts = err.attempts;
+      }
       sendGeminiError(err, res);
     }
   });

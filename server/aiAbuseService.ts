@@ -24,7 +24,7 @@ export class AiProtectionError extends Error {
 }
 
 export interface AiUsageReservation {
-  release(): Promise<void>;
+  release(actualAttempts?: number): Promise<void>;
 }
 
 interface LeaseRecord {
@@ -101,7 +101,8 @@ export class AiAbuseService {
     const userLeaseRef = this.db.collection(this.leaseCollection).doc(`user_${userKey}`);
     const globalLeaseRef = this.db.collection(this.leaseCollection).doc('global');
     const endpoint = this.config.endpoints[category];
-    const chargedUnits = endpoint.unitsPerRequest * (this.config.geminiMaxRetries + 1);
+    const maxUnitsPerRequest = endpoint.unitsPerRequest * (this.config.geminiMaxRetries + 1);
+    const baseUnitsPerRequest = endpoint.unitsPerRequest;
     const expiresAt = Timestamp.fromMillis(
       dailyStartMs + DAY_MS + this.config.dailyUsageRetentionDays * DAY_MS,
     );
@@ -145,7 +146,7 @@ export class AiAbuseService {
           typeof userDaily.units === 'number' ? userDaily.units : 0;
         const globalDailyUnits =
           typeof globalDaily.units === 'number' ? globalDaily.units : 0;
-        if (userDailyUnits + chargedUnits > this.config.userDailyUnits) {
+        if (userDailyUnits + maxUnitsPerRequest > this.config.userDailyUnits) {
           throw new AiProtectionError(
             'QUOTA_EXCEEDED',
             'Your AI generation limit has been reached. Please try again later.',
@@ -153,7 +154,7 @@ export class AiAbuseService {
             category,
           );
         }
-        if (globalDailyUnits + chargedUnits > this.config.globalDailyUnits) {
+        if (globalDailyUnits + maxUnitsPerRequest > this.config.globalDailyUnits) {
           throw new AiProtectionError(
             'QUOTA_EXCEEDED',
             'AI generation is temporarily unavailable. Please try again later.',
@@ -196,13 +197,13 @@ export class AiAbuseService {
 
         transaction.set(userDailyRef, {
           windows: nextWindows,
-          units: userDailyUnits + chargedUnits,
+          units: userDailyUnits + maxUnitsPerRequest,
           expiresAt,
           updatedAt: Timestamp.fromMillis(nowMs),
         });
         transaction.set(globalDailyRef, {
           window: { ...globalWindow, requests: globalWindow.requests + 1 },
-          units: globalDailyUnits + chargedUnits,
+          units: globalDailyUnits + maxUnitsPerRequest,
           expiresAt,
           updatedAt: Timestamp.fromMillis(nowMs),
         });
@@ -226,12 +227,21 @@ export class AiAbuseService {
       );
     }
 
+    let released = false;
     return {
-      release: async () => {
+      release: async (actualAttempts?: number) => {
+        if (released) return;
+        released = true;
+
+        const attemptsUsed = Math.max(1, Math.min(actualAttempts ?? (this.config.geminiMaxRetries + 1), this.config.geminiMaxRetries + 1));
+        const unitsToRefund = maxUnitsPerRequest - attemptsUsed * baseUnitsPerRequest;
+
         await this.db.runTransaction(async (transaction) => {
-          const [userSnapshot, globalSnapshot] = await Promise.all([
+          const [userSnapshot, globalSnapshot, userDailySnapshot, globalDailySnapshot] = await Promise.all([
             transaction.get(userLeaseRef),
             transaction.get(globalLeaseRef),
+            transaction.get(userDailyRef),
+            transaction.get(globalDailyRef),
           ]);
           const nowMs = this.now();
           const userLeases = readLeases(userSnapshot.data()?.leases, nowMs);
@@ -257,6 +267,26 @@ export class AiAbuseService {
               expiresAt: Timestamp.fromMillis(
                 Math.max(...Object.values(globalLeases).map((lease) => lease.expiresAtMs)),
               ),
+            });
+          }
+
+          if (unitsToRefund > 0) {
+            const userDaily = userDailySnapshot.data() || {};
+            const globalDaily = globalDailySnapshot.data() || {};
+            const currentUserUnits = typeof userDaily.units === 'number' ? userDaily.units : 0;
+            const currentGlobalUnits = typeof globalDaily.units === 'number' ? globalDaily.units : 0;
+            const refundedUserUnits = Math.max(0, currentUserUnits - unitsToRefund);
+            const refundedGlobalUnits = Math.max(0, currentGlobalUnits - unitsToRefund);
+
+            transaction.set(userDailyRef, {
+              ...userDaily,
+              units: refundedUserUnits,
+              updatedAt: Timestamp.fromMillis(nowMs),
+            });
+            transaction.set(globalDailyRef, {
+              ...globalDaily,
+              units: refundedGlobalUnits,
+              updatedAt: Timestamp.fromMillis(nowMs),
             });
           }
         });

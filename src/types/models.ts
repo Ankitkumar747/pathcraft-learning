@@ -362,3 +362,46 @@ export interface RoadmapTemplate {
   updatedAt?: unknown;
 }
 
+export interface StudyPlannerPreferences {
+  availableDays: number[]; // 0=Sunday, 1=Monday, ..., 6=Saturday
+  studyHoursPerDay: number; // total hours available per day
+  preferredTimeSlots: string[]; // e.g., ["09:00-11:00", "14:00-16:00"]
+  sessionDuration: number; // in minutes (e.g., 60, 90, 120)
+  roadmapPriorities: Record<string, number>; // roadmapId -> priority (1=highest)
+  breakDuration: number; // in minutes between sessions
+  startDate: string; // ISO date string
+}
+
+export interface StudySession {
+  id: string;
+  roadmapId: string;
+  topicId: string;
+  dayOfWeek: number; // 0-6
+  startTime: string; // HH:mm format
+  endTime: string; // HH:mm format
+  duration: number; // in minutes
+  topicTitle: string;
+  roadmapTitle: string;
+  status: 'scheduled' | 'in-progress' | 'completed' | 'skipped';
+  completedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudyPlannerData {
+  userId: string;
+  preferences: StudyPlannerPreferences;
+  sessions: StudySession[];
+  weekStartDate: string; // ISO date string for the week this planner covers
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudyPlannerWeek {
+  weekStartDate: string;
+  weekEndDate: string;
+  sessionsByDay: Record<number, StudySession[]>;
+  totalHours: number;
+  roadmapsCovered: string[];
+}
+

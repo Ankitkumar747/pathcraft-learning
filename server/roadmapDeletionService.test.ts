@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, beforeEach, test } from 'node:test';
 import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore, type Firestore } from 'firebase-admin/firestore';
-import { AssessmentService, type GeneratedQuestion } from './assessmentService';
+import { AssessmentService, type GeneratedQuestion, type GenerateQuestionsResult } from './assessmentService';
 import { RoadmapDeletionError, RoadmapDeletionService } from './roadmapDeletionService';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST || !(process.env.GCLOUD_PROJECT || '').startsWith('demo-')) {
@@ -419,10 +419,10 @@ test('a topic generation already in flight cannot create a session after deletio
   const generationGate = new Promise<void>((resolve) => {
     releaseGeneration = resolve;
   });
-  const assessmentService = new AssessmentService(db, async ({ questionCount }) => {
+  const assessmentService = new AssessmentService(db, async ({ questionCount }): Promise<GenerateQuestionsResult> => {
     notifyGenerationStarted();
     await generationGate;
-    return validQuestions(questionCount);
+    return { questions: validQuestions(questionCount), attempts: 1 };
   });
   const startPromise = assessmentService.startAssessment('alice', 'topic1');
   await generationStarted;
@@ -462,10 +462,10 @@ test('grading racing with deletion cannot leave assessment state behind', async 
     title: 'Lesson 1',
     status: 'completed',
   });
-  const assessmentService = new AssessmentService(db, async ({ questionCount }) =>
-    validQuestions(questionCount),
+  const assessmentService = new AssessmentService(db, async ({ questionCount }): Promise<GenerateQuestionsResult> =>
+    ({ questions: validQuestions(questionCount), attempts: 1 }),
   );
-  const session = await assessmentService.startAssessment('alice', 'topic1');
+  const { session } = await assessmentService.startAssessment('alice', 'topic1');
   const answers = Object.fromEntries(session.questions.map((question) => [question.id, 0]));
 
   const [, deletionResult] = await Promise.allSettled([

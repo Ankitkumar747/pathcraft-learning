@@ -48,6 +48,9 @@ import type {
   Topic,
   TopicContent,
   UserProfile,
+  StudyPlannerData,
+  StudySession,
+  StudyPlannerPreferences,
 } from '../types/models';
 
 type CurriculumMigrationWrite = {
@@ -1712,6 +1715,64 @@ export async function adminDeleteRoadmapTemplate(templateId: string): Promise<vo
     await deleteDoc(doc(db, 'roadmapTemplates', templateId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `roadmapTemplates/${templateId}`);
+  }
+}
+
+// --- Study Planner ---
+
+export async function getStudyPlannerData(userId: string): Promise<StudyPlannerData | null> {
+  try {
+    const snap = await getDoc(doc(db, 'studyPlanners', userId));
+    if (!snap.exists()) return null;
+    return snap.data() as StudyPlannerData;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `studyPlanners/${userId}`);
+  }
+}
+
+export async function saveStudyPlannerData(
+  userId: string,
+  data: Partial<StudyPlannerData>
+): Promise<void> {
+  try {
+    const refDoc = doc(db, 'studyPlanners', userId);
+    const existing = await getDoc(refDoc);
+    const payload: Record<string, unknown> = {
+      ...data,
+      userId,
+      updatedAt: serverTimestamp(),
+    };
+    if (!existing.exists()) {
+      payload.createdAt = serverTimestamp();
+      await setDoc(refDoc, payload);
+    } else {
+      await updateDoc(refDoc, payload);
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `studyPlanners/${userId}`);
+  }
+}
+
+export async function saveStudyPlannerSessions(
+  userId: string,
+  sessions: StudySession[]
+): Promise<void> {
+  try {
+    const refDoc = doc(db, 'studyPlanners', userId);
+    await updateDoc(refDoc, {
+      sessions,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `studyPlanners/${userId}/sessions`);
+  }
+}
+
+export async function deleteStudyPlannerData(userId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'studyPlanners', userId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `studyPlanners/${userId}`);
   }
 }
 

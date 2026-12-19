@@ -70,6 +70,9 @@ const AssistantPage = lazy(() =>
 const ProfilePage = lazy(() =>
   import('./pages/ProfilePage').then(({ ProfilePage }) => ({ default: ProfilePage })),
 );
+const StudyPlannerPage = lazy(() =>
+  import('./pages/StudyPlannerPage').then(({ StudyPlannerPage }) => ({ default: StudyPlannerPage })),
+);
 const AdminOverviewPage = lazy(() =>
   import('./pages/admin/AdminOverviewPage').then(({ AdminOverviewPage }) => ({
     default: AdminOverviewPage,
@@ -213,6 +216,14 @@ export default function App() {
                 element={
                   <ProtectedRoute>
                     <ProfilePage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/study-planner"
+                element={
+                  <ProtectedRoute>
+                    <StudyPlannerPage />
                   </ProtectedRoute>
                 }
               />

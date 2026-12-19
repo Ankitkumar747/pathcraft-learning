@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
+  Calendar,
   Compass,
   CirclePlus,
   LayoutDashboard,
@@ -161,6 +162,7 @@ export function AppShell({
   const studentNav = [
     { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
     { label: 'My Roadmaps', to: '/dashboard?view=roadmaps', icon: MapIcon },
+    { label: 'Study Planner', to: '/study-planner', icon: Calendar },
     { label: 'Create Roadmap', to: '/create-roadmap', icon: CirclePlus },
     { label: 'AI Tutor', to: '/assistant', icon: Sparkles },
   ];

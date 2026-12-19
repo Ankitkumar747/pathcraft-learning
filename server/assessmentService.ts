@@ -58,6 +58,11 @@ export interface GeneratedQuestion {
   conceptTag: string;
 }
 
+export interface GenerateQuestionsResult {
+  questions: GeneratedQuestion[];
+  attempts: number;
+}
+
 export interface AssessmentGenerationInput {
   topicTitle: string;
   subtopics: string[];
@@ -254,7 +259,7 @@ function assertAcyclicTopicGraph(topics: TopicDocument[]): void {
 export class AssessmentService {
   constructor(
     private readonly db: Firestore,
-    private readonly generateQuestions: (input: AssessmentGenerationInput) => Promise<GeneratedQuestion[]>,
+    private readonly generateQuestions: (input: AssessmentGenerationInput) => Promise<GenerateQuestionsResult>,
   ) {}
 
   private async readEligibleTopic(
@@ -396,7 +401,7 @@ export class AssessmentService {
     userId: string,
     topicId: string,
     requestedQuestionCount: unknown = 5,
-  ): Promise<AssessmentSession> {
+  ): Promise<{ session: AssessmentSession; attempts: number }> {
     if (!isValidDocumentId(topicId)) {
       throw new AssessmentServiceError('A valid topic ID is required.', 400);
     }
@@ -409,15 +414,15 @@ export class AssessmentService {
       this.readEligibleTopic(transaction, userId, topicId),
     );
     const existing = await this.readActiveSession(userId, topicId);
-    if (existing) return existing;
+    if (existing) return { session: existing, attempts: 1 };
 
-    const generated = await this.generateQuestions({
+    const generatedResult = await this.generateQuestions({
       topicTitle: eligibility.topic.title,
       subtopics: eligibility.topic.subtopics,
       learningObjectives: eligibility.topic.learningObjectives,
       questionCount,
     });
-    const answerKey = validateQuestionSet(generated, questionCount);
+    const answerKey = validateQuestionSet(generatedResult.questions, questionCount);
     const assessmentId = `asmt_${randomUUID().replace(/-/g, '').slice(0, 20)}`;
     const sessionRef = this.db.collection('assessmentSessions').doc(assessmentId);
     const pointerRef = this.db
@@ -426,7 +431,7 @@ export class AssessmentService {
     const now = Date.now();
     const expiresAt = Timestamp.fromMillis(now + ACTIVE_ASSESSMENT_DAYS * 24 * 60 * 60 * 1000);
 
-    return this.db.runTransaction(async (transaction) => {
+    const session = await this.db.runTransaction(async (transaction) => {
       const currentEligibility = await this.readEligibleTopic(transaction, userId, topicId);
       const pointer = await transaction.get(pointerRef);
       let priorActiveRef: DocumentReference | undefined;
@@ -470,6 +475,8 @@ export class AssessmentService {
         expiresAt,
       });
     });
+
+    return { session, attempts: generatedResult.attempts };
   }
 
   async saveProgress(userId: string, assessmentId: string, answers: Record<string, unknown>): Promise<void> {
