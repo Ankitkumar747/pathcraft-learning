@@ -12,6 +12,8 @@ import {
   RotateCcw,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
   Save,
   X,
   Target,
@@ -52,107 +54,10 @@ const DEFAULT_PREFERENCES: StudyPlannerPreferences = {
   roadmapPriorities: {},
   breakDuration: 15,
   startDate: new Date().toISOString().split('T')[0],
+  selectedRoadmaps: [],
+  timeSlotStarts: ['09:00', '14:00'],
+  timeSlotEnds: ['12:00', '17:00'],
 };
-
-function TimeSlotPicker({
-  slots,
-  onChange,
-}: {
-  slots: string[];
-  onChange: (slots: string[]) => void;
-}) {
-  return (
-    <div className="space-y-2">
-      {slots.map((slot, idx) => (
-        <div key={idx} className="flex items-center gap-2">
-          <input
-            type="text"
-            value={slot}
-            onChange={(e) => {
-              const newSlots = [...slots];
-              newSlots[idx] = e.target.value;
-              onChange(newSlots);
-            }}
-            placeholder="HH:mm-HH:mm"
-            className="flex-1 min-h-9 rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-          />
-          <button
-            type="button"
-            onClick={() => onChange(slots.filter((_, i) => i !== idx))}
-            className="p-2 text-zinc-500 hover:text-red-600 hover:bg-red-50 rounded-[var(--app-control-radius)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      ))}
-      <button
-        type="button"
-        onClick={() => onChange([...slots, ''])}
-        className="text-sm font-medium text-indigo-700 hover:text-indigo-800"
-      >
-        + Add time slot
-      </button>
-    </div>
-  );
-}
-
-function DayAvailabilityToggle({
-  day,
-  enabled,
-  onChange,
-}: {
-  day: { index: number; name: string; short: string };
-  enabled: boolean;
-  onChange: (enabled: boolean) => void;
-}) {
-  return (
-    <label className="flex items-center gap-2 rounded-lg p-2 transition-colors cursor-pointer">
-      <input
-        type="checkbox"
-        checked={enabled}
-        onChange={(e) => onChange(e.target.checked)}
-        className="rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
-      />
-      <span className={`text-sm font-medium ${enabled ? 'text-zinc-900 dark:text-white' : 'text-zinc-500 dark:text-zinc-400'}`}>
-        {day.short}
-      </span>
-    </label>
-  );
-}
-
-function RoadmapPrioritySelector({
-  roadmaps,
-  priorities,
-  onChange,
-}: {
-  roadmaps: Roadmap[];
-  priorities: Record<string, number>;
-  onChange: (priorities: Record<string, number>) => void;
-}) {
-  return (
-    <div className="space-y-2">
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">Drag to reorder (1 = highest priority)</p>
-      {roadmaps.map((roadmap, idx) => (
-        <div
-          key={roadmap.id}
-          className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white p-2 dark:border-zinc-700 dark:bg-zinc-900"
-        >
-          <span className="w-6 text-center text-xs font-mono text-zinc-500">{priorities[roadmap.id] ?? idx + 1}</span>
-          <span className="flex-1 truncate text-sm">{roadmap.title}</span>
-          <select
-            value={priorities[roadmap.id] ?? idx + 1}
-            onChange={(e) => onChange({ ...priorities, [roadmap.id]: Number(e.target.value) })}
-            className="w-16 rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-2 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-          >
-            {roadmaps.map((_, i) => (
-              <option key={i} value={i + 1}>{i + 1}</option>
-            ))}
-          </select>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function SessionCard({
   session,
@@ -343,6 +248,7 @@ export function StudyPlannerPage() {
   const [rescheduleTime, setRescheduleTime] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [timeSlotError, setTimeSlotError] = useState<string | null>(null);
 
   const weekStart = useMemo(() => {
     const base = getWeekStartDate(new Date(plannerData?.preferences?.startDate ?? new Date()));
@@ -389,24 +295,134 @@ export function StudyPlannerPage() {
 
   const timeSlots = useMemo(() => {
     const slots: string[] = [];
-    for (const slot of preferences.preferredTimeSlots) {
-      const [start, end] = slot.split('-');
+    // Use the new timeSlotStarts and timeSlotEnds from editPreferences
+    const starts = editPreferences.timeSlotStarts;
+    const ends = editPreferences.timeSlotEnds;
+    for (let i = 0; i < starts.length && i < ends.length; i++) {
+      const start = starts[i];
+      const end = ends[i];
+      if (!start || !end) continue;
       const startMin = parseTime(start) * 60;
       const endMin = parseTime(end) * 60;
       const duration = endMin - startMin;
-      const numSessions = Math.floor(duration / (preferences.sessionDuration + preferences.breakDuration));
+      if (duration <= 0) continue;
+      const numSessions = Math.floor(duration / (editPreferences.sessionDuration + editPreferences.breakDuration));
       let current = startMin;
-      for (let i = 0; i < numSessions; i++) {
+      for (let j = 0; j < numSessions; j++) {
         const sessionStart = current;
-        const sessionEnd = sessionStart + preferences.sessionDuration;
+        const sessionEnd = sessionStart + editPreferences.sessionDuration;
         slots.push(
           `${formatTime(sessionStart / 60)}-${formatTime(sessionEnd / 60)}`
         );
-        current = sessionEnd + preferences.breakDuration;
+        current = sessionEnd + editPreferences.breakDuration;
       }
     }
     return slots;
-  }, [preferences]);
+  }, [editPreferences.timeSlotStarts, editPreferences.timeSlotEnds, editPreferences.sessionDuration, editPreferences.breakDuration]);
+
+  // Helper: Calculate weekly hours
+  const calculateWeeklyHours = (prefs: StudyPlannerPreferences): number => {
+    let totalMinutes = 0;
+    for (let i = 0; i < editPreferences.timeSlotStarts.length && i < editPreferences.timeSlotEnds.length; i++) {
+      const start = editPreferences.timeSlotStarts[i];
+      const end = editPreferences.timeSlotEnds[i];
+      if (!start || !end) continue;
+      const startMin = parseTime(start) * 60;
+      const endMin = parseTime(end) * 60;
+      const duration = endMin - startMin;
+      if (duration > 0) totalMinutes += duration;
+    }
+    const totalHours = (totalMinutes / 60) * editPreferences.availableDays.length;
+    return Math.round(totalHours * 10) / 10;
+  };
+
+  // Helper: Move priority up/down
+  const movePriority = (roadmapId: string, direction: 'up' | 'down') => {
+    setEditPreferences((prev) => {
+      const selected = roadmaps.filter((r) => prev.selectedRoadmaps.includes(r.id));
+      const sorted = selected.sort((a, b) => (prev.roadmapPriorities[a.id] ?? 999) - (prev.roadmapPriorities[b.id] ?? 999));
+      const idx = sorted.findIndex((r) => r.id === roadmapId);
+      if (direction === 'up' && idx > 0) {
+        [sorted[idx - 1], sorted[idx]] = [sorted[idx], sorted[idx - 1]];
+      } else if (direction === 'down' && idx < sorted.length - 1) {
+        [sorted[idx], sorted[idx + 1]] = [sorted[idx + 1], sorted[idx]];
+      }
+      const newPriorities: Record<string, number> = {};
+      sorted.forEach((r, i) => { newPriorities[r.id] = i + 1; });
+      return { ...prev, roadmapPriorities: newPriorities };
+    });
+  };
+
+  // Helper: Validate form
+  const isValid = () => {
+    const error = validateTimeSlots(editPreferences);
+    setTimeSlotError(error);
+    return !error &&
+      editPreferences.availableDays.length > 0 &&
+      editPreferences.timeSlotStarts.length > 0 &&
+      editPreferences.timeSlotStarts.every((s, i) => s && editPreferences.timeSlotEnds[i]) &&
+      editPreferences.selectedRoadmaps.length > 0;
+  };
+
+  // Validate time slots
+  const validateTimeSlots = (prefs: StudyPlannerPreferences): string | null => {
+    for (let i = 0; i < prefs.timeSlotStarts.length; i++) {
+      const start = prefs.timeSlotStarts[i];
+      const end = prefs.timeSlotEnds[i];
+      if (!start || !end) return 'All time slots must have both start and end times';
+      const startMin = parseTime(start) * 60;
+      const endMin = parseTime(end) * 60;
+      if (endMin <= startMin) return `Time slot ${i + 1}: end time must be after start time`;
+      // Check for overlapping slots
+      for (let j = i + 1; j < prefs.timeSlotStarts.length; j++) {
+        const start2 = prefs.timeSlotStarts[j];
+        const end2 = prefs.timeSlotEnds[j];
+        if (!start2 || !end2) continue;
+        const start2Min = parseTime(start2) * 60;
+        const end2Min = parseTime(end2) * 60;
+        if (startMin < end2Min && start2Min < endMin) {
+          return `Time slots ${i + 1} and ${j + 1} overlap`;
+        }
+      }
+    }
+    return null;
+  };
+
+  // Roadmap Selection Row Component
+  function RoadmapSelectionRow({
+    roadmap,
+    isSelected,
+    progress,
+    onToggle,
+  }: {
+    roadmap: Roadmap;
+    isSelected: boolean;
+    progress: number;
+    onToggle: (checked: boolean) => void;
+  }) {
+    return (
+      <label className="flex items-center gap-3 rounded-lg border p-2 transition-colors cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900/50">
+        <input
+          type="checkbox"
+          checked={isSelected}
+          onChange={(e) => onToggle(e.target.checked)}
+          className="rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+        />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium text-zinc-900 dark:text-white truncate">{roadmap.title}</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            {roadmap.mode === 'skill' ? 'Skill' : 'Academic'} · {roadmap.progressPercent ?? 0}% complete
+          </p>
+        </div>
+        <div className="w-16 h-3 rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden">
+          <div
+            className="h-full bg-indigo-600 transition-all"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+      </label>
+    );
+  };
 
   const handleSavePreferences = async () => {
     if (!user || !plannerData) return;
@@ -652,81 +668,268 @@ export function StudyPlannerPage() {
 
       {showPreferences && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white dark:bg-zinc-950 shadow-2xl">
-            <div className="sticky top-0 flex items-center justify-between border-b border-zinc-200 p-4 dark:border-zinc-800">
+          <div className="w-full max-w-4xl max-h-[90vh] rounded-xl bg-white dark:bg-zinc-950 shadow-2xl flex flex-col">
+            {/* Fixed Header */}
+            <div className="sticky top-0 flex items-center justify-between border-b border-zinc-200 p-4 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-sm z-10">
               <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Study Preferences</h2>
               <button onClick={() => setShowPreferences(false)} className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="p-4 space-y-6">
-              <div>
-                <h3 className="mb-3 text-sm font-semibold text-zinc-900 dark:text-white">Available Days</h3>
-                <div className="flex flex-wrap gap-2">
-                  {DAYS.map((day) => (
-                    <DayAvailabilityToggle
-                      key={day.index}
-                      day={day}
-                      enabled={editPreferences.availableDays.includes(day.index)}
-                      onChange={(enabled) => setEditPreferences({
+
+            {/* Two-column Content */}
+            <div className="flex-1 overflow-y-auto p-4 lg:flex">
+              {/* Left Column: Study Availability & Session Settings */}
+              <div className="w-full lg:w-1/2 lg:pr-4 space-y-6">
+                {/* Available Days */}
+                <div>
+                  <h3 className="mb-3 text-sm font-semibold text-zinc-900 dark:text-white">Study Days</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {DAYS.map((day) => {
+                      const enabled = editPreferences.availableDays.includes(day.index);
+                      return (
+                        <button
+                          key={day.index}
+                          type="button"
+                          onClick={() => setEditPreferences({
+                            ...editPreferences,
+                            availableDays: enabled
+                              ? editPreferences.availableDays.filter((d) => d !== day.index)
+                              : [...editPreferences.availableDays, day.index].sort((a, b) => a - b),
+                          })}
+                          className={`flex items-center justify-center gap-1.5 min-w-[72px] min-h-[40px] rounded-[var(--app-control-radius)] border px-3 py-2 text-sm font-medium transition-colors ${
+                            enabled
+                              ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
+                              : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                          }`}
+                        >
+                          {day.short}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Time Slots */}
+                <div>
+                  <h3 className="mb-3 text-sm font-semibold text-zinc-900 dark:text-white">Time Slots</h3>
+                  <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">Add study time windows for each selected day</p>
+                  <div className="space-y-2">
+                    {editPreferences.timeSlotStarts.map((start, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <label className="sr-only">Start time</label>
+                        <input
+                          type="time"
+                          value={editPreferences.timeSlotStarts[idx]}
+                          onChange={(e) => {
+                            const starts = [...editPreferences.timeSlotStarts];
+                            starts[idx] = e.target.value;
+                            setEditPreferences({ ...editPreferences, timeSlotStarts: starts });
+                          }}
+                          className="flex-1 min-h-9 rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                        />
+                        <span className="text-zinc-400">–</span>
+                        <label className="sr-only">End time</label>
+                        <input
+                          type="time"
+                          value={editPreferences.timeSlotEnds[idx]}
+                          onChange={(e) => {
+                            const ends = [...editPreferences.timeSlotEnds];
+                            ends[idx] = e.target.value;
+                            setEditPreferences({ ...editPreferences, timeSlotEnds: ends });
+                          }}
+                          className="flex-1 min-h-9 rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const starts = editPreferences.timeSlotStarts.filter((_, i) => i !== idx);
+                            const ends = editPreferences.timeSlotEnds.filter((_, i) => i !== idx);
+                            setEditPreferences({ ...editPreferences, timeSlotStarts: starts, timeSlotEnds: ends });
+                          }}
+                          disabled={editPreferences.timeSlotStarts.length <= 1}
+                          className="p-2 text-zinc-500 hover:text-red-600 hover:bg-red-50 rounded-[var(--app-control-radius)] disabled:opacity-50 disabled:hover:bg-transparent"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setEditPreferences({
                         ...editPreferences,
-                        availableDays: enabled
-                          ? [...editPreferences.availableDays, day.index]
-                          : editPreferences.availableDays.filter((d) => d !== day.index),
+                        timeSlotStarts: [...editPreferences.timeSlotStarts, ''],
+                        timeSlotEnds: [...editPreferences.timeSlotEnds, ''],
                       })}
-                    />
-                  ))}
+                      className="w-full text-sm font-medium text-indigo-700 hover:text-indigo-800 py-2"
+                    >
+                      + Add time slot
+                    </button>
+                    {timeSlotError && (
+                      <p className="text-xs text-red-600 dark:text-red-400">{timeSlotError}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Session Duration & Break Duration */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block mb-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">Session Duration (minutes)</label>
+                    <select
+                      value={editPreferences.sessionDuration}
+                      onChange={(e) => setEditPreferences({ ...editPreferences, sessionDuration: Number(e.target.value) })}
+                      className="w-full rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    >
+                      {[30, 45, 60, 90, 120].map((d) => <option key={d} value={d}>{d} min</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block mb-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">Break Duration (minutes)</label>
+                    <select
+                      value={editPreferences.breakDuration}
+                      onChange={(e) => setEditPreferences({ ...editPreferences, breakDuration: Number(e.target.value) })}
+                      className="w-full rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    >
+                      {[5, 10, 15, 20, 30].map((d) => <option key={d} value={d}>{d} min</option>)}
+                    </select>
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <h3 className="mb-3 text-sm font-semibold text-zinc-900 dark:text-white">Time Slots</h3>
-                <TimeSlotPicker
-                  slots={editPreferences.preferredTimeSlots}
-                  onChange={(slots) => setEditPreferences({ ...editPreferences, preferredTimeSlots: slots })}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Right Column: Roadmap Selection & Priority */}
+              <div className="w-full lg:w-1/2 lg:pl-4 lg:border-l lg:border-zinc-200 dark:lg:border-zinc-800 lg:ml-4 space-y-6 pt-6 lg:pt-0">
                 <div>
-                  <label className="block mb-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">Session Duration (minutes)</label>
-                  <select
-                    value={editPreferences.sessionDuration}
-                    onChange={(e) => setEditPreferences({ ...editPreferences, sessionDuration: Number(e.target.value) })}
-                    className="w-full rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                  >
-                    {[30, 45, 60, 90, 120].map((d) => <option key={d} value={d}>{d} min</option>)}
-                  </select>
+                  <h3 className="mb-3 text-sm font-semibold text-zinc-900 dark:text-white">Roadmaps to Include</h3>
+                  <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">Select roadmaps for timetable generation. Drag to reorder priority.</p>
+                  <div className="space-y-2 max-h-[300px] overflow-y-auto">
+                    {(() => {
+                      const skillRoadmaps = roadmaps.filter((r) => r.mode === 'skill');
+                      const academicRoadmaps = roadmaps.filter((r) => r.mode === 'academic');
+                      const selected = new Set(editPreferences.selectedRoadmaps);
+
+                      return (
+                        <>
+                          {skillRoadmaps.length > 0 && (
+                            <>
+                              <p className="text-xs font-semibold uppercase tracking-[0.1em] text-zinc-500 dark:text-zinc-400 mb-2">Skill Roadmaps</p>
+                              {skillRoadmaps.map((roadmap) => (
+                                <RoadmapSelectionRow
+                                  key={roadmap.id}
+                                  roadmap={roadmap}
+                                  isSelected={selected.has(roadmap.id)}
+                                  progress={roadmap.progressPercent ?? 0}
+                                  onToggle={(checked) => setEditPreferences({
+                                    ...editPreferences,
+                                    selectedRoadmaps: checked
+                                      ? [...editPreferences.selectedRoadmaps, roadmap.id]
+                                      : editPreferences.selectedRoadmaps.filter((id) => id !== roadmap.id),
+                                  })}
+                                />
+                              ))}
+                            </>
+                          )}
+                          {academicRoadmaps.length > 0 && (
+                            <>
+                              <p className="text-xs font-semibold uppercase tracking-[0.1em] text-zinc-500 dark:text-zinc-400 mt-4 mb-2">Academic Roadmaps</p>
+                              {academicRoadmaps.map((roadmap) => (
+                                <RoadmapSelectionRow
+                                  key={roadmap.id}
+                                  roadmap={roadmap}
+                                  isSelected={selected.has(roadmap.id)}
+                                  progress={roadmap.progressPercent ?? 0}
+                                  onToggle={(checked) => setEditPreferences({
+                                    ...editPreferences,
+                                    selectedRoadmaps: checked
+                                      ? [...editPreferences.selectedRoadmaps, roadmap.id]
+                                      : editPreferences.selectedRoadmaps.filter((id) => id !== roadmap.id),
+                                  })}
+                                />
+                              ))}
+                            </>
+                          )}
+                          {roadmaps.length === 0 && (
+                            <p className="text-sm text-zinc-500 dark:text-zinc-400 text-center py-4">No roadmaps available</p>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
                 </div>
+
+                {/* Priority Management for Selected Roadmaps */}
                 <div>
-                  <label className="block mb-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">Break Duration (minutes)</label>
-                  <select
-                    value={editPreferences.breakDuration}
-                    onChange={(e) => setEditPreferences({ ...editPreferences, breakDuration: Number(e.target.value) })}
-                    className="w-full rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                  >
-                    {[5, 10, 15, 20, 30].map((d) => <option key={d} value={d}>{d} min</option>)}
-                  </select>
+                  <h3 className="mb-3 text-sm font-semibold text-zinc-900 dark:text-white">Priority Order</h3>
+                  <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">Drag to reorder (1 = highest priority). Only selected roadmaps shown.</p>
+                  {(() => {
+                    const selectedRoadmaps = roadmaps.filter((r) => editPreferences.selectedRoadmaps.includes(r.id));
+                    if (selectedRoadmaps.length === 0) {
+                      return (
+                        <p className="text-sm text-zinc-500 dark:text-zinc-400 text-center py-4">Select roadmaps to set priority</p>
+                      );
+                    }
+                    return (
+                      <div className="space-y-2">
+                        {selectedRoadmaps
+                          .sort((a, b) => (editPreferences.roadmapPriorities[a.id] ?? 999) - (editPreferences.roadmapPriorities[b.id] ?? 999))
+                          .map((roadmap, idx) => (
+                            <div key={roadmap.id} className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white p-2 dark:border-zinc-700 dark:bg-zinc-900">
+                              <button
+                                type="button"
+                                onClick={() => idx > 0 && movePriority(roadmap.id, 'up')}
+                                disabled={idx === 0}
+                                className="p-1.5 text-zinc-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-[var(--app-control-radius)] disabled:opacity-30 disabled:hover:bg-transparent"
+                                aria-label="Move up"
+                              >
+                                <ChevronUp className="h-4 w-4" />
+                              </button>
+                              <span className="w-6 text-center text-xs font-mono text-zinc-500">{idx + 1}</span>
+                              <span className="flex-1 truncate text-sm">{roadmap.title}</span>
+                              <span className={`w-16 text-xs font-medium ${roadmap.mode === 'skill' ? 'text-blue-700 dark:text-blue-300' : 'text-violet-700 dark:text-violet-300'}`}>
+                                {roadmap.mode === 'skill' ? 'Skill' : 'Academic'}
+                              </span>
+                              <span className="w-16 text-center text-xs text-zinc-500 dark:text-zinc-400">{roadmap.progressPercent ?? 0}%</span>
+                              <button
+                                type="button"
+                                onClick={() => idx < selectedRoadmaps.length - 1 && movePriority(roadmap.id, 'down')}
+                                disabled={idx === selectedRoadmaps.length - 1}
+                                className="p-1.5 text-zinc-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-[var(--app-control-radius)] disabled:opacity-30 disabled:hover:bg-transparent"
+                                aria-label="Move down"
+                              >
+                                <ChevronDown className="h-4 w-4" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                  })()}
                 </div>
               </div>
+            </div>
+          </div>
 
-              <div>
-                <h3 className="mb-3 text-sm font-semibold text-zinc-900 dark:text-white">Roadmap Priorities</h3>
-                <RoadmapPrioritySelector
-                  roadmaps={roadmaps}
-                  priorities={editPreferences.roadmapPriorities}
-                  onChange={(priorities) => setEditPreferences({ ...editPreferences, roadmapPriorities: priorities })}
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-4 border-t border-zinc-200 dark:border-zinc-800">
-                <button onClick={() => setShowPreferences(false)} className="rounded-lg border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800">
-                  Cancel
-                </button>
-                <button onClick={handleSavePreferences} disabled={saving} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
-                  <Save className="h-4 w-4 mr-1.5" /> Save
-                </button>
-              </div>
+          {/* Fixed Footer */}
+          <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-zinc-200 p-4 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-sm z-10">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-600 dark:text-zinc-400">
+              <span className="flex items-center gap-1.5">
+                <Calendar className="h-3.5 w-3.5" />
+                <span>{editPreferences.availableDays.length} day{editPreferences.availableDays.length !== 1 ? 's' : ''}</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Star className="h-3.5 w-3.5" />
+                <span>{editPreferences.selectedRoadmaps.length} roadmap{editPreferences.selectedRoadmaps.length !== 1 ? 's' : ''}</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5" />
+                <span>{calculateWeeklyHours(editPreferences)}h/week</span>
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button onClick={() => setShowPreferences(false)} className="rounded-lg border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800">
+                Cancel
+              </button>
+              <button onClick={handleSavePreferences} disabled={saving || !isValid()} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
+                <Save className="h-4 w-4 mr-1.5" /> Generate Plan
+              </button>
             </div>
           </div>
         </div>

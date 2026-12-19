@@ -247,8 +247,8 @@ service cloud.firestore {
         && data.userId == uid
         && isValidId(data.userId)
         && data.preferences is map
-        && data.preferences.keys().hasAll(['availableDays', 'studyHoursPerDay', 'preferredTimeSlots', 'sessionDuration', 'roadmapPriorities', 'breakDuration', 'startDate'])
-        && data.preferences.keys().hasOnly(['availableDays', 'studyHoursPerDay', 'preferredTimeSlots', 'sessionDuration', 'roadmapPriorities', 'breakDuration', 'startDate'])
+        && data.preferences.keys().hasAll(['availableDays', 'studyHoursPerDay', 'preferredTimeSlots', 'sessionDuration', 'roadmapPriorities', 'breakDuration', 'startDate', 'selectedRoadmaps', 'timeSlotStarts', 'timeSlotEnds'])
+        && data.preferences.keys().hasOnly(['availableDays', 'studyHoursPerDay', 'preferredTimeSlots', 'sessionDuration', 'roadmapPriorities', 'breakDuration', 'startDate', 'selectedRoadmaps', 'timeSlotStarts', 'timeSlotEnds'])
         && data.preferences.availableDays is list && data.preferences.availableDays.size() <= 7
         && data.preferences.studyHoursPerDay is int && data.preferences.studyHoursPerDay >= 0 && data.preferences.studyHoursPerDay <= 24
         && data.preferences.preferredTimeSlots is list && data.preferences.preferredTimeSlots.size() <= 20
@@ -256,6 +256,10 @@ service cloud.firestore {
         && data.preferences.roadmapPriorities is map
         && data.preferences.breakDuration is int && data.preferences.breakDuration >= 0 && data.preferences.breakDuration <= 120
         && data.preferences.startDate is string && data.preferences.startDate.size() <= 20
+        && data.preferences.selectedRoadmaps is list
+        && data.preferences.timeSlotStarts is list
+        && data.preferences.timeSlotEnds is list
+        && data.preferences.timeSlotStarts.size() == data.preferences.timeSlotEnds.size()
         && data.sessions is list && data.sessions.size() <= 200
         && data.weekStartDate is string && data.weekStartDate.size() <= 20
         && data.createdAt is timestamp

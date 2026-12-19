@@ -366,10 +366,13 @@ export interface StudyPlannerPreferences {
   availableDays: number[]; // 0=Sunday, 1=Monday, ..., 6=Saturday
   studyHoursPerDay: number; // total hours available per day
   preferredTimeSlots: string[]; // e.g., ["09:00-11:00", "14:00-16:00"]
-  sessionDuration: number; // in minutes (e.g., 60, 90, 120)
+  sessionDuration: number; // in minutes (e.g., 30, 45, 60, 90, 120)
   roadmapPriorities: Record<string, number>; // roadmapId -> priority (1=highest)
   breakDuration: number; // in minutes between sessions
   startDate: string; // ISO date string
+  selectedRoadmaps: string[]; // roadmapIds included in timetable generation
+  timeSlotStarts: string[]; // Start times for each time slot (HH:mm)
+  timeSlotEnds: string[]; // End times for each time slot (HH:mm)
 }
 
 export interface StudySession {
