@@ -354,6 +354,38 @@ test('accepts theoretical lesson with empty optional code fields', () => {
   assert.equal(isQualityTopicContent(content, context), true);
 });
 
+test('accepts Basic Software Design Principles with persisted table row objects', () => {
+  const context: TopicContentContext = {
+    roadmapTitle: 'Software Architecture',
+    roadmapMode: 'academic',
+    subjectOrSkill: 'Software Architecture',
+    skillLevel: 'Academic',
+    learningGoal: 'Understand design principles',
+    preferredLanguage: 'English',
+    topicTitle: 'Software Engineering',
+    subtopicTitle: 'Basic Software Design Principles',
+    subtopics: ['SOLID', 'DRY', 'KISS'],
+    parentLearningObjectives: ['Understand core principles'],
+  };
+  const content = makeContent('Software Architecture', 'Basic Software Design Principles');
+  content.practicalExamples.isProgramming = false;
+  content.lesson!.sections[0].table = {
+    headers: ['Principle', 'Effect'],
+    rows: [['SOLID', 'Clear responsibilities']],
+  };
+  const serialized = structuredClone(content) as unknown as Record<string, unknown>;
+  const lesson = serialized.lesson as Record<string, unknown>;
+  const sections = lesson.sections as Array<Record<string, unknown>>;
+  sections[0].table = {
+    headers: ['Principle', 'Effect'],
+    rows: [
+      { cells: ['SOLID', 'Clear responsibilities'] },
+    ],
+  };
+
+  assert.equal(isQualityTopicContent(serialized, context), true);
+});
+
 test('accepts theoretical lesson with empty optional scenarioContext and workedSteps', () => {
   const context: TopicContentContext = {
     roadmapTitle: 'Computer Science Theory',

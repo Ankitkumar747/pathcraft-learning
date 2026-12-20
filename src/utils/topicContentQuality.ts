@@ -268,10 +268,18 @@ function isLessonTable(value: unknown): boolean {
     value.rows.length > 0 &&
     value.rows.length <= 12 &&
     value.rows.every(
-      (row) =>
-        Array.isArray(row) &&
-        row.length === headers.length &&
-        row.every((cell) => isMeaningfulText(cell, 1)),
+      (row) => {
+        const cells = Array.isArray(row)
+          ? row
+          : isRecord(row) && Array.isArray(row.cells)
+            ? row.cells
+            : null;
+        return (
+          cells !== null &&
+          cells.length === headers.length &&
+          cells.every((cell) => isMeaningfulText(cell, 1))
+        );
+      },
     )
   );
 }
@@ -302,7 +310,14 @@ export function isQualityTopicContent(
   value: unknown,
   context: TopicContentContext,
 ): value is TopicContent {
-  if (!isRecord(value)) return false;
+  return getTopicContentQualityFailure(value, context) === null;
+}
+
+export function getTopicContentQualityFailure(
+  value: unknown,
+  context: TopicContentContext,
+): string | null {
+  if (!isRecord(value)) return 'root_object';
   const { lesson, overview, whyLearn, realLifeApplications, practicalExamples, studyMaterials } =
     value;
   if (
@@ -313,7 +328,7 @@ export function isQualityTopicContent(
     !isRecord(practicalExamples) ||
     !isRecord(studyMaterials)
   ) {
-    return false;
+    return 'required_content_sections';
   }
 
   const objectives = lesson.learningObjectives;
@@ -419,39 +434,40 @@ export function isQualityTopicContent(
       ),
     ).size === practiceExercises.length;
 
-  return (
-    isMeaningfulText(lesson.title, 5) &&
-    isMeaningfulText(lesson.description, 45) &&
-    isTextList(objectives, 2, 5, 15) &&
-    distinctObjectives &&
-    Array.isArray(lesson.prerequisites) &&
-    lesson.prerequisites.length <= 6 &&
-    lesson.prerequisites.every((item) => isMeaningfulText(item, 3)) &&
-    sectionTitles &&
-    sectionsAreDistinct &&
-    validSections &&
-    validMistakes &&
-    isMeaningfulText(overview.curiosityHook, 20) &&
-    isMeaningfulText(overview.introduction, 40) &&
-    isMeaningfulText(overview.detailedExplanation, 80) &&
-    isTextList(overview.importantConcepts, 2, 6, 12) &&
-    isMeaningfulText(whyLearn.importance, 35) &&
-    isMeaningfulText(whyLearn.knowledgeProvided, 25) &&
-    isMeaningfulText(whyLearn.goalContribution, 20) &&
-    Array.isArray(whyLearn.dependentFutureTopics) &&
-    whyLearn.dependentFutureTopics.length <= 4 &&
-    whyLearn.dependentFutureTopics.every((item) => isMeaningfulText(item, 3)) &&
-    isMeaningfulText(whyLearn.problemItSolves, 35) &&
-    isMeaningfulText(whyLearn.whyItWasNeeded, 35) &&
-    isMeaningfulText(whyLearn.whatIfMissing, 25) &&
-    isTextList(realLifeApplications.useCases, 2, 5, 25) &&
-    isMeaningfulText(realLifeApplications.industryApplications, 40) &&
-    isMeaningfulText(realLifeApplications.projectExamples, 20) &&
-    typeof practicalExamples.isProgramming === 'boolean' &&
-    Array.isArray(examples) &&
-    examples.length >= 1 &&
-    examples.length <= 5 &&
-    examples.every(
+  if (!isMeaningfulText(lesson.title, 5)) return 'lesson.title';
+  if (!isMeaningfulText(lesson.description, 45)) return 'lesson.description';
+  if (!isTextList(objectives, 2, 5, 15)) return 'lesson.learningObjectives';
+  if (!distinctObjectives) return 'lesson.learningObjectives_distinct';
+  if (
+    !Array.isArray(lesson.prerequisites) ||
+    lesson.prerequisites.length > 6 ||
+    !lesson.prerequisites.every((item) => isMeaningfulText(item, 3))
+  ) return 'lesson.prerequisites';
+  if (!sectionTitles) return 'lesson.sections.titles';
+  if (!sectionsAreDistinct) return 'lesson.sections.distinct';
+  if (!validSections) return 'lesson.sections';
+  if (!validMistakes) return 'lesson.commonMistakes';
+  if (!isMeaningfulText(overview.curiosityHook, 20)) return 'overview.curiosityHook';
+  if (!isMeaningfulText(overview.introduction, 40)) return 'overview.introduction';
+  if (!isMeaningfulText(overview.detailedExplanation, 80)) return 'overview.detailedExplanation';
+  if (!isTextList(overview.importantConcepts, 2, 6, 12)) return 'overview.importantConcepts';
+  if (!isMeaningfulText(whyLearn.importance, 35)) return 'whyLearn.importance';
+  if (!isMeaningfulText(whyLearn.knowledgeProvided, 25)) return 'whyLearn.knowledgeProvided';
+  if (!isMeaningfulText(whyLearn.goalContribution, 20)) return 'whyLearn.goalContribution';
+  if (
+    !Array.isArray(whyLearn.dependentFutureTopics) ||
+    whyLearn.dependentFutureTopics.length > 4 ||
+    !whyLearn.dependentFutureTopics.every((item) => isMeaningfulText(item, 3))
+  ) return 'whyLearn.dependentFutureTopics';
+  if (!isMeaningfulText(whyLearn.problemItSolves, 35)) return 'whyLearn.problemItSolves';
+  if (!isMeaningfulText(whyLearn.whyItWasNeeded, 35)) return 'whyLearn.whyItWasNeeded';
+  if (!isMeaningfulText(whyLearn.whatIfMissing, 25)) return 'whyLearn.whatIfMissing';
+  if (!isTextList(realLifeApplications.useCases, 2, 5, 25)) return 'realLifeApplications.useCases';
+  if (!isMeaningfulText(realLifeApplications.industryApplications, 40)) return 'realLifeApplications.industryApplications';
+  if (!isMeaningfulText(realLifeApplications.projectExamples, 20)) return 'realLifeApplications.projectExamples';
+  if (typeof practicalExamples.isProgramming !== 'boolean') return 'practicalExamples.isProgramming';
+  if (!Array.isArray(examples) || examples.length < 1 || examples.length > 5) return 'practicalExamples.examples.count';
+  if (!examples.every(
       (example) =>
         isRecord(example) &&
         isMeaningfulText(example.title, 4) &&
@@ -471,13 +487,13 @@ export function isQualityTopicContent(
         (example.workedSteps === undefined ||
           (Array.isArray(example.workedSteps) && example.workedSteps.length === 0) ||
           isTextList(example.workedSteps, 2, 10, 12)),
-    ) &&
-    programmingExamplesValid &&
-    mathHasWorkedExample &&
-    hasFocusedTopicCoverage(value, context) &&
-    isMeaningfulText(studyMaterials.topicNotes, 45) &&
-    isTextList(studyMaterials.revisionPoints, 3, 6, 12) &&
-    validPractice &&
-    hasNoRepeatedExplanations(value)
-  );
+    )) return 'practicalExamples.examples';
+  if (!programmingExamplesValid) return 'practicalExamples.programming';
+  if (!mathHasWorkedExample) return 'practicalExamples.workedSteps';
+  if (!hasFocusedTopicCoverage(value, context)) return 'lesson.topicFocus';
+  if (!isMeaningfulText(studyMaterials.topicNotes, 45)) return 'studyMaterials.topicNotes';
+  if (!isTextList(studyMaterials.revisionPoints, 3, 6, 12)) return 'studyMaterials.revisionPoints';
+  if (!validPractice) return 'practiceExercises';
+  if (!hasNoRepeatedExplanations(value)) return 'repeatedExplanations';
+  return null;
 }

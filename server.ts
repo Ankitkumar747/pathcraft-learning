@@ -35,6 +35,7 @@ import {
 } from './server/topicContentPrompt';
 import {
   isQualityTopicContent,
+  getTopicContentQualityFailure,
   type TopicContentContext,
 } from './src/utils/topicContentQuality';
 import { discoverYouTubeResources } from './server/youtubeResourceDiscovery';
@@ -1170,7 +1171,14 @@ STRICT EXTRACTION RULES:
         }
       }, securityConfig.geminiMaxRetries);
       (res as Response & { __aiAttempts?: number }).__aiAttempts = content.attempts;
-      if (!isQualityTopicContent(content.value, context)) throw new TopicContentQualityError();
+      if (!isQualityTopicContent(content.value, context)) {
+        const failedRule = getTopicContentQualityFailure(content.value, context);
+        console.warn(JSON.stringify({
+          event: 'topic_content_quality_rejected',
+          failedRule,
+        }));
+        throw new TopicContentQualityError();
+      }
 
       res.json(content.value);
     } catch (err) {
@@ -1178,7 +1186,6 @@ STRICT EXTRACTION RULES:
         (res as Response & { __aiAttempts?: number }).__aiAttempts = err.attempts;
       }
       if (err instanceof TopicContentQualityError) {
-        console.warn(JSON.stringify({ event: 'topic_content_quality_rejected' }));
         res.status(502).json({
           error: 'A complete, relevant lesson could not be generated. Please retry.',
           code: 'TOPIC_CONTENT_INVALID',
