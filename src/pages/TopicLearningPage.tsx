@@ -20,6 +20,7 @@ import {
   MessageSquare,
   PanelRight,
   RefreshCw,
+  Search,
   Sparkles,
   Youtube,
 } from 'lucide-react';
@@ -40,6 +41,11 @@ import {
   setActiveSubtopic,
   submitResourceReport,
 } from '../services/firestoreService';
+import { 
+  getOrGenerateResources, 
+  refreshResources,
+  deleteLessonResources 
+} from '../services/resourceCache';
 import type { LearningResource, Roadmap, Subtopic, Topic } from '../types/models';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { LessonCodeBlock } from '../components/LessonCodeBlock';
@@ -140,8 +146,6 @@ export function TopicLearningPage() {
   const [submittingReport, setSubmittingReport] = useState(false);
   const [reportSuccess, setReportSuccess] = useState<string | null>(null);
 
-  const fetchedSubResourcesRef = useRef<Set<string>>(new Set());
-
   useEffect(() => {
     const breakpoint = window.matchMedia('(min-width: 1200px)');
     const updatePanelForViewport = (event: MediaQueryListEvent | MediaQueryList) => {
@@ -155,7 +159,6 @@ export function TopicLearningPage() {
   useEffect(() => {
     if (!roadmapId || !topicId || !user) return;
     let cancelled = false;
-    fetchedSubResourcesRef.current.clear();
 
     const load = async () => {
       setLoading(true);
@@ -378,6 +381,24 @@ export function TopicLearningPage() {
     topic && topic.status !== 'locked' && (topic.status === 'completed' || allSubtopicsCompleted)
   );
 
+  // Extract values for useEffect dependency arrays (avoid optional chaining in arrays)
+  const activeSubtopicId = activeSubtopic?.id;
+  const activeSubtopicContentCached = activeSubtopic?.contentCached;
+  const activeSubtopicContentVersion = activeSubtopic?.content?.contentVersion;
+  const topicId = topic?.id;
+  const roadmapId = roadmap?.id;
+  const roadmapSkillLevel = roadmap?.skillLevel;
+  const roadmapLearningGoal = roadmap?.learningGoal;
+  const roadmapPreferredLanguage = roadmap?.preferredLanguage;
+  const userId = user?.uid;
+  const roadmapId2 = roadmap?.id; // for second useEffect
+  const userId2 = user?.uid; // for second useEffect
+  const roadmapSubjectOrSkill = roadmap?.subjectOrSkill;
+  const roadmapTitle = roadmap?.title;
+  const roadmapMode = roadmap?.mode;
+  const roadmapLearningGoal = roadmap?.learningGoal;
+  const roadmapPreferredLanguage = roadmap?.preferredLanguage;
+
   useEffect(() => {
     if (!user || !roadmap || !topic || !activeSubtopic || topic.status === 'locked') return;
     let cancelled = false;
@@ -462,63 +483,182 @@ export function TopicLearningPage() {
           });
       }
 
-      const hasSubSpecificRes = resources.some((r) => r.subtopicId === activeSubtopic.id);
-      if (!hasSubSpecificRes && !fetchedSubResourcesRef.current.has(activeSubtopic.id)) {
-        fetchedSubResourcesRef.current.add(activeSubtopic.id);
-        setLoadingResources(true);
+      // Resource loading state
+      const [resourceError, setResourceError] = useState<string | null>(null);
+      const [isLoadingResources, setIsLoadingResources] = useState(false);
+      const [isRefreshingResources, setIsRefreshingResources] = useState(false);
+      const [showMoreResources, setShowMoreResources] = useState(false);
+
+      // Load cached resources first, then generate if needed
+      const loadResources = async () => {
+        if (!user || !roadmap || !topic || !activeSubtopic) return;
+        
+        setIsLoadingResources(true);
+        setResourceError(null);
+        
         try {
-          const resOut = await apiClient.recommendTopicResources({
-            subjectOrSkill: roadmap.subjectOrSkill,
-            topicTitle: topic.title,
-            subtopicTitle: activeSubtopic.title,
-            subtopics: topic.subtopics,
-            weakConcepts,
-            lastScore,
-            learningGoal: roadmap.learningGoal || '',
-            skillLevel: roadmap.skillLevel,
-            preferredLanguage: roadmap.preferredLanguage || 'English',
-            learningObjectives: topic.learningObjectives,
-            coveredConcepts: [
-              ...importantConcepts,
-              ...conceptSections.map((section) => section.title).filter(hasLessonText),
-              ...practicalExamples.map((example) => example.title).filter(hasLessonText),
-            ],
+          // Try to load from cache first
+          const cached = await getCachedResources({
+            userId: user.uid,
+            roadmapId: roadmap.id,
+            topicId: topic.id,
+            subtopicId: activeSubtopic.id,
           });
-          if (!cancelled && resOut.resources.length > 0) {
-            const persisted = await saveTopicResources({
-              userId: user.uid,
-              roadmapId: roadmap.id,
-              topicId: topic.id,
-              subtopicId: activeSubtopic.id,
-              resources: resOut.resources,
-            });
-            const enriched = persisted.map((saved) =>
-              ({ ...saved, ...resOut.resources.find((resource) => resource.url === saved.url) })
-            );
-            setResources((prev) => [...enriched, ...prev]);
+          
+          if (!cancelled) {
+            if (cached.length > 0) {
+              // Use cached resources
+              setResources((prev) => {
+                const existingUrls = new Set(prev.map(r => r.url));
+                const newResources = cached.filter(r => !existingUrls.has(r.url));
+                return [...newResources, ...prev];
+              });
+            } else {
+              // No cached resources - will show "Find new resources" button
+              setResourceError('NO_CACHED_RESOURCES');
+            }
           }
-        } catch {
-          // Non-blocking
+        } catch (error) {
+          if (!cancelled) {
+            setResourceError('CACHE_READ_FAILED');
+          }
         } finally {
-          if (!cancelled) setLoadingResources(false);
+          if (!cancelled) setIsLoadingResources(false);
         }
+      };
+
+    const handleGenerateResources = async () => {
+      if (!user || !roadmap || !topic || !activeSubtopic) return;
+      
+      setIsLoadingResources(true);
+      setResourceError(null);
+      
+      try {
+        const generated = await getOrGenerateResources({
+          userId: user.uid,
+          roadmapId: roadmap.id,
+          topicId: topic.id,
+          subtopicId: activeSubtopic.id,
+          topicTitle: topic.title,
+          subjectOrSkill: roadmap.subjectOrSkill,
+          subtopics: topic.subtopics,
+          weakConcepts,
+          lastScore,
+          learningGoal: roadmap.learningGoal || '',
+          skillLevel: roadmap.skillLevel,
+          preferredLanguage: roadmap.preferredLanguage || 'English',
+          learningObjectives: topic.learningObjectives,
+          coveredConcepts: [
+            ...importantConcepts,
+            ...conceptSections.map((section) => section.title).filter(hasLessonText),
+            ...practicalExamples.map((example) => example.title).filter(hasLessonText),
+          ],
+        });
+        
+        if (!cancelled && generated.length > 0) {
+          setResources((prev) => {
+            const existingUrls = new Set(prev.map(r => r.url));
+            const newResources = generated.filter(r => !existingUrls.has(r.url));
+            return [...newResources, ...prev];
+          });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setResourceError('GENERATION_FAILED');
+        }
+      } finally {
+        if (!cancelled) setIsLoadingResources(false);
       }
     };
+
+    const handleRefreshResources = async () => {
+      if (!user || !roadmap || !topic || !activeSubtopic) return;
+      
+      setIsRefreshingResources(true);
+      setResourceError(null);
+      
+      try {
+        const generated = await refreshResources({
+          userId: user.uid,
+          roadmapId: roadmap.id,
+          topicId: topic.id,
+          subtopicId: activeSubtopic.id,
+          topicTitle: topic.title,
+          subjectOrSkill: roadmap.subjectOrSkill,
+          subtopics: topic.subtopics,
+          weakConcepts,
+          lastScore,
+          learningGoal: roadmap.learningGoal || '',
+          skillLevel: roadmap.skillLevel,
+          preferredLanguage: roadmap.preferredLanguage || 'English',
+          learningObjectives: topic.learningObjectives,
+          coveredConcepts: [
+            ...importantConcepts,
+            ...conceptSections.map((section) => section.title).filter(hasLessonText),
+            ...practicalExamples.map((example) => example.title).filter(hasLessonText),
+          ],
+        });
+        
+        if (!cancelled && generated.length > 0) {
+          setResources((prev) => {
+            const existingUrls = new Set(prev.map(r => r.url));
+            const newResources = generated.filter(r => !existingUrls.has(r.url));
+            return [...newResources, ...prev];
+          });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setResourceError('REFRESH_FAILED');
+        }
+      } finally {
+        if (!cancelled) setIsRefreshingResources(false);
+      }
+    };
+
+    // Load resources when subtopic changes
+    useEffect(() => {
+      if (!activeSubtopic) return;
+      
+      // Reset state
+      setResourceError(null);
+      setShowMoreResources(false);
+      
+      loadResources();
+      
+      return () => {
+        // Cleanup if needed
+      };
+    }, [activeSubtopicId, userId, roadmapId, topicId]);
 
     void loadSubtopicDetails();
     return () => {
       cancelled = true;
     };
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!activeSubtopic) return;
+    
+    // Reset state
+    setResourceError(null);
+    setShowMoreResources(false);
+    
+    loadResources();
+    
+    return () => {
+      // Cleanup if needed
+    };
   }, [
-    activeSubtopic?.id,
-    activeSubtopic?.contentCached,
-    activeSubtopic?.content?.contentVersion,
-    topic?.id,
-    roadmap?.id,
-    roadmap?.skillLevel,
-    roadmap?.learningGoal,
-    roadmap?.preferredLanguage,
-    user?.uid,
+    activeSubtopicId,
+    activeSubtopicContentCached,
+    activeSubtopicContentVersion,
+    topicId,
+    roadmapId,
+    roadmapSkillLevel,
+    roadmapLearningGoal,
+    roadmapPreferredLanguage,
+    userId,
   ]);
 
   const activeSubtopicResources = useMemo(() => {
@@ -685,16 +825,19 @@ export function TopicLearningPage() {
   };
 
   const handleRecommendFromFeedback = async (customFeedback?: string) => {
-    if (!user || !roadmap || !topic || !activeSubtopic || loadingResources) return;
+    if (!user || !roadmap || !topic || !activeSubtopic || isLoadingResources) return;
     const noteToSend = (customFeedback ?? feedbackInput).trim();
     setError(null);
     setFeedbackSuccess(null);
-    setLoadingResources(true);
+    setIsLoadingResources(true);
     try {
-      const resOut = await apiClient.recommendTopicResources({
-        subjectOrSkill: roadmap.subjectOrSkill,
+      const generated = await getOrGenerateResources({
+        userId: user.uid,
+        roadmapId: roadmap.id,
+        topicId: topic.id,
+        subtopicId: activeSubtopic.id,
         topicTitle: topic.title,
-        subtopicTitle: activeSubtopic.title,
+        subjectOrSkill: roadmap.subjectOrSkill,
         subtopics: topic.subtopics,
         weakConcepts,
         feedbackNote: noteToSend,
@@ -709,31 +852,19 @@ export function TopicLearningPage() {
           ...practicalExamples.map((example) => example.title).filter(hasLessonText),
         ],
       });
-      if (resOut.resources.length > 0) {
-        const persisted = await saveTopicResources({
-          userId: user.uid,
-          roadmapId: roadmap.id,
-          topicId: topic.id,
-          subtopicId: activeSubtopic.id,
-          resources: resOut.resources,
-        });
-        const enriched = persisted.map((saved) =>
-          ({ ...saved, ...resOut.resources.find((resource) => resource.url === saved.url) })
+      if (generated.length > 0) {
+        const existingUrls = new Set(
+          resources.filter((p) => p.subtopicId === activeSubtopic.id).map((p) => p.url)
         );
-        setResources((prev) => {
-          const existingUrls = new Set(
-            prev.filter((p) => p.subtopicId === activeSubtopic.id).map((p) => p.url)
-          );
-          const uniqueNew = enriched.filter((p) => !p.url || !existingUrls.has(p.url));
-          return [...uniqueNew, ...prev];
-        });
+        const uniqueNew = generated.filter((p) => !p.url || !existingUrls.has(p.url));
+        setResources((prev) => [...uniqueNew, ...prev]);
         setFeedbackSuccess('Updated study links for you.');
         if (!customFeedback) setFeedbackInput('');
       }
     } catch (err) {
       setError(formatFriendlyError(err, 'Unable to fetch recommendations.'));
     } finally {
-      setLoadingResources(false);
+      setIsLoadingResources(false);
     }
   };
 
@@ -1441,46 +1572,84 @@ export function TopicLearningPage() {
                       <h2 id={getLessonSectionId('resources-heading')} className="lesson-section-heading">
                         Study Videos &amp; Docs
                       </h2>
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                      Topic-matched learning sites, official references, and trusted video lessons.
-                    </p>
+                      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                        Topic-matched learning sites, official references, and trusted video lessons.
+                      </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={loadingResources}
-                    onClick={() => void handleRecommendFromFeedback()}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loadingResources ? 'animate-spin' : ''}`} />
-                    <span>Refresh</span>
-                  </button>
-                </div>
+                  <div className="flex items-center gap-2">
+                    {resourceError === 'NO_CACHED_RESOURCES' && (
+                      <button
+                        type="button"
+                        disabled={isLoadingResources}
+                        onClick={() => void handleGenerateResources()}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                      >
+                        <Search className="h-3.5 w-3.5" />
+                        <span>Find new resources</span>
+                      </button>
+                    )}
+                    {resourceError !== 'NO_CACHED_RESOURCES' && activeSubtopicResources.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={isRefreshingResources}
+                        onClick={() => void handleRefreshResources()}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-indigo-700 hover:text-indigo-800 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950/40 disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingResources ? 'animate-spin' : ''}`} />
+                        <span>Find new resources</span>
+                      </button>
+                    )}
+                    {weakConcepts.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={isLoadingResources || isRefreshingResources}
+                        onClick={() =>
+                          void handleRecommendFromFeedback(`Focus on: ${weakConcepts.join(', ')}`)
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 hover:text-amber-800 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40 disabled:opacity-50"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>Get links for weak concepts</span>
+                      </button>
+                    )}
+                  </div>
 
-                {weakConcepts.length > 0 && (
-                  <div className="my-4 flex flex-wrap items-center justify-between gap-2 border-l-2 border-amber-500 pl-3 text-xs text-slate-700 dark:text-slate-300">
-                    <span>
-                      Review suggestion ({lastScore}%): revisit {weakConcepts.join(', ')}.
-                    </span>
+                {isLoadingResources && activeSubtopicResources.length === 0 ? (
+                  <LoadingSkeleton rows={2} />
+                ) : resourceError === 'NO_CACHED_RESOURCES' ? (
+                  <div className="mt-3 flex flex-col items-center justify-center gap-3 text-center text-slate-500 dark:text-slate-400 py-4">
+                    <FileText className="h-10 w-10 opacity-50" />
+                    <p className="font-medium text-slate-700 dark:text-slate-300">
+                      No saved resources for this lesson yet
+                    </p>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 max-w-xs">
+                      Click "Find new resources" to generate and save recommendations for this subtopic.
+                    </p>
                     <button
                       type="button"
-                      disabled={loadingResources}
-                      onClick={() =>
-                        void handleRecommendFromFeedback(`Focus on: ${weakConcepts.join(', ')}`)
-                      }
-                      className="font-semibold underline"
+                      disabled={isLoadingResources}
+                      onClick={() => void handleGenerateResources()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
                     >
-                      Get links for this
+                      <Search className="h-3.5 w-3.5" />
+                      <span>Find new resources</span>
                     </button>
                   </div>
-                )}
-
-                {loadingResources && activeSubtopicResources.length === 0 ? (
-                  <LoadingSkeleton rows={2} />
                 ) : activeSubtopicResources.length === 0 ? (
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    No links yet. Use the options below to get videos or docs.
-                  </p>
+                  <div className="mt-3 flex flex-col items-center justify-center gap-2 text-center text-slate-500 dark:text-slate-400 py-4">
+                    <FileText className="h-10 w-10 opacity-50" />
+                    <p className="text-sm text-slate-500 dark:text-slate-400">No links yet</p>
+                    <button
+                      type="button"
+                      disabled={isLoadingResources}
+                      onClick={() => void handleGenerateResources()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                    >
+                      <Search className="h-3.5 w-3.5" />
+                      <span>Find new resources</span>
+                    </button>
+                  </div>
                 ) : (
                   <div className="mt-3">
                     {visibleResources.map(renderResourceRow)}
@@ -1496,6 +1665,7 @@ export function TopicLearningPage() {
                     )}
                   </div>
                 )}
+              </section>
 
                 <div className="mt-5 space-y-3">
                   <div className="flex flex-wrap items-center gap-2">
