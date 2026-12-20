@@ -177,7 +177,7 @@ the separate global rate and daily budget apply across API instances through Fir
 | `AI_RATE_ASSESSMENT_PER_10M` | 5 | 1–1,000 | Per-user assessment-generation requests per 10 minutes; 6 base units each. |
 | `AI_RATE_TUTOR_PER_10M` | 30 | 1–1,000 | Per-user AI Tutor requests per 10 minutes; 1 base unit each. |
 | `AI_GLOBAL_RATE_PER_10M` | 300 | 1–100,000 | Global authenticated AI request cap per 10 minutes, shared across instances. |
-| `AI_USER_DAILY_UNITS` | 100 | 1–1,000,000 | Daily weighted AI usage cap per user. |
+| `AI_USER_DAILY_UNITS` | 1000 | 1–1,000,000 | Daily weighted AI usage cap per user. |
 | `AI_GLOBAL_DAILY_UNITS` | 20,000 | 1–1,000,000,000 | Daily weighted AI usage cap for the application. |
 | `AI_USER_CONCURRENCY` | 2 | 1–20 | Maximum in-flight AI generations per user. |
 | `AI_GLOBAL_CONCURRENCY` | 20 | 1–1,000 | Maximum in-flight AI generations across instances. |

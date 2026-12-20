@@ -270,7 +270,7 @@ beforeEach(async () => {
   assessmentCalls = [];
   verifierCalls = 0;
   deletionCalls = [];
-  apiSecurityConfig.userDailyUnits = 100;
+  apiSecurityConfig.userDailyUnits = 1000;
   apiSecurityConfig.globalDailyUnits = 20000;
   apiSecurityConfig.globalRequestsPerWindow = 300;
 });

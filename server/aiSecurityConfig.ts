@@ -94,7 +94,7 @@ export function loadAiSecurityConfig(env: NodeJS.ProcessEnv = process.env): AiSe
       100000,
     ),
     globalRequestsPerWindow: readInteger(env, 'AI_GLOBAL_RATE_PER_10M', 300, 1, 100000),
-    userDailyUnits: readInteger(env, 'AI_USER_DAILY_UNITS', 100, 1, 1000000),
+    userDailyUnits: readInteger(env, 'AI_USER_DAILY_UNITS', 1000, 1, 1000000),
     globalDailyUnits: readInteger(env, 'AI_GLOBAL_DAILY_UNITS', 20000, 1, 1000000000),
     userConcurrency: readInteger(env, 'AI_USER_CONCURRENCY', 2, 1, 20),
     globalConcurrency: readInteger(env, 'AI_GLOBAL_CONCURRENCY', 20, 1, 1000),
