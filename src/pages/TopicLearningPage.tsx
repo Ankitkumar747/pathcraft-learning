@@ -145,6 +145,10 @@ export function TopicLearningPage() {
   const [reportDetails, setReportDetails] = useState('');
   const [submittingReport, setSubmittingReport] = useState(false);
   const [reportSuccess, setReportSuccess] = useState<string | null>(null);
+  const [resourceError, setResourceError] = useState<string | null>(null);
+  const [isLoadingResources, setIsLoadingResources] = useState(false);
+  const [isRefreshingResources, setIsRefreshingResources] = useState(false);
+  const [showMoreResources, setShowMoreResources] = useState(false);
 
   useEffect(() => {
     const breakpoint = window.matchMedia('(min-width: 1200px)');
@@ -382,22 +386,15 @@ export function TopicLearningPage() {
   );
 
   // Extract values for useEffect dependency arrays (avoid optional chaining in arrays)
-  const activeSubtopicId = activeSubtopic?.id;
   const activeSubtopicContentCached = activeSubtopic?.contentCached;
   const activeSubtopicContentVersion = activeSubtopic?.content?.contentVersion;
-  const topicId = topic?.id;
-  const roadmapId = roadmap?.id;
   const roadmapSkillLevel = roadmap?.skillLevel;
   const roadmapLearningGoal = roadmap?.learningGoal;
   const roadmapPreferredLanguage = roadmap?.preferredLanguage;
   const userId = user?.uid;
-  const roadmapId2 = roadmap?.id; // for second useEffect
-  const userId2 = user?.uid; // for second useEffect
   const roadmapSubjectOrSkill = roadmap?.subjectOrSkill;
   const roadmapTitle = roadmap?.title;
   const roadmapMode = roadmap?.mode;
-  const roadmapLearningGoal = roadmap?.learningGoal;
-  const roadmapPreferredLanguage = roadmap?.preferredLanguage;
 
   useEffect(() => {
     if (!user || !roadmap || !topic || !activeSubtopic || topic.status === 'locked') return;
@@ -483,183 +480,143 @@ export function TopicLearningPage() {
           });
       }
 
-      // Resource loading state
-      const [resourceError, setResourceError] = useState<string | null>(null);
-      const [isLoadingResources, setIsLoadingResources] = useState(false);
-      const [isRefreshingResources, setIsRefreshingResources] = useState(false);
-      const [showMoreResources, setShowMoreResources] = useState(false);
-
-      // Load cached resources first, then generate if needed
-      const loadResources = async () => {
-        if (!user || !roadmap || !topic || !activeSubtopic) return;
-        
-        setIsLoadingResources(true);
-        setResourceError(null);
-        
-        try {
-          // Try to load from cache first
-          const cached = await getCachedResources({
-            userId: user.uid,
-            roadmapId: roadmap.id,
-            topicId: topic.id,
-            subtopicId: activeSubtopic.id,
-          });
-          
-          if (!cancelled) {
-            if (cached.length > 0) {
-              // Use cached resources
-              setResources((prev) => {
-                const existingUrls = new Set(prev.map(r => r.url));
-                const newResources = cached.filter(r => !existingUrls.has(r.url));
-                return [...newResources, ...prev];
-              });
-            } else {
-              // No cached resources - will show "Find new resources" button
-              setResourceError('NO_CACHED_RESOURCES');
-            }
-          }
-        } catch (error) {
-          if (!cancelled) {
-            setResourceError('CACHE_READ_FAILED');
-          }
-        } finally {
-          if (!cancelled) setIsLoadingResources(false);
-        }
-      };
-
-    const handleGenerateResources = async () => {
-      if (!user || !roadmap || !topic || !activeSubtopic) return;
-      
-      setIsLoadingResources(true);
-      setResourceError(null);
-      
-      try {
-        const generated = await getOrGenerateResources({
-          userId: user.uid,
-          roadmapId: roadmap.id,
-          topicId: topic.id,
-          subtopicId: activeSubtopic.id,
-          topicTitle: topic.title,
-          subjectOrSkill: roadmap.subjectOrSkill,
-          subtopics: topic.subtopics,
-          weakConcepts,
-          lastScore,
-          learningGoal: roadmap.learningGoal || '',
-          skillLevel: roadmap.skillLevel,
-          preferredLanguage: roadmap.preferredLanguage || 'English',
-          learningObjectives: topic.learningObjectives,
-          coveredConcepts: [
-            ...importantConcepts,
-            ...conceptSections.map((section) => section.title).filter(hasLessonText),
-            ...practicalExamples.map((example) => example.title).filter(hasLessonText),
-          ],
-        });
-        
-        if (!cancelled && generated.length > 0) {
-          setResources((prev) => {
-            const existingUrls = new Set(prev.map(r => r.url));
-            const newResources = generated.filter(r => !existingUrls.has(r.url));
-            return [...newResources, ...prev];
-          });
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setResourceError('GENERATION_FAILED');
-        }
-      } finally {
-        if (!cancelled) setIsLoadingResources(false);
-      }
     };
-
-    const handleRefreshResources = async () => {
-      if (!user || !roadmap || !topic || !activeSubtopic) return;
-      
-      setIsRefreshingResources(true);
-      setResourceError(null);
-      
-      try {
-        const generated = await refreshResources({
-          userId: user.uid,
-          roadmapId: roadmap.id,
-          topicId: topic.id,
-          subtopicId: activeSubtopic.id,
-          topicTitle: topic.title,
-          subjectOrSkill: roadmap.subjectOrSkill,
-          subtopics: topic.subtopics,
-          weakConcepts,
-          lastScore,
-          learningGoal: roadmap.learningGoal || '',
-          skillLevel: roadmap.skillLevel,
-          preferredLanguage: roadmap.preferredLanguage || 'English',
-          learningObjectives: topic.learningObjectives,
-          coveredConcepts: [
-            ...importantConcepts,
-            ...conceptSections.map((section) => section.title).filter(hasLessonText),
-            ...practicalExamples.map((example) => example.title).filter(hasLessonText),
-          ],
-        });
-        
-        if (!cancelled && generated.length > 0) {
-          setResources((prev) => {
-            const existingUrls = new Set(prev.map(r => r.url));
-            const newResources = generated.filter(r => !existingUrls.has(r.url));
-            return [...newResources, ...prev];
-          });
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setResourceError('REFRESH_FAILED');
-        }
-      } finally {
-        if (!cancelled) setIsRefreshingResources(false);
-      }
-    };
-
-    // Load resources when subtopic changes
-    useEffect(() => {
-      if (!activeSubtopic) return;
-      
-      // Reset state
-      setResourceError(null);
-      setShowMoreResources(false);
-      
-      loadResources();
-      
-      return () => {
-        // Cleanup if needed
-      };
-    }, [activeSubtopicId, userId, roadmapId, topicId]);
 
     void loadSubtopicDetails();
     return () => {
       cancelled = true;
     };
-  };
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!activeSubtopic) return;
-    
-    // Reset state
-    setResourceError(null);
-    setShowMoreResources(false);
-    
-    loadResources();
-    
-    return () => {
-      // Cleanup if needed
-    };
   }, [
-    activeSubtopicId,
-    activeSubtopicContentCached,
-    activeSubtopicContentVersion,
-    topicId,
     roadmapId,
-    roadmapSkillLevel,
-    roadmapLearningGoal,
-    roadmapPreferredLanguage,
+    topicId,
+    activeSubtopicId,
     userId,
   ]);
+
+  const loadResources = async () => {
+    if (!user || !roadmap || !topic || !activeSubtopic) return;
+    setIsLoadingResources(true);
+    setResourceError(null);
+    try {
+      const loaded = await getOrGenerateResources({
+        userId: user.uid,
+        roadmapId: roadmap.id,
+        topicId: topic.id,
+        subtopicId: activeSubtopic.id,
+        topicTitle: topic.title,
+        subjectOrSkill: roadmap.subjectOrSkill,
+        subtopics: topic.subtopics,
+        weakConcepts,
+        lastScore,
+        learningGoal: roadmap.learningGoal || '',
+        skillLevel: roadmap.skillLevel,
+        preferredLanguage: roadmap.preferredLanguage || 'English',
+        learningObjectives: topic.learningObjectives,
+        coveredConcepts: [
+          ...importantConcepts,
+          ...conceptSections.map((section) => section.title).filter(hasLessonText),
+          ...practicalExamples.map((example) => example.title).filter(hasLessonText),
+        ],
+      });
+      if (loaded.length > 0) {
+        setResources((previous) => {
+          const urls = new Set(previous.map((resource) => resource.url));
+          return [...loaded.filter((resource) => !urls.has(resource.url)), ...previous];
+        });
+      } else {
+        setResourceError('NO_CACHED_RESOURCES');
+      }
+    } catch (error) {
+      setResourceError(error instanceof Error && error.message === 'CACHE_READ_FAILED'
+        ? 'CACHE_READ_FAILED'
+        : 'GENERATION_FAILED');
+    } finally {
+      setIsLoadingResources(false);
+    }
+  };
+
+  const handleGenerateResources = async () => {
+    if (!user || !roadmap || !topic || !activeSubtopic) return;
+    setIsLoadingResources(true);
+    setResourceError(null);
+    try {
+      const generated = await getOrGenerateResources({
+        userId: user.uid,
+        roadmapId: roadmap.id,
+        topicId: topic.id,
+        subtopicId: activeSubtopic.id,
+        topicTitle: topic.title,
+        subjectOrSkill: roadmap.subjectOrSkill,
+        subtopics: topic.subtopics,
+        weakConcepts,
+        lastScore,
+        learningGoal: roadmap.learningGoal || '',
+        skillLevel: roadmap.skillLevel,
+        preferredLanguage: roadmap.preferredLanguage || 'English',
+        learningObjectives: topic.learningObjectives,
+        coveredConcepts: [
+          ...importantConcepts,
+          ...conceptSections.map((section) => section.title).filter(hasLessonText),
+          ...practicalExamples.map((example) => example.title).filter(hasLessonText),
+        ],
+      });
+      if (generated.length > 0) {
+        setResources((previous) => {
+          const urls = new Set(previous.map((resource) => resource.url));
+          return [...generated.filter((resource) => !urls.has(resource.url)), ...previous];
+        });
+      }
+    } catch {
+      setResourceError('GENERATION_FAILED');
+    } finally {
+      setIsLoadingResources(false);
+    }
+  };
+
+  const handleRefreshResources = async () => {
+    if (!user || !roadmap || !topic || !activeSubtopic) return;
+    setIsRefreshingResources(true);
+    setResourceError(null);
+    try {
+      const generated = await refreshResources({
+        userId: user.uid,
+        roadmapId: roadmap.id,
+        topicId: topic.id,
+        subtopicId: activeSubtopic.id,
+        topicTitle: topic.title,
+        subjectOrSkill: roadmap.subjectOrSkill,
+        subtopics: topic.subtopics,
+        weakConcepts,
+        lastScore,
+        learningGoal: roadmap.learningGoal || '',
+        skillLevel: roadmap.skillLevel,
+        preferredLanguage: roadmap.preferredLanguage || 'English',
+        learningObjectives: topic.learningObjectives,
+        coveredConcepts: [
+          ...importantConcepts,
+          ...conceptSections.map((section) => section.title).filter(hasLessonText),
+          ...practicalExamples.map((example) => example.title).filter(hasLessonText),
+        ],
+      });
+      if (generated.length > 0) {
+        setResources((previous) => {
+          const urls = new Set(previous.map((resource) => resource.url));
+          return [...generated.filter((resource) => !urls.has(resource.url)), ...previous];
+        });
+      }
+    } catch {
+      setResourceError('REFRESH_FAILED');
+    } finally {
+      setIsRefreshingResources(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!activeSubtopic) return;
+    setResourceError(null);
+    setShowMoreResources(false);
+    void loadResources();
+  }, [activeSubtopicId, userId, roadmapId, topicId]);
 
   const activeSubtopicResources = useMemo(() => {
     if (!activeSubtopic) return resources;
@@ -1614,6 +1571,7 @@ export function TopicLearningPage() {
                       </button>
                     )}
                   </div>
+                </div>
 
                 {isLoadingResources && activeSubtopicResources.length === 0 ? (
                   <LoadingSkeleton rows={2} />
@@ -1710,7 +1668,6 @@ export function TopicLearningPage() {
                     <p className="text-xs text-emerald-700 dark:text-emerald-400">{feedbackSuccess}</p>
                   )}
                 </div>
-              </section>
 
               <div className="lesson-completion">
                 <div className="flex items-start gap-2.5">

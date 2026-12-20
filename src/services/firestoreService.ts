@@ -1044,15 +1044,43 @@ export async function saveTopicResources(params: {
     resourceType: 'youtube' | 'documentation' | 'article' | 'tutorial' | 'reference';
     platform: string;
     url: string;
-    relevantTopic: string;
-    description: string;
-    verificationStatus: 'verified' | 'ai_suggested' | 'unable_to_verify';
+    relevantTopic?: string;
+    description?: string;
+    verificationStatus?: 'verified' | 'ai_suggested' | 'unable_to_verify';
+    verificationDetail?: string;
+    thumbnailUrl?: string;
+    channelTitle?: string;
+    duration?: string;
+    viewCount?: number;
+    likeCount?: number;
+    commentCount?: number;
+    publishedAt?: string;
+    coveredConcepts?: string[];
+    missingConcepts?: string[];
   }>;
 }): Promise<LearningResource[]> {
   try {
+    const existingConstraints = [
+      where('userId', '==', params.userId),
+      where('roadmapId', '==', params.roadmapId),
+      where('topicId', '==', params.topicId),
+    ];
+    if (params.subtopicId) existingConstraints.push(where('subtopicId', '==', params.subtopicId));
+    const existingSnapshot = await getDocs(query(collection(db, 'learningResources'), ...existingConstraints));
+    const existingUrls = new Set(
+      existingSnapshot.docs
+        .map((resourceDoc) => resourceDoc.data())
+        .filter((resource) => resource.isCatalogItem !== true)
+        .map((resource) => String(resource.url).trim().replace(/\/+$/, '').toLowerCase()),
+    );
+
     const batch = writeBatch(db);
     const saved: LearningResource[] = [];
+    const incomingUrls = new Set<string>();
     for (const r of params.resources) {
+      const normalizedUrl = r.url.trim().replace(/\/+$/, '').toLowerCase();
+      if (!normalizedUrl || existingUrls.has(normalizedUrl) || incomingUrls.has(normalizedUrl)) continue;
+      incomingUrls.add(normalizedUrl);
       const id = generateSafeId('res');
       const payload: Record<string, unknown> = {
         id,
@@ -1064,10 +1092,20 @@ export async function saveTopicResources(params: {
         resourceType: r.resourceType,
         platform: sanitizeString(r.platform, 100),
         url: sanitizeString(r.url, 1000),
-        relevantTopic: sanitizeString(r.relevantTopic, 200),
-        description: sanitizeString(r.description, 600),
-        verificationStatus: r.verificationStatus,
+        relevantTopic: sanitizeString(r.relevantTopic || params.topicId, 200),
+        description: sanitizeString(r.description || '', 600),
+        verificationStatus: r.verificationStatus || 'ai_suggested',
         isCatalogItem: false,
+        ...(r.verificationDetail ? { verificationDetail: r.verificationDetail } : {}),
+        ...(r.thumbnailUrl ? { thumbnailUrl: sanitizeString(r.thumbnailUrl, 1000) } : {}),
+        ...(r.channelTitle ? { channelTitle: sanitizeString(r.channelTitle, 200) } : {}),
+        ...(r.duration ? { duration: sanitizeString(r.duration, 50) } : {}),
+        ...(typeof r.viewCount === 'number' ? { viewCount: r.viewCount } : {}),
+        ...(typeof r.likeCount === 'number' ? { likeCount: r.likeCount } : {}),
+        ...(typeof r.commentCount === 'number' ? { commentCount: r.commentCount } : {}),
+        ...(r.publishedAt ? { publishedAt: sanitizeString(r.publishedAt, 100) } : {}),
+        ...(r.coveredConcepts ? { coveredConcepts: r.coveredConcepts.slice(0, 20) } : {}),
+        ...(r.missingConcepts ? { missingConcepts: r.missingConcepts.slice(0, 20) } : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };

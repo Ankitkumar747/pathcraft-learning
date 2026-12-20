@@ -1,0 +1,106 @@
+import type { LearningResource } from '../types/models';
+
+export function normalizeResourceUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    parsed.hash = '';
+    parsed.hostname = parsed.hostname.toLowerCase();
+    if (parsed.pathname !== '/') parsed.pathname = parsed.pathname.replace(/\/+$/, '');
+    return parsed.toString();
+  } catch {
+    return url.trim().toLowerCase();
+  }
+}
+
+export function mergeResources(
+  existing: LearningResource[],
+  incoming: LearningResource[],
+): LearningResource[] {
+  const merged = new Map<string, LearningResource>();
+  for (const resource of [...existing, ...incoming]) {
+    const key = normalizeResourceUrl(resource.url);
+    const previous = merged.get(key);
+    if (!previous) {
+      merged.set(key, resource);
+    } else {
+      merged.set(key, { ...previous, ...resource, id: previous.id });
+    }
+  }
+  return Array.from(merged.values());
+}
+
+export interface ResourcePersistencePolicyOptions {
+  lookup: () => Promise<LearningResource[]>;
+  generate: () => Promise<LearningResource[]>;
+  persist: (resources: LearningResource[]) => Promise<LearningResource[]>;
+  key: string;
+}
+
+export function createResourcePersistencePolicy() {
+  const loadInProgress = new Map<string, Promise<LearningResource[]>>();
+  const manualInProgress = new Map<string, Promise<LearningResource[]>>();
+  const failedAutomaticLoads = new Set<string>();
+
+  return {
+    async load(options: ResourcePersistencePolicyOptions): Promise<LearningResource[]> {
+      if (failedAutomaticLoads.has(options.key)) {
+        throw new Error('RESOURCE_GENERATION_FAILED');
+      }
+
+      const existingRequest = loadInProgress.get(options.key);
+      if (existingRequest) return existingRequest;
+
+      const request = (async () => {
+        let existing: LearningResource[];
+        try {
+          existing = await options.lookup();
+        } catch {
+          throw new Error('CACHE_READ_FAILED');
+        }
+        if (existing.length > 0) return existing;
+
+        try {
+          const generated = await options.generate();
+          if (generated.length === 0) return [];
+          const persisted = await options.persist(generated);
+          return mergeResources(generated, persisted);
+        } catch (error) {
+          failedAutomaticLoads.add(options.key);
+          throw error;
+        }
+      })();
+
+      loadInProgress.set(options.key, request);
+      try {
+        return await request;
+      } finally {
+        loadInProgress.delete(options.key);
+      }
+    },
+
+    async findNew(options: ResourcePersistencePolicyOptions): Promise<LearningResource[]> {
+      const existingRequest = manualInProgress.get(options.key);
+      if (existingRequest) return existingRequest;
+
+      const request = (async () => {
+        let existing: LearningResource[];
+        try {
+          existing = await options.lookup();
+        } catch {
+          throw new Error('CACHE_READ_FAILED');
+        }
+        const generated = await options.generate();
+        if (generated.length === 0) return existing;
+        const persisted = await options.persist(generated);
+        return mergeResources(existing, mergeResources(generated, persisted));
+      })();
+
+      manualInProgress.set(options.key, request);
+      try {
+        return await request;
+      } finally {
+        manualInProgress.delete(options.key);
+      }
+    },
+  };
+}
