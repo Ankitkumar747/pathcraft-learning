@@ -203,15 +203,12 @@ async function callGeminiWithRetry<T>(
       return { value, attempts: attempt + 1 };
     } catch (err: unknown) {
       const status = getProviderStatus(err);
-      const message = err instanceof Error ? err.message : '';
       const isRetryable =
         status === 408 ||
-        status === 429 ||
         status === 500 ||
         status === 502 ||
         status === 503 ||
-        status === 504 ||
-        message.includes('RESOURCE_EXHAUSTED');
+        status === 504;
       if (!isRetryable || attempt === maxRetries) {
         throw new GeminiRetryError(attempt + 1, err);
       }
@@ -1171,8 +1168,8 @@ STRICT EXTRACTION RULES:
         }
       }, securityConfig.geminiMaxRetries);
       (res as Response & { __aiAttempts?: number }).__aiAttempts = content.attempts;
-      if (!isQualityTopicContent(content.value, context)) {
-        const failedRule = getTopicContentQualityFailure(content.value, context);
+      if (!isQualityTopicContent(content.value, context, { strictGenerated: true })) {
+        const failedRule = getTopicContentQualityFailure(content.value, context, { strictGenerated: true });
         console.warn(JSON.stringify({
           event: 'topic_content_quality_rejected',
           failedRule,
@@ -1207,7 +1204,6 @@ STRICT EXTRACTION RULES:
         subjectOrSkill,
         topicTitle,
         subtopicTitle,
-        subtopics = [],
         weakConcepts = [],
         feedbackNote = '',
         lastScore,
@@ -1241,29 +1237,17 @@ STRICT EXTRACTION RULES:
       const scoreContext = typeof lastScore === 'number' ? `Latest assessment score: ${lastScore}%.` : '';
 
       const ai = aiClientFactory();
-      const prompt = `Recommend exactly 3 concise, topic-specific written study resources for "${targetFocus}" (${String(subjectOrSkill || '').slice(0, 140)}):
-- Use resourceType "documentation", "article", "tutorial", or "reference".
-- Prefer authoritative topic pages, official documentation, open textbooks, or credible university materials.
-- Do not recommend generic documentation homepages or unrelated search URLs.
-
-${cleanSubtopic ? `Target Subtopic: ${cleanSubtopic} | Parent Topic: ${topicTitle}` : `Subtopics: ${Array.isArray(subtopics) ? subtopics.slice(0, 8).join(', ') : ''}.`}
-${cleanLearningGoal ? `Roadmap Goal: ${cleanLearningGoal}.` : ''}
-${cleanSkillLevel ? `Difficulty Level: ${cleanSkillLevel}.` : ''}
-${cleanPreferredLanguage ? `Preferred Language: ${cleanPreferredLanguage}.` : ''}
-${cleanObjectives.length > 0 ? `Learning Objectives: ${cleanObjectives.join('; ')}.` : ''}
-${cleanCoveredConcepts.length > 0 ? `Concepts Already Covered: ${cleanCoveredConcepts.join(', ')}.` : ''}
-${cleanWeak.length > 0 ? `Assessment Weak Concepts to address directly: ${cleanWeak.join(', ')}.` : ''}
+      const prompt = `Recommend exactly 3 concise resources for "${targetFocus}" (${String(subjectOrSkill || '').slice(0, 140)}).
+Target context:
+${cleanSkillLevel ? `Difficulty: ${cleanSkillLevel}. ` : ''}${cleanPreferredLanguage ? `Language: ${cleanPreferredLanguage}.` : ''}
+${cleanLearningGoal ? `Goal: ${cleanLearningGoal}.` : ''}
+${cleanCoveredConcepts.length > 0 ? `Covered: ${cleanCoveredConcepts.join(', ')}. ` : ''}
+${cleanWeak.length > 0 ? `Weak concepts: ${cleanWeak.join(', ')}. ` : ''}
 ${scoreContext}
-${cleanFeedback ? `Learner Feedback / Request: "${cleanFeedback}". Tailor the recommendations directly to this feedback!` : ''}
+${cleanFeedback ? `Learner request: "${cleanFeedback}".` : ''}
 
-IMPORTANT SOURCE, URL & QUALITY RULES:
-- Make every written resource directly useful for the exact subtopic and concept coverage.
-- Choose sources by subject: Kotlin -> kotlinlang.org, Android -> developer.android.com, Web -> MDN/web.dev, Java -> dev.java/docs, Python -> docs.python.org, React -> react.dev, academic -> university/open-textbook sources.
-- Recommend a page that teaches the target subtopic, not a broad landing page or unrelated framework docs.
-- Never invent URLs. If a specific URL cannot be verified from a known authoritative source, omit that resource.
-- Keep each description to 1–2 short sentences explaining why the material is useful and how it relates to the learner's feedback or missed concepts.
-- Never recommend React material for HTML/CSS/JavaScript basics, or documentation for a technology unrelated to the target.
-- Allowed resourceType values: documentation, article, tutorial, reference.`;
+Use only authoritative, directly relevant pages. Allowed types: documentation, article, tutorial, reference.
+Never invent URLs or recommend broad homepages. Keep descriptions to 1 short sentence.`;
 
       let raw: {
         resources: Array<{
@@ -1576,7 +1560,7 @@ IMPORTANT SOURCE, URL & QUALITY RULES:
       const verifiedSubtopics = Array.isArray(topic.subtopics)
         ? topic.subtopics
             .filter((item): item is string => typeof item === 'string')
-            .slice(0, 30)
+            .slice(0, 6)
         : [];
       const cleanSubtopic = typeof subtopicTitle === 'string' ? subtopicTitle.trim() : '';
       if (cleanSubtopic && !verifiedSubtopics.includes(cleanSubtopic)) {
@@ -1589,7 +1573,6 @@ IMPORTANT SOURCE, URL & QUALITY RULES:
       const content = isRecord(topic.content) ? topic.content : {};
       const overview = isRecord(content.overview) ? content.overview : {};
       const studyMaterials = isRecord(content.studyMaterials) ? content.studyMaterials : {};
-      const topicSubtopics = verifiedSubtopics.slice(0, 10);
       const topicContext = [
         typeof topic.description === 'string' ? topic.description : '',
         typeof overview.introduction === 'string' ? overview.introduction : '',
@@ -1597,27 +1580,24 @@ IMPORTANT SOURCE, URL & QUALITY RULES:
       ]
         .filter(Boolean)
         .join('\n')
-        .slice(0, 2000);
-      const roadmapTitle = typeof roadmap.title === 'string' ? roadmap.title.slice(0, 160) : '';
-      const roadmapMode = roadmap.mode === 'academic' ? 'academic' : 'skill';
+        .slice(0, 800);
       const topicTitle = typeof topic.title === 'string' ? topic.title.slice(0, 180) : '';
 
       const ai = aiClientFactory();
       const systemInstruction = `You are the PathCraft Topic-Aware Learning Assistant.
-Current Roadmap: ${roadmapTitle} (Mode: ${roadmapMode}).
-Current Parent Topic: ${topicTitle}.
-${cleanSubtopic ? `Active Subtopic: ${cleanSubtopic}.` : ''}
-Subtopics: ${topicSubtopics.join(', ')}.
-Study Context: ${topicContext}.
+Topic: ${topicTitle}.
+${cleanSubtopic ? `Subtopic: ${cleanSubtopic}.` : ''}
+Context: ${topicContext}.
 
 Rules:
-- Focus strictly on helping the learner understand this subject, roadmap, and current topic, clarify doubts, simplify explanations, walk through examples/code, or review assessment concepts.
-- If the learner asks unrelated off-topic questions (like celebrity gossip, unrelated entertainment, etc.), gently redirect them back to their current roadmap and topic.
-- Be concise, structured, and encouraging. Never claim unverified external facts as guaranteed.`;
+- Answer only this lesson/topic and concise learner questions.
+- Use examples when useful; do not add unrelated explanations.
+- Be concise, structured, and encouraging.`;
 
       const recentHistory = history
+        .slice(-6)
         .map((item: { role: 'user' | 'assistant'; text: string }) =>
-          `${item.role === 'user' ? 'Student' : 'Tutor'}: ${item.text.slice(0, 1000)}`,
+          `${item.role === 'user' ? 'Student' : 'Tutor'}: ${item.text.slice(0, 500)}`,
         )
         .join('\n');
 

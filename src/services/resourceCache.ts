@@ -2,6 +2,8 @@ import { collection, doc, getDocs, query, where, writeBatch } from 'firebase/fir
 import { db } from '../firebase/firestore';
 import type { LearningResource } from '../types/models';
 import { createResourcePersistencePolicy, mergeResources } from './resourcePersistencePolicy';
+import { generateWithContentCache } from './generatedContentCache';
+import { getSharedResourceKey } from '../utils/sharedContentCacheKeys';
 
 interface ResourceCacheOptions {
   userId: string;
@@ -22,15 +24,45 @@ interface ResourceGenerationOptions extends ResourceCacheOptions {
   preferredLanguage?: string;
   learningObjectives?: string[];
   coveredConcepts?: string[];
+  forceRegenerate?: boolean;
 }
 
-function getResourceCacheKey(options: ResourceCacheOptions): string {
-  return [
-    options.userId,
-    options.roadmapId,
-    options.topicId,
-    options.subtopicId || 'topic',
-  ].join('_');
+interface GeneratedResourcePayload {
+  title: string;
+  resourceType: 'youtube' | 'documentation' | 'article' | 'tutorial' | 'reference';
+  platform: string;
+  url: string;
+  relevantTopic: string;
+  description: string;
+  verificationStatus: 'verified' | 'ai_suggested' | 'unable_to_verify';
+  verificationDetail?: string;
+  thumbnailUrl?: string;
+  channelTitle?: string;
+  duration?: string;
+  viewCount?: number;
+  likeCount?: number;
+  commentCount?: number;
+  publishedAt?: string;
+  coveredConcepts?: string[];
+  missingConcepts?: string[];
+}
+
+function getResourceCacheKey(options: ResourceGenerationOptions): string {
+  const shared = getSharedResourceKey({
+    subjectOrSkill: options.subjectOrSkill,
+    topicTitle: options.topicTitle,
+    subtopicTitle: options.subtopicId,
+    subtopics: options.subtopics,
+    weakConcepts: options.weakConcepts,
+    feedbackNote: options.feedbackNote,
+    lastScore: options.lastScore,
+    learningGoal: options.learningGoal,
+    skillLevel: options.skillLevel,
+    preferredLanguage: options.preferredLanguage,
+    learningObjectives: options.learningObjectives,
+    coveredConcepts: options.coveredConcepts,
+  });
+  return JSON.stringify(shared.key);
 }
 
 export async function getCachedResources(options: ResourceCacheOptions): Promise<LearningResource[]> {
@@ -52,10 +84,10 @@ export async function getCachedResources(options: ResourceCacheOptions): Promise
 export async function generateAndPersistResources(options: ResourceGenerationOptions): Promise<LearningResource[]> {
   const { apiClient } = await import('./apiClient');
   const { saveTopicResources } = await import('./firestoreService');
-
-  const result = await apiClient.recommendTopicResources({
+  const shared = getSharedResourceKey({
     subjectOrSkill: options.subjectOrSkill,
     topicTitle: options.topicTitle,
+    subtopicTitle: options.subtopicId,
     subtopics: options.subtopics,
     weakConcepts: options.weakConcepts,
     feedbackNote: options.feedbackNote,
@@ -67,14 +99,46 @@ export async function generateAndPersistResources(options: ResourceGenerationOpt
     coveredConcepts: options.coveredConcepts,
   });
 
-  if (!result.resources.length) return [];
+  const cached = await generateWithContentCache({
+    userId: options.userId,
+    kind: 'topic-resources',
+    scope: shared.scope,
+    version: 'topic-resources-v1',
+    key: shared.key,
+    forceRegenerate: options.forceRegenerate,
+    isValidPayload: (value): value is GeneratedResourcePayload[] =>
+      Array.isArray(value) && value.length > 0 && value.every((item) =>
+        typeof item === 'object' && item !== null &&
+        typeof (item as Record<string, unknown>).title === 'string' &&
+        typeof (item as Record<string, unknown>).url === 'string'
+      ),
+    generate: async () => {
+      const result = await apiClient.recommendTopicResources({
+        subjectOrSkill: options.subjectOrSkill,
+        topicTitle: options.topicTitle,
+        subtopicTitle: options.subtopicId,
+        subtopics: options.subtopics,
+        weakConcepts: options.weakConcepts,
+        feedbackNote: options.feedbackNote,
+        lastScore: options.lastScore,
+        learningGoal: options.learningGoal,
+        skillLevel: options.skillLevel,
+        preferredLanguage: options.preferredLanguage,
+        learningObjectives: options.learningObjectives,
+        coveredConcepts: options.coveredConcepts,
+      });
+      return result.resources;
+    },
+  });
+
+  if (!cached.value.length) return [];
 
   return saveTopicResources({
     userId: options.userId,
     roadmapId: options.roadmapId,
     topicId: options.topicId,
     subtopicId: options.subtopicId,
-    resources: result.resources,
+    resources: cached.value,
   });
 }
 
@@ -93,7 +157,7 @@ export async function refreshResources(options: ResourceGenerationOptions): Prom
   return resourcePersistencePolicy.findNew({
     key: getResourceCacheKey(options),
     lookup: () => getCachedResources(options),
-    generate: () => generateAndPersistResources(options),
+    generate: () => generateAndPersistResources({ ...options, forceRegenerate: true }),
     persist: async (resources) => resources,
   });
 }

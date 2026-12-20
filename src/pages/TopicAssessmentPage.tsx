@@ -72,6 +72,7 @@ export function TopicAssessmentPage() {
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const answersRef = useRef<Record<string, number>>({});
   const progressSaveQueue = useRef<Promise<void>>(Promise.resolve());
+  const assessmentStartInProgress = useRef(false);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [reviewLaterIds, setReviewLaterIds] = useState<Set<string>>(new Set());
   const [submitDialogOpen, setSubmitDialogOpen] = useState(false);
@@ -164,7 +165,8 @@ export function TopicAssessmentPage() {
   const currentQuestion = questions[currentQuestionIndex] || null;
 
   const handleStartAssessment = async () => {
-    if (!user || !topic) return;
+    if (!user || !topic || assessmentStartInProgress.current) return;
+    assessmentStartInProgress.current = true;
     setError(null);
     setGradedResult(null);
     answersRef.current = {};
@@ -189,6 +191,7 @@ export function TopicAssessmentPage() {
     } catch (err) {
       setError(formatFriendlyError(err, 'Failed to generate assessment.'));
     } finally {
+      assessmentStartInProgress.current = false;
       setGenerating(false);
     }
   };

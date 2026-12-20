@@ -32,7 +32,7 @@ export interface AiSecurityConfig {
 
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
-const DEFAULT_RETRIES = 2;
+const DEFAULT_RETRIES = 1;
 
 function readInteger(
   env: NodeJS.ProcessEnv,

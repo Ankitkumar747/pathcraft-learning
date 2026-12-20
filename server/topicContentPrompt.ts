@@ -41,47 +41,39 @@ export function buildTopicContentPrompt(context: TopicContentContext): string {
   const goal = clean(context.learningGoal, 240) || 'Build a sound understanding of the subject';
   const target = subtopic || topic;
   const parentObjectives = (context.parentLearningObjectives || [])
-    .slice(0, 12)
-    .map((objective) => `- ${clean(objective, 240)}`)
-    .join('\n');
-  const subtopics = (context.subtopics || [])
-    .slice(0, 12)
-    .map((item) => `- ${clean(item, 180)}`)
-    .join('\n');
+    .slice(0, 3)
+    .map((objective) => clean(objective, 160))
+    .filter(Boolean);
 
-  return `Create an accurate, self-contained lesson for the learner's current ${
-    subtopic ? 'subtopic' : 'topic'
-  }.
+  return `Create a concise, accurate lesson.
 
 Learning context:
-- Roadmap: ${clean(context.roadmapTitle, 160) || 'Not specified'}
-- Track: ${context.roadmapMode === 'academic' ? 'Academic syllabus' : 'Skill learning'}
-- Subject or skill: ${subject}
-- Parent topic: ${topic}
-- Current lesson: ${target}
-- Other subtopics in the parent topic:
-${subtopics || '- None supplied'}
-- Learner level: ${level}
-- Learner goal: ${goal}
-- Required response language: ${learningLanguage}
+- Subject: ${subject}
+- Parent/topic: ${topic}
+- Current: ${target}
+- Level: ${level}
+- Goal: ${goal}
+- Language: ${learningLanguage}
 - Teaching domain: ${domain}
-- Domain-specific teaching approach: ${DOMAIN_GUIDANCE[domain]}
-- Required executable-code language: ${expectedLanguage || 'No executable language specified'}
-- Parent-topic objectives (context only; do not copy them as this lesson's objectives):
-${parentObjectives || '- None supplied'}
+- Approach: ${DOMAIN_GUIDANCE[domain]}
+- Code language: ${expectedLanguage || 'No executable language'}
+${parentObjectives.length ? `- Avoid copying these parent objectives: ${parentObjectives.join('; ')}` : ''}
 
 Teach in this progression: WHAT the concept is, WHY it exists, HOW it works, WHERE it is used, then PRACTICE. Adapt depth to the learner level. Explain prerequisites before relying on them. Use precise, subject-specific language and examples. Every section, objective, example, hint, and solution must be written in ${learningLanguage}.
 
 Lesson requirements:
 - Focus narrowly on "${target}". Do not repeat the parent topic as the lesson or copy parent objectives.
+- Keep the full lesson concise: target 250–450 words excluding code for simple topics. Allow more detail only when the concept is genuinely complex.
+- WHAT: Give a short precise conceptual explanation.
+- WHY: Give one combined explanation of importance, motivation and the problem it solves.
+- HOW: Teach only the essential concepts and relevant mechanisms. Use at least one focused example, and include only the common mistakes that materially affect understanding.
+- WHERE: Include 2–3 relevant real-world or industry applications tied to ${subject}; do not use generic claims.
+- PRACTICE: Include exactly 2 focused exercises that test only concepts taught here. Give a useful hint and a correct explained solution for each.
+- Key takeaways: End with 2–4 short revision points. Keep revision notes concise.
+- Avoid unnecessary headings, repeated explanations, background filler, unsupported history, and extra theory that does not help this lesson.
 - Give a precise title, a useful description, 2–4 measurable objectives for this lesson, and only relevant prerequisites.
-- Give 3–6 distinct concept sections with specific headings. Each explanation must teach a different idea with enough detail to learn independently. Add ordered steps, formulas, or a small table where they clarify the subject.
-- Explain the concrete problem and motivation, and give specific industry or real-world use cases tied to ${subject}; do not use generic claims.
-- Include at least one relevant practical example. For code, set codeLanguage to exactly "${expectedLanguage || 'Pseudocode'}", use valid syntax in that language, explain its important lines, and provide the actual expected output. Never substitute JavaScript or TypeScript for another language. If the lesson is not about programming, do not invent code.
-- Include 1–3 relevant common mistakes, each with the mistake, correction, and reason.
-- Include at least two distinct exercises testing only concepts taught here. Supply a useful hint and a correct explained solution for each.
-- End with concise revision notes and 3–5 useful revision points.
-- Avoid filler, repeated paragraphs, unsupported historical claims, and placeholder advice.
+- Keep the lesson to 3–6 distinct concept sections. Each section should teach one idea directly; add only steps, formulas or a small table that clarify the subject.
+- For code, set codeLanguage to exactly "${expectedLanguage || 'Pseudocode'}", use valid syntax in that language, explain only the important lines, and provide the actual expected output. Never substitute JavaScript or TypeScript for another language. If the lesson is not about programming, do not invent code.
 
 Return one JSON object matching the supplied response schema exactly. Do not wrap it in Markdown.`;
 }

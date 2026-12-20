@@ -8,6 +8,7 @@ import type { TopicContent } from '../types/models';
 import {
   getExpectedCodeLanguage,
   getTopicLessonDomain,
+  getTopicContentQualityFailure,
   isQualityTopicContent,
   type TopicContentContext,
 } from './topicContentQuality';
@@ -313,11 +314,51 @@ test('builds a lesson prompt from roadmap level, goal, language, and subtopic co
     preferredLanguage: 'Hindi',
   });
 
-  assert.match(prompt, /Learner level: Beginner/);
-  assert.match(prompt, /Learner goal: Build reliable Android applications/);
-  assert.match(prompt, /Required response language: Hindi/);
-  assert.match(prompt, /Required executable-code language: Kotlin/);
-  assert.match(prompt, /Current lesson: Null Safety in Kotlin/);
+  assert.match(prompt, /Level: Beginner/);
+  assert.match(prompt, /Goal: Build reliable Android applications/);
+  assert.match(prompt, /Language: Hindi/);
+  assert.match(prompt, /Code language: Kotlin/);
+  assert.match(prompt, /Current: Null Safety in Kotlin/);
+  assert.match(prompt, /250–450 words/);
+  assert.match(prompt, /WHAT: Give a short precise conceptual explanation/);
+  assert.match(prompt, /PRACTICE: Include exactly 2 focused exercises/);
+  assert.match(prompt, /2–4 short revision points/);
+  assert.doesNotMatch(prompt, /Roadmap:|Other subtopics/);
+});
+
+test('strict generated content applies concise lesson limits without invalidating cache validation', () => {
+  const context: TopicContentContext = {
+    roadmapTitle: 'Software Architecture',
+    roadmapMode: 'academic',
+    subjectOrSkill: 'Software Architecture',
+    skillLevel: 'Academic',
+    learningGoal: 'Understand design principles',
+    preferredLanguage: 'English',
+    topicTitle: 'Software Engineering',
+    subtopicTitle: 'Basic Software Design Principles',
+  };
+  const content = makeContent('Software Architecture', 'Basic Software Design Principles');
+  content.realLifeApplications.useCases = [
+    'Use it during code reviews to identify hidden coupling.',
+    'Use it when designing modules.',
+    'Use it for a maintainable service.',
+  ];
+  content.practiceExercises.push({
+    title: 'Extra exercise',
+    prompt: 'Describe one additional use of the concept in a software project.',
+    hint: 'Choose a concrete module and trace the responsibility.',
+    sampleSolution: 'The module owns one responsibility and is easier to change independently.',
+  });
+  content.studyMaterials.revisionPoints = [
+    'State the concept.',
+    'Check the responsibility.',
+    'Use the rule.',
+    'Review the result.',
+    'Avoid an extra concern.',
+  ];
+
+  assert.equal(getTopicContentQualityFailure(content, context), null);
+  assert.equal(getTopicContentQualityFailure(content, context, { strictGenerated: true }), 'practiceExercises.concise');
 });
 
 // --- Regression tests for empty optional field handling (topicContentQuality fix) ---

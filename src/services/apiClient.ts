@@ -11,6 +11,11 @@ import {
   generateWithContentCache,
   type GeneratedContentCacheResult,
 } from './generatedContentCache';
+import {
+  getSharedSkillRoadmapKey,
+  getSharedSyllabusKey,
+  getSharedTopicKey,
+} from '../utils/sharedContentCacheKeys';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
@@ -229,25 +234,6 @@ function isExtractedSyllabus(value: unknown): value is ExtractedSyllabusResponse
   );
 }
 
-function getTopicContentCacheKey(payload: TopicContentPayload) {
-  return {
-    roadmapTitle: payload.roadmapTitle.trim().toLocaleLowerCase(),
-    roadmapMode: payload.roadmapMode.trim().toLocaleLowerCase(),
-    subjectOrSkill: payload.subjectOrSkill.trim().toLocaleLowerCase(),
-    topicTitle: payload.topicTitle.trim().toLocaleLowerCase(),
-    subtopicTitle: (payload.subtopicTitle || '').trim().toLocaleLowerCase(),
-    subtopics: payload.subtopics.map((item) => item.trim().toLocaleLowerCase()),
-    skillLevel: payload.skillLevel.trim().toLocaleLowerCase(),
-    learningGoal: payload.learningGoal.trim().toLocaleLowerCase(),
-    preferredLanguage: payload.preferredLanguage.trim().toLocaleLowerCase(),
-    learningObjectives: payload.learningObjectives.map((item) => item.trim().toLocaleLowerCase()),
-  };
-}
-
-function getTopicContentCacheScope(payload: TopicContentPayload): 'private' | 'shared' {
-  return 'private';
-}
-
 export const apiClient = {
   deleteRoadmap(roadmapId: string): Promise<{ ok: boolean }> {
     return deleteJson(`/api/roadmaps/${encodeURIComponent(roadmapId)}`);
@@ -261,17 +247,13 @@ export const apiClient = {
   }): Promise<GeneratedContentCacheResult<GeneratedSkillRoadmapResponse>> {
     const userId = auth.currentUser?.uid;
     if (!userId) throw new Error('Please sign in to use AI features.');
-    const scope = payload.learningGoal.trim() ? 'private' : 'shared';
+    const sharedKey = getSharedSkillRoadmapKey(payload);
     return generateWithContentCache({
       userId,
       kind: 'skill-roadmap',
-      scope,
+      scope: sharedKey.scope,
       version: 'skill-roadmap-v3',
-      key: {
-        ...payload,
-        skill: payload.skill.trim().toLocaleLowerCase(),
-        preferredLanguage: payload.preferredLanguage.trim().toLocaleLowerCase(),
-      },
+      key: sharedKey.key,
       isValidPayload: isGeneratedSkillRoadmap,
       generate: () => postJson<GeneratedSkillRoadmapResponse>('/api/ai/skill-roadmap', payload),
     }).then((result) => {
@@ -294,12 +276,13 @@ export const apiClient = {
   }): Promise<GeneratedContentCacheResult<ExtractedSyllabusResponse>> {
     const userId = auth.currentUser?.uid;
     if (!userId) throw new Error('Please sign in to use AI features.');
+    const sharedKey = getSharedSyllabusKey(payload);
     return generateWithContentCache({
       userId,
       kind: 'syllabus-extraction',
-      scope: 'private',
+      scope: sharedKey.scope,
       version: 'syllabus-extraction-v1',
-      key: payload,
+      key: sharedKey.key,
       isValidPayload: isExtractedSyllabus,
       generate: () => postJson<ExtractedSyllabusResponse>('/api/ai/extract-syllabus', payload),
     });
@@ -307,23 +290,19 @@ export const apiClient = {
 
   generateTopicContent(
     payload: TopicContentPayload,
-    options: { bypassCache?: boolean } = {}
+    options: { bypassCache?: boolean; forceRegenerate?: boolean } = {}
   ): Promise<GeneratedContentCacheResult<TopicContent>> {
     const userId = auth.currentUser?.uid;
     if (!userId) throw new Error('Please sign in to use AI features.');
     const normalizedPayload = normalizeTopicContentPayload(payload);
-    if (options.bypassCache) {
-      return postJson<TopicContent>('/api/ai/topic-content', normalizedPayload).then((value) => ({
-        value,
-        cacheHit: false,
-      }));
-    }
+    const sharedKey = getSharedTopicKey(normalizedPayload);
     return generateWithContentCache({
       userId,
       kind: 'topic-content',
-      scope: getTopicContentCacheScope(normalizedPayload),
+      scope: sharedKey.scope,
       version: TOPIC_CONTENT_CACHE_VERSION,
-      key: getTopicContentCacheKey(normalizedPayload),
+      key: sharedKey.key,
+      forceRegenerate: options.bypassCache || options.forceRegenerate,
       isValidPayload: (value) => isQualityTopicContent(value, toTopicContentContext(normalizedPayload)),
       generate: () => postJson<TopicContent>('/api/ai/topic-content', normalizedPayload),
     });
@@ -338,12 +317,13 @@ export const apiClient = {
     const normalizedPayload = normalizeTopicContentPayload(payload);
     const cacheableContent = { ...content };
     delete cacheableContent.contentVersion;
+    const sharedKey = getSharedTopicKey(normalizedPayload);
     return generateWithContentCache({
       userId,
       kind: 'topic-content',
-      scope: getTopicContentCacheScope(normalizedPayload),
+      scope: sharedKey.scope,
       version: TOPIC_CONTENT_CACHE_VERSION,
-      key: getTopicContentCacheKey(normalizedPayload),
+      key: sharedKey.key,
       isValidPayload: (value) => isQualityTopicContent(value, toTopicContentContext(normalizedPayload)),
       generate: async () => cacheableContent,
     });

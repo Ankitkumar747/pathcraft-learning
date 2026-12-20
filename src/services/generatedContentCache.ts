@@ -1,8 +1,9 @@
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase/firestore';
 import { deserializeTopicContentFromFirestore, serializeTopicContentForFirestore } from '../utils/topicContentSerialization';
+import { createCacheRequestDeduplicator } from './contentCachePolicy';
 
-export type GeneratedContentCacheKind = 'skill-roadmap' | 'topic-content' | 'syllabus-extraction';
+export type GeneratedContentCacheKind = 'skill-roadmap' | 'topic-content' | 'syllabus-extraction' | 'topic-resources';
 export type GeneratedContentCacheScope = 'shared' | 'private';
 
 interface GeneratedContentCacheOptions<T> {
@@ -11,6 +12,7 @@ interface GeneratedContentCacheOptions<T> {
   scope: GeneratedContentCacheScope;
   version: string;
   key: unknown;
+  forceRegenerate?: boolean;
   isValidPayload: (value: unknown) => value is T;
   generate: () => Promise<T>;
 }
@@ -20,6 +22,8 @@ export interface GeneratedContentCacheResult<T> {
   cacheHit: boolean;
   cacheWarning?: string;
 }
+
+const cacheRequestDeduplicator = createCacheRequestDeduplicator();
 
 interface CacheEntry<T> {
   id: string;
@@ -93,45 +97,48 @@ export async function generateWithContentCache<T>(
 ): Promise<GeneratedContentCacheResult<T>> {
   const id = await createCacheId(options);
   const cacheRef = doc(db, 'generatedContentCache', id);
-  let cacheReadError: unknown;
-
-  try {
-    const snapshot = await getDoc(cacheRef);
-    if (snapshot.exists()) {
-      const cached = readCacheEntry(snapshot.data(), options, id);
-      if (cached !== null) return { value: cached, cacheHit: true };
-    }
-  } catch (error) {
-    cacheReadError = error;
-  }
-
-  const generated = await options.generate();
-  const entry: CacheEntry<T> = {
-    id,
-    kind: options.kind,
-    scope: options.scope,
-    version: options.version,
-    ...(options.scope === 'private' ? { createdBy: options.userId } : {}),
-    payload: (
-      options.kind === 'topic-content'
-        ? serializeTopicContentForFirestore(generated as never)
-        : generated
-    ) as T,
-  };
-
-  try {
-    await setDoc(cacheRef, { ...entry, createdAt: serverTimestamp() });
-    return { value: generated, cacheHit: false };
-  } catch (writeError) {
-    try {
-      const snapshot = await getDoc(cacheRef);
-      if (snapshot.exists()) {
-        const cached = readCacheEntry(snapshot.data(), options, id);
-        if (cached !== null) return { value: cached, cacheHit: true };
+  return cacheRequestDeduplicator.run(id, async (): Promise<GeneratedContentCacheResult<T>> => {
+    let cacheReadError: unknown;
+    if (!options.forceRegenerate) {
+      try {
+        const snapshot = await getDoc(cacheRef);
+        if (snapshot.exists()) {
+          const cached = readCacheEntry(snapshot.data(), options, id);
+          if (cached !== null) return { value: cached, cacheHit: true };
+        }
+      } catch (error) {
+        cacheReadError = error;
+        throw new Error('CACHE_READ_FAILED');
       }
-    } catch (readError) {
-      cacheReadError = readError;
     }
+
+    const generated = await options.generate();
+    const entry: CacheEntry<T> = {
+      id,
+      kind: options.kind,
+      scope: options.scope,
+      version: options.version,
+      ...(options.scope === 'private' ? { createdBy: options.userId } : {}),
+      payload: (
+        options.kind === 'topic-content'
+          ? serializeTopicContentForFirestore(generated as never)
+          : generated
+      ) as T,
+    };
+
+    try {
+      await setDoc(cacheRef, { ...entry, createdAt: serverTimestamp() });
+      return { value: generated, cacheHit: false };
+    } catch (writeError) {
+      try {
+        const snapshot = await getDoc(cacheRef);
+        if (snapshot.exists()) {
+          const cached = readCacheEntry(snapshot.data(), options, id);
+          if (cached !== null) return { value: cached, cacheHit: true };
+        }
+      } catch (readError) {
+        cacheReadError = readError;
+      }
 
     const getSafeErrorCode = (error: unknown): string | null => {
       if (typeof error === 'object' && error !== null && 'code' in error) {
@@ -152,5 +159,6 @@ export async function generateWithContentCache<T>(
       cacheHit: false,
       cacheWarning: 'This result was generated but could not be saved for future reuse.',
     };
-  }
+    }
+  });
 }

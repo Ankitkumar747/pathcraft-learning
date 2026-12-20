@@ -217,6 +217,71 @@ function collectText(value: unknown, output: string[] = []): string[] {
   return output;
 }
 
+function estimateLessonWordCount(value: Record<string, unknown>): number {
+  const lesson = isRecord(value.lesson) ? value.lesson : {};
+  const overview = isRecord(value.overview) ? value.overview : {};
+  const whyLearn = isRecord(value.whyLearn) ? value.whyLearn : {};
+  const realLifeApplications = isRecord(value.realLifeApplications)
+    ? value.realLifeApplications
+    : {};
+  const studyMaterials = isRecord(value.studyMaterials) ? value.studyMaterials : {};
+  const practiceExercises = Array.isArray(value.practiceExercises)
+    ? value.practiceExercises
+    : [];
+  const sections = Array.isArray(lesson.sections) ? lesson.sections : [];
+  const mistakes = Array.isArray(lesson.commonMistakes) ? lesson.commonMistakes : [];
+
+  const textParts: string[] = [];
+  if (typeof lesson.title === 'string') textParts.push(lesson.title);
+  if (typeof lesson.description === 'string') textParts.push(lesson.description);
+  collectText(lesson.learningObjectives, textParts);
+  collectText(lesson.prerequisites, textParts);
+  for (const section of sections) {
+    if (!isRecord(section)) continue;
+    if (typeof section.title === 'string') textParts.push(section.title);
+    if (typeof section.explanation === 'string') textParts.push(section.explanation);
+    collectText(section.steps, textParts);
+  }
+  for (const mistake of mistakes) {
+    if (!isRecord(mistake)) continue;
+    if (typeof mistake.mistake === 'string') textParts.push(mistake.mistake);
+    if (typeof mistake.correction === 'string') textParts.push(mistake.correction);
+    if (typeof mistake.explanation === 'string') textParts.push(mistake.explanation);
+  }
+  collectText([
+    overview.curiosityHook,
+    overview.introduction,
+    overview.detailedExplanation,
+    overview.importantConcepts,
+  ], textParts);
+  collectText([
+    whyLearn.importance,
+    whyLearn.knowledgeProvided,
+    whyLearn.goalContribution,
+    whyLearn.dependentFutureTopics,
+    whyLearn.problemItSolves,
+    whyLearn.whyItWasNeeded,
+    whyLearn.whatIfMissing,
+  ], textParts);
+  collectText([
+    realLifeApplications.useCases,
+    realLifeApplications.industryApplications,
+    realLifeApplications.projectExamples,
+  ], textParts);
+  collectText([
+    studyMaterials.topicNotes,
+    studyMaterials.revisionPoints,
+  ], textParts);
+  for (const exercise of practiceExercises) {
+    if (!isRecord(exercise)) continue;
+    if (typeof exercise.title === 'string') textParts.push(exercise.title);
+    if (typeof exercise.prompt === 'string') textParts.push(exercise.prompt);
+    if (typeof exercise.hint === 'string') textParts.push(exercise.hint);
+    if (typeof exercise.sampleSolution === 'string') textParts.push(exercise.sampleSolution);
+  }
+  return textParts.join(' ').trim().match(/\b[\p{L}\p{N}][\p{L}\p{N}'’-]*\b/gu)?.length || 0;
+}
+
 function hasFocusedTopicCoverage(value: unknown, context: TopicContentContext): boolean {
   const lessonName = `${context.topicTitle} ${context.subtopicTitle || ''}`.toLocaleLowerCase();
   if (
@@ -309,13 +374,15 @@ function hasNoRepeatedExplanations(content: Record<string, unknown>): boolean {
 export function isQualityTopicContent(
   value: unknown,
   context: TopicContentContext,
+  options: { strictGenerated?: boolean } = {},
 ): value is TopicContent {
-  return getTopicContentQualityFailure(value, context) === null;
+  return getTopicContentQualityFailure(value, context, options) === null;
 }
 
 export function getTopicContentQualityFailure(
   value: unknown,
   context: TopicContentContext,
+  options: { strictGenerated?: boolean } = {},
 ): string | null {
   if (!isRecord(value)) return 'root_object';
   const { lesson, overview, whyLearn, realLifeApplications, practicalExamples, studyMaterials } =
@@ -492,8 +559,26 @@ export function getTopicContentQualityFailure(
   if (!mathHasWorkedExample) return 'practicalExamples.workedSteps';
   if (!hasFocusedTopicCoverage(value, context)) return 'lesson.topicFocus';
   if (!isMeaningfulText(studyMaterials.topicNotes, 45)) return 'studyMaterials.topicNotes';
-  if (!isTextList(studyMaterials.revisionPoints, 3, 6, 12)) return 'studyMaterials.revisionPoints';
+  if (!isTextList(studyMaterials.revisionPoints, 2, 6, 12)) return 'studyMaterials.revisionPoints';
   if (!validPractice) return 'practiceExercises';
   if (!hasNoRepeatedExplanations(value)) return 'repeatedExplanations';
+  if (options.strictGenerated) {
+    if (sections.length > 6) return 'lesson.sections.concise';
+    if (mistakes.length > 3) return 'lesson.commonMistakes.concise';
+    if (practiceExercises.length !== 2) return 'practiceExercises.concise';
+    if (studyMaterials.revisionPoints.length < 2 || studyMaterials.revisionPoints.length > 4) {
+      return 'studyMaterials.revisionPoints.concise';
+    }
+    if (realLifeApplications.useCases.length > 3) return 'realLifeApplications.useCases.concise';
+    if (examples.length > 2) return 'practicalExamples.examples.concise';
+    const complexDomain =
+      ['mathematics', 'networks', 'dbms', 'operating-systems', 'data-structures', 'system-design']
+        .includes(getTopicLessonDomain(context));
+    if (!complexDomain) {
+      const wordCount = estimateLessonWordCount(value);
+      if (wordCount < 250) return 'lesson.wordCount.tooShort';
+      if (wordCount > 450) return 'lesson.wordCount.tooLong';
+    }
+  }
   return null;
 }
