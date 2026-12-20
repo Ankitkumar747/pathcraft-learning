@@ -1,5 +1,6 @@
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase/firestore';
+import { deserializeTopicContentFromFirestore, serializeTopicContentForFirestore } from '../utils/topicContentSerialization';
 
 export type GeneratedContentCacheKind = 'skill-roadmap' | 'topic-content' | 'syllabus-extraction';
 export type GeneratedContentCacheScope = 'shared' | 'private';
@@ -72,11 +73,19 @@ function readCacheEntry<T>(
     value.version !== options.version ||
     (options.scope === 'private' && value.createdBy !== options.userId) ||
     (options.scope === 'shared' && 'createdBy' in value) ||
-    !options.isValidPayload(value.payload)
+    !options.isValidPayload(
+      options.kind === 'topic-content'
+        ? deserializeTopicContentFromFirestore(value.payload)
+        : value.payload
+    )
   ) {
     return null;
   }
-  return value.payload;
+  return (
+    options.kind === 'topic-content'
+      ? deserializeTopicContentFromFirestore(value.payload)
+      : value.payload
+  ) as T | null;
 }
 
 export async function generateWithContentCache<T>(
@@ -103,7 +112,11 @@ export async function generateWithContentCache<T>(
     scope: options.scope,
     version: options.version,
     ...(options.scope === 'private' ? { createdBy: options.userId } : {}),
-    payload: generated,
+    payload: (
+      options.kind === 'topic-content'
+        ? serializeTopicContentForFirestore(generated as never)
+        : generated
+    ) as T,
   };
 
   try {

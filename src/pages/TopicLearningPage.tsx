@@ -441,18 +441,32 @@ export function TopicLearningPage() {
               result.cacheWarning ||
                 (result.cacheHit ? 'Loaded saved lesson content; no AI regeneration was needed.' : null)
             );
-            await saveSubtopicContent(activeSubtopic.id, generated);
             setSubtopics((prev) =>
               prev.map((s) =>
                 s.id === activeSubtopic.id
                   ? {
                       ...s,
-                      contentCached: true,
+                      contentCached: false,
                       content: { ...generated, contentVersion: TOPIC_CONTENT_VERSION },
                     }
                   : s
               )
             );
+            try {
+              await saveSubtopicContent(activeSubtopic.id, generated);
+              if (!cancelled) {
+                setSubtopics((prev) =>
+                  prev.map((s) =>
+                    s.id === activeSubtopic.id ? { ...s, contentCached: true } : s
+                  )
+                );
+              }
+            } catch (saveError) {
+              console.warn('Generated lesson content could not be saved.', saveError);
+              if (!cancelled) {
+                setCacheNotice('This result was generated but could not be saved for future reuse.');
+              }
+            }
           }
         } catch (aiErr) {
           if (!cancelled) {
@@ -762,18 +776,28 @@ export function TopicLearningPage() {
       }, { bypassCache: true });
       const generated = result.value;
       setCacheNotice(null);
-      await saveSubtopicContent(activeSubtopic.id, generated);
       setSubtopics((prev) =>
         prev.map((s) =>
           s.id === activeSubtopic.id
             ? {
                 ...s,
-                contentCached: true,
+                contentCached: false,
                 content: { ...generated, contentVersion: TOPIC_CONTENT_VERSION },
               }
             : s
         )
       );
+      try {
+        await saveSubtopicContent(activeSubtopic.id, generated);
+        setSubtopics((prev) =>
+          prev.map((s) =>
+            s.id === activeSubtopic.id ? { ...s, contentCached: true } : s
+          )
+        );
+      } catch (saveError) {
+        console.warn('Generated lesson content could not be saved.', saveError);
+        setCacheNotice('This result was generated but could not be saved for future reuse.');
+      }
     } catch (err) {
       setError(formatFriendlyError(err, 'Unable to refresh lesson.'));
     } finally {

@@ -17,6 +17,7 @@ import { storage } from '../firebase/storage';
 import { handleFirestoreError, OperationType } from '../firebase/errorHandling';
 import { generateSafeId, sanitizeString, SCHEMA_LIMITS } from '../firebase/schemaConstants';
 import { TOPIC_CONTENT_VERSION } from '../constants/studyContent';
+import { deserializeTopicContentFromFirestore, serializeTopicContentForFirestore } from '../utils/topicContentSerialization';
 import { apiClient } from './apiClient';
 import {
   buildStarterSubtopicContent,
@@ -52,6 +53,12 @@ import type {
   StudySession,
   StudyPlannerPreferences,
 } from '../types/models';
+
+function deserializeTopicRecordContent<T extends { content?: unknown }>(record: T): T {
+  if (!record.content) return record;
+  const content = deserializeTopicContentFromFirestore(record.content);
+  return content ? ({ ...record, content } as T) : record;
+}
 
 type CurriculumMigrationWrite = {
   type: 'set' | 'update';
@@ -430,7 +437,7 @@ export async function createRoadmapWithTopics(params: {
         attemptsCount: 0,
         contentCached: false,
         ...(t.initialContent
-          ? { content: { ...t.initialContent, contentVersion: 0 } }
+          ? { content: serializeTopicContentForFirestore({ ...t.initialContent, contentVersion: 0 }) }
           : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -455,7 +462,7 @@ export async function createRoadmapWithTopics(params: {
             status: subIdx === 0 ? 'current' : 'pending',
             contentCached: false,
             ...(subContent
-              ? { content: { ...subContent, contentVersion: 0 } }
+              ? { content: serializeTopicContentForFirestore({ ...subContent, contentVersion: 0 }) }
               : {}),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -601,8 +608,8 @@ export async function standardizeExistingUserRoadmaps(userId: string): Promise<{
     getDocs(query(collection(db, 'subtopics'), where('userId', '==', userId))),
   ]);
   const roadmaps = roadmapSnapshot.docs.map((snapshot) => snapshot.data() as Roadmap);
-  const topics = topicSnapshot.docs.map((snapshot) => snapshot.data() as Topic);
-  const subtopics = subtopicSnapshot.docs.map((snapshot) => snapshot.data() as Subtopic);
+  const topics = topicSnapshot.docs.map((snapshot) => deserializeTopicRecordContent(snapshot.data() as Topic));
+  const subtopics = subtopicSnapshot.docs.map((snapshot) => deserializeTopicRecordContent(snapshot.data() as Subtopic));
   const subtopicsByTopic = new Map<string, Subtopic[]>();
   for (const subtopic of subtopics) {
     const topicSubtopics = subtopicsByTopic.get(subtopic.topicId) || [];
@@ -813,7 +820,7 @@ export async function getRoadmapWithTopics(roadmapId: string): Promise<{ roadmap
       query(collection(db, 'topics'), where('userId', '==', roadmap.userId))
     );
     const topics = topicsSnap.docs
-      .map((d) => d.data() as Topic)
+      .map((d) => deserializeTopicRecordContent(d.data() as Topic))
       .filter((t) => t.roadmapId === roadmapId)
       .sort((a, b) => a.orderIndex - b.orderIndex);
     const legacyResolution = resolveLegacyRoadmapPrerequisites(topics);
@@ -826,7 +833,7 @@ export async function getRoadmapWithTopics(roadmapId: string): Promise<{ roadmap
 export async function getTopicById(topicId: string): Promise<Topic | null> {
   try {
     const snap = await getDoc(doc(db, 'topics', topicId));
-    return snap.exists() ? (snap.data() as Topic) : null;
+    return snap.exists() ? deserializeTopicRecordContent(snap.data() as Topic) : null;
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, `topics/${topicId}`);
   }
@@ -835,7 +842,7 @@ export async function getTopicById(topicId: string): Promise<Topic | null> {
 export async function saveTopicContent(topicId: string, content: TopicContent): Promise<void> {
   try {
     await updateDoc(doc(db, 'topics', topicId), {
-      content: { ...content, contentVersion: TOPIC_CONTENT_VERSION },
+      content: serializeTopicContentForFirestore({ ...content, contentVersion: TOPIC_CONTENT_VERSION }),
       contentCached: true,
       updatedAt: serverTimestamp(),
     });
@@ -858,7 +865,7 @@ export async function ensureTopicSubtopics(params: {
   try {
     const snap = await getDocs(query(collection(db, 'subtopics'), where('userId', '==', userId)));
     const existing = snap.docs
-      .map((d) => d.data() as Subtopic)
+      .map((d) => deserializeTopicRecordContent(d.data() as Subtopic))
       .filter((s) => s.topicId === topic.id)
       .sort((a, b) => a.orderIndex - b.orderIndex);
 
@@ -925,7 +932,7 @@ export async function ensureTopicSubtopics(params: {
 export async function saveSubtopicContent(subtopicId: string, content: TopicContent): Promise<void> {
   try {
     await updateDoc(doc(db, 'subtopics', subtopicId), {
-      content: { ...content, contentVersion: TOPIC_CONTENT_VERSION },
+      content: serializeTopicContentForFirestore({ ...content, contentVersion: TOPIC_CONTENT_VERSION }),
       contentCached: true,
       updatedAt: serverTimestamp(),
     });
@@ -1152,7 +1159,7 @@ export async function getAllUserTopics(userId: string): Promise<Topic[]> {
   try {
     const q = query(collection(db, 'topics'), where('userId', '==', userId));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as Topic);
+    return snap.docs.map((d) => deserializeTopicRecordContent(d.data() as Topic));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'topics');
   }
@@ -1162,7 +1169,7 @@ export async function getAllUserSubtopics(userId: string): Promise<Subtopic[]> {
   try {
     const q = query(collection(db, 'subtopics'), where('userId', '==', userId));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as Subtopic);
+    return snap.docs.map((d) => deserializeTopicRecordContent(d.data() as Subtopic));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'subtopics');
   }
