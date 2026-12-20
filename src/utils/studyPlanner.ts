@@ -273,3 +273,20 @@ export function rescheduleSession(
 export function deleteSession(sessions: StudySession[], sessionId: string): StudySession[] {
   return sessions.filter((s) => s.id !== sessionId);
 }
+
+export function mergeGeneratedSessions(
+  existingSessions: StudySession[],
+  generatedSessions: StudySession[],
+): StudySession[] {
+  const completed = existingSessions.filter((session) => session.status === 'completed');
+  const generatedIds = new Set(generatedSessions.map((session) => session.id));
+  const preservedCompleted = completed.filter((session) => generatedIds.has(session.id));
+  const generatedWithPreservedStatus = generatedSessions.map((session) =>
+    preservedCompleted.find((completedSession) => completedSession.id === session.id)
+      ? preservedCompleted.find((completedSession) => completedSession.id === session.id)!
+      : session
+  );
+
+  const completedOutsideGenerated = completed.filter((session) => !generatedIds.has(session.id));
+  return [...generatedWithPreservedStatus, ...completedOutsideGenerated];
+}

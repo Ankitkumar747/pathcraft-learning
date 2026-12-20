@@ -34,7 +34,7 @@ import type { Roadmap, Topic, StudyPlannerData, StudySession, StudyPlannerPrefer
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { formatTime, parseTime, addMinutes, getDayName, getShortDayName, getWeekStartDate, formatDateKey } from '../utils/studyPlanner';
-import { generateWeeklyTimetable, getSessionsForDay, getDayStats, updateSessionStatus, rescheduleSession, deleteSession } from '../utils/studyPlanner';
+import { generateWeeklyTimetable, getSessionsForDay, getDayStats, updateSessionStatus, rescheduleSession, deleteSession, mergeGeneratedSessions } from '../utils/studyPlanner';
 
 const DAYS = [
   { index: 1, name: 'Monday', short: 'Mon' },
@@ -272,8 +272,35 @@ export function StudyPlannerPage() {
         setRoadmaps(loadedRoadmaps);
         setTopics(loadedTopics);
         if (loadedPlanner) {
-          setPlannerData(loadedPlanner);
-          setEditPreferences(loadedPlanner.preferences);
+          const savedPreferences = loadedPlanner.preferences;
+          const normalizedPreferences: StudyPlannerPreferences = {
+            ...DEFAULT_PREFERENCES,
+            ...savedPreferences,
+            availableDays: savedPreferences?.availableDays?.length
+              ? savedPreferences.availableDays
+              : DEFAULT_PREFERENCES.availableDays,
+            timeSlotStarts: savedPreferences?.timeSlotStarts?.length
+              ? savedPreferences.timeSlotStarts
+              : DEFAULT_PREFERENCES.timeSlotStarts,
+            timeSlotEnds: savedPreferences?.timeSlotEnds?.length
+              ? savedPreferences.timeSlotEnds
+              : DEFAULT_PREFERENCES.timeSlotEnds,
+            selectedRoadmaps: savedPreferences?.selectedRoadmaps?.length
+              ? savedPreferences.selectedRoadmaps
+              : loadedRoadmaps
+                  .filter((roadmap) => (roadmap.completedTopics ?? 0) < (roadmap.totalTopics ?? 0))
+                  .slice(0, 3)
+                  .map((roadmap) => roadmap.id),
+            roadmapPriorities: savedPreferences?.roadmapPriorities
+              ? savedPreferences.roadmapPriorities
+              : Object.fromEntries(
+                  loadedRoadmaps
+                    .sort((left, right) => (left.progressPercent ?? 0) - (right.progressPercent ?? 0))
+                    .map((roadmap, index) => [roadmap.id, index + 1])
+                ),
+          };
+          setPlannerData({ ...loadedPlanner, preferences: normalizedPreferences });
+          setEditPreferences(normalizedPreferences);
         }
       } catch (err) {
         if (!cancelled) setError('Failed to load study planner data.');
@@ -485,9 +512,10 @@ export function StudyPlannerPage() {
     if (!user || !plannerData || !week) return;
     setSaving(true);
     try {
-      const allSessions = Object.values(week.sessionsByDay).flat();
-      await saveStudyPlannerSessions(user.uid, allSessions);
-      const updated = { ...plannerData, sessions: allSessions };
+      const generatedSessions = Object.values(week.sessionsByDay).flat();
+      const mergedSessions = mergeGeneratedSessions(plannerData.sessions || [], generatedSessions);
+      await saveStudyPlannerSessions(user.uid, mergedSessions);
+      const updated = { ...plannerData, sessions: mergedSessions };
       setPlannerData(updated);
     } catch (err) {
       setError('Failed to generate sessions.');
@@ -555,13 +583,25 @@ export function StudyPlannerPage() {
     <DashboardLayout
       breadcrumb="Study Planner"
       primaryAction={
-        <button
-          onClick={() => setShowPreferences(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800 sm:text-sm"
-        >
-          <Settings className="h-4 w-4" aria-hidden="true" />
-          <span>Preferences</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowPreferences(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800 sm:text-sm"
+          >
+            <Settings className="h-4 w-4" aria-hidden="true" />
+            <span>Customize Plan</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleGenerateSessions()}
+            disabled={saving || !plannerData}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-60 sm:text-sm"
+          >
+            <RotateCcw className={`h-4 w-4 ${saving ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <span>Auto Generate</span>
+          </button>
+        </div>
       }
     >
       {loading ? (
@@ -613,8 +653,8 @@ export function StudyPlannerPage() {
                   This week
                 </button>
               )}
-              <button onClick={handleGenerateSessions} disabled={saving} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
-                <RotateCcw className="h-3.5 w-3.5" /> Generate Sessions
+              <button onClick={() => void handleGenerateSessions()} disabled={saving} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
+                <RotateCcw className="h-3.5 w-3.5" /> Auto Generate
               </button>
             </div>
           </div>
