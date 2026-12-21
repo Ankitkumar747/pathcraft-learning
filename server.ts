@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
+import type Groq from 'groq-sdk';
 import type { Firestore } from 'firebase-admin/firestore';
 import {
   getFirebaseAdminAuth,
@@ -29,6 +30,7 @@ import {
 } from './server/aiSecurityConfig';
 import { getRequestValidationFailure } from './server/requestValidation';
 import { ResourceUrlVerifier } from './server/resourceUrlVerifier';
+import { AiProviderService, AiProviderRetryError, type GroqFallbackOptions } from './server/aiProviderService';
 import {
   buildTopicContentPrompt,
   TOPIC_CONTENT_SYSTEM_INSTRUCTION,
@@ -101,6 +103,7 @@ export interface ServerDependencies {
   aiAbuseService?: Pick<AiAbuseService, 'reserve'>;
   verifyIdToken?: TokenVerifier;
   getAiClient?: () => GoogleGenAI;
+  getGroqClient?: () => Groq;
   resourceUrlVerifier?: ResourceUrlVerifier;
   securityConfig?: AiSecurityConfig;
   serveFrontend?: boolean;
@@ -178,48 +181,10 @@ function getProviderStatus(error: unknown): number | undefined {
   return undefined;
 }
 
-interface GeminiRetryResult<T> {
-  value: T;
-  attempts: number;
-}
-
-class GeminiRetryError<T> extends Error {
-  constructor(
-    public readonly attempts: number,
-    public readonly lastError: unknown,
-  ) {
-    super('Gemini request failed after retries');
-    this.name = 'GeminiRetryError';
-  }
-}
-
-async function callGeminiWithRetry<T>(
-  fn: () => Promise<T>,
-  maxRetries: number,
-): Promise<GeminiRetryResult<T>> {
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      const value = await fn();
-      return { value, attempts: attempt + 1 };
-    } catch (err: unknown) {
-      const status = getProviderStatus(err);
-      const isRetryable =
-        status === 408 ||
-        status === 500 ||
-        status === 502 ||
-        status === 503 ||
-        status === 504;
-      if (!isRetryable || attempt === maxRetries) {
-        throw new GeminiRetryError(attempt + 1, err);
-      }
-      const backoffMs = Math.min(250 * 2 ** attempt + Math.floor(Math.random() * 150), 2000);
-      await new Promise((resolve) => setTimeout(resolve, backoffMs));
-    }
-  }
-  throw new Error('Unexpected exit from callGeminiWithRetry');
-}
-
 function formatGeminiError(err: unknown): { status: number; message: string; code: string } {
+  if (err instanceof AiProviderRetryError) {
+    err = err.lastError;
+  }
   const status = getProviderStatus(err);
   const errorMessage = err instanceof Error ? err.message : '';
   if (status === 429 || errorMessage.includes('RESOURCE_EXHAUSTED')) {
@@ -299,7 +264,7 @@ function respondAssessmentError(err: unknown, res: Response): void {
     res.status(err.status).json({ error: err.message, code: 'ASSESSMENT_REQUEST_FAILED' });
     return;
   }
-  if (err instanceof GeminiRetryError) {
+  if (err instanceof AiProviderRetryError) {
     const formatted = formatGeminiError(err.lastError);
     res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
     return;
@@ -545,6 +510,16 @@ export async function createApp(dependencies: ServerDependencies = {}) {
       : getFirebaseAdminFirestore());
   const aiClientFactory =
     dependencies.getAiClient || (() => createGeminiClient(securityConfig.geminiTimeoutMs));
+  const aiProviders = new AiProviderService({
+    groqApiKey: process.env.GROQ_API_KEY,
+    groqModel: process.env.GROQ_MODEL,
+    timeoutMs: securityConfig.geminiTimeoutMs,
+    groqClient: dependencies.getGroqClient?.(),
+  });
+  const callAiWithFallback = <T>(
+    geminiRequest: () => Promise<T>,
+    groqOptions: GroqFallbackOptions<T> | null,
+  ) => aiProviders.execute(geminiRequest, groqOptions, securityConfig.geminiMaxRetries);
   const aiAbuseService =
     dependencies.aiAbuseService ||
     new AiAbuseService(firestore!, securityConfig);
@@ -580,7 +555,7 @@ Learning Objectives: ${input.learningObjectives.slice(0, 8).join('; ')}.
 
 Include a balanced mix of multiple-choice conceptual, scenario-based, and practical application questions. Each question must have exactly four distinct options, a valid 0-based correctIndex, a clear explanation, and a concise conceptTag.`;
 
-        const generatedResult = await callGeminiWithRetry(async () => {
+        const generatedResult = await callAiWithFallback(async () => {
           const response = await ai.models.generateContent({
             model: MODEL_NAME,
             contents: prompt,
@@ -625,7 +600,20 @@ Include a balanced mix of multiple-choice conceptual, scenario-based, and practi
             'Assessment response did not match its schema.',
           );
           return parsed.questions;
-        }, securityConfig.geminiMaxRetries);
+        }, {
+          systemInstruction:
+            'You are an academic assessment designer. Return unambiguous 4-option multiple-choice questions with exact 0-based correctIndex and clear pedagogical explanations.',
+          prompt,
+          jsonResponse: true,
+          parse: (raw) => {
+            const parsed = safeJsonParse<{ questions: import('./server/assessmentService').GeneratedQuestion[] }>(raw);
+            assertGeneratedShape(
+              isRecord(parsed) && Array.isArray(parsed.questions),
+              'Assessment response did not match its schema.',
+            );
+            return parsed.questions;
+          },
+        });
 
         return { questions: generatedResult.value, attempts: generatedResult.attempts };
       },
@@ -740,7 +728,7 @@ For each topic:
 
 Keep stage and topic titles specific and easy to scan. Avoid duplicate concepts, vague filler, unrelated basics, and assuming that every skill is software development. Respond in the preferred language/context where practical.`;
 
-      const result = await callGeminiWithRetry(async () => {
+      const result = await callAiWithFallback(async () => {
         const response = await ai.models.generateContent({
           model: MODEL_NAME,
           contents: prompt,
@@ -800,7 +788,28 @@ Keep stage and topic titles specific and easy to scan. Avoid duplicate concepts,
             }>;
           }>;
         }>(response.text);
-      }, securityConfig.geminiMaxRetries);
+      }, {
+        systemInstruction:
+          'You are a senior curriculum architect. Build level-appropriate, outcome-focused learning paths with a clear progression from prerequisites to practical mastery. Return clean, structured JSON that follows the requested schema.',
+        prompt,
+        jsonResponse: true,
+        parse: (raw) => safeJsonParse<{
+          title: string;
+          stages: Array<{
+            title: string;
+            description: string;
+            topics: Array<{
+              title: string;
+              description: string;
+              subtopics: string[];
+              learningObjectives: string[];
+              practicalTasks: string[];
+              suggestedProjects: string[];
+              prerequisiteTopicTitles: string[];
+            }>;
+          }>;
+        }>(raw),
+      });
       (res as Response & { __aiAttempts?: number }).__aiAttempts = result.attempts;
       assertGeneratedShape(
         isSkillRoadmapShape(result.value),
@@ -820,7 +829,7 @@ Keep stage and topic titles specific and easy to scan. Avoid duplicate concepts,
         stages: prerequisiteNormalization.stages,
       });
     } catch (err) {
-      if (err instanceof GeminiRetryError) {
+      if (err instanceof AiProviderRetryError) {
         (res as Response & { __aiAttempts?: number }).__aiAttempts = err.attempts;
       }
       sendGeminiError(err, res);
@@ -867,7 +876,7 @@ STRICT EXTRACTION RULES:
           }
         : `${instructions}\n\nSYLLABUS TEXT:\n${String(syllabusText).slice(0, 35000)}`;
 
-      const extracted = await callGeminiWithRetry(async () => {
+      const extracted = await callAiWithFallback(async () => {
         const response = await ai.models.generateContent({
           model: MODEL_NAME,
           contents,
@@ -938,7 +947,30 @@ STRICT EXTRACTION RULES:
             learningObjectives: string[];
           }>;
         }>(response.text);
-      }, securityConfig.geminiMaxRetries);
+      }, pdfBase64 ? null : {
+        systemInstruction:
+          'You are an academic syllabus parser. Extract exact units, topics, and subtopics without inventing syllabus items. Separate AI-suggested prerequisite concepts cleanly.',
+        prompt: `${instructions}\n\nSYLLABUS TEXT:\n${String(syllabusText).slice(0, 35000)}`,
+        jsonResponse: true,
+        parse: (raw) => safeJsonParse<{
+          subjectName: string;
+          units: Array<{
+            title: string;
+            topics: Array<{
+              title: string;
+              description: string;
+              subtopics: string[];
+              learningObjectives: string[];
+            }>;
+          }>;
+          prerequisiteConcepts: Array<{
+            title: string;
+            description: string;
+            subtopics: string[];
+            learningObjectives: string[];
+          }>;
+        }>(raw),
+      });
       (res as Response & { __aiAttempts?: number }).__aiAttempts = extracted.attempts;
 
       assertGeneratedShape(
@@ -953,7 +985,7 @@ STRICT EXTRACTION RULES:
 
       res.json(extracted.value);
     } catch (err) {
-      if (err instanceof GeminiRetryError) {
+      if (err instanceof AiProviderRetryError) {
         (res as Response & { __aiAttempts?: number }).__aiAttempts = err.attempts;
       }
       sendGeminiError(err, res);
@@ -1000,7 +1032,7 @@ STRICT EXTRACTION RULES:
       const ai = aiClientFactory();
       const prompt = buildTopicContentPrompt(context);
 
-      const content = await callGeminiWithRetry(async () => {
+      const content = await callAiWithFallback(async () => {
         const response = await ai.models.generateContent({
           model: MODEL_NAME,
           contents: prompt,
@@ -1166,7 +1198,18 @@ STRICT EXTRACTION RULES:
         } catch {
           throw new TopicContentQualityError();
         }
-      }, securityConfig.geminiMaxRetries);
+      }, {
+        systemInstruction: TOPIC_CONTENT_SYSTEM_INSTRUCTION,
+        prompt,
+        jsonResponse: true,
+        parse: (raw) => {
+          try {
+            return safeJsonParse(raw);
+          } catch {
+            throw new TopicContentQualityError();
+          }
+        },
+      });
       (res as Response & { __aiAttempts?: number }).__aiAttempts = content.attempts;
       if (!isQualityTopicContent(content.value, context, { strictGenerated: true })) {
         const failedRule = getTopicContentQualityFailure(content.value, context, { strictGenerated: true });
@@ -1179,7 +1222,7 @@ STRICT EXTRACTION RULES:
 
       res.json(content.value);
     } catch (err) {
-      if (err instanceof GeminiRetryError) {
+      if (err instanceof AiProviderRetryError) {
         (res as Response & { __aiAttempts?: number }).__aiAttempts = err.attempts;
       }
       if (err instanceof TopicContentQualityError) {
@@ -1260,7 +1303,7 @@ Never invent URLs or recommend broad homepages. Keep descriptions to 1 short sen
         }>;
       };
       try {
-        const rawResult = await callGeminiWithRetry(async () => {
+        const rawResult = await callAiWithFallback(async () => {
         const response = await ai.models.generateContent({
           model: MODEL_NAME,
           contents: prompt,
@@ -1301,11 +1344,26 @@ Never invent URLs or recommend broad homepages. Keep descriptions to 1 short sen
             description: string;
           }>;
           }>(response.text);
-        }, securityConfig.geminiMaxRetries);
+        }, {
+          systemInstruction:
+            'You curate topic-specific study resources: reputable educational sites, official or authoritative references, and trusted educator video searches. Match every resource to the exact topic, never invent a URL, and never force an irrelevant provider.',
+          prompt,
+          jsonResponse: true,
+          parse: (raw) => safeJsonParse<{
+            resources: Array<{
+              title: string;
+              resourceType: string;
+              platform: string;
+              url: string;
+              relevantTopic: string;
+              description: string;
+            }>;
+          }>(raw),
+        });
         (res as Response & { __aiAttempts?: number }).__aiAttempts = rawResult.attempts;
         raw = rawResult.value;
       } catch (err) {
-        if (err instanceof GeminiRetryError) {
+        if (err instanceof AiProviderRetryError) {
           (res as Response & { __aiAttempts?: number }).__aiAttempts = err.attempts;
           throw err;
         }
@@ -1413,15 +1471,45 @@ Never invent URLs or recommend broad homepages. Keep descriptions to 1 short sen
           }
           return {
             ...video,
-            verificationStatus: 'ai_suggested' as const,
-            verificationDetail: 'metadata_matched' as const,
+            verificationStatus: 'verified' as const,
+            verificationDetail: 'reachable' as const,
           };
         }),
       );
+      const verifiedVideos = checkedVideos.filter(
+        (video): video is NonNullable<typeof video> => video !== null,
+      );
+      const videoResources: Array<
+        (typeof verifiedVideos)[number] | {
+          title: string;
+          resourceType: 'youtube';
+          platform: 'YouTube';
+          url: string;
+          relevantTopic: string;
+          description: string;
+          verificationStatus: 'unable_to_verify';
+          verificationDetail: 'inconclusive';
+        }
+      > = verifiedVideos.length > 0
+        ? verifiedVideos
+        : [{
+            title: `Search YouTube: ${cleanSubtopic || topicTitle}`,
+            resourceType: 'youtube',
+            platform: 'YouTube',
+            url: `https://www.youtube.com/results?search_query=${encodeURIComponent(
+              [cleanSubtopic || topicTitle, String(subjectOrSkill || ''), cleanPreferredLanguage]
+                .filter(Boolean)
+                .join(' '),
+            )}`,
+            relevantTopic: cleanSubtopic || topicTitle,
+            description: 'Direct video verification is unavailable. Search YouTube for lessons matching this topic.',
+            verificationStatus: 'unable_to_verify',
+            verificationDetail: 'inconclusive',
+          }];
 
       res.json({
         resources: [
-          ...checkedVideos.filter((video): video is NonNullable<typeof video> => video !== null),
+          ...videoResources,
           ...checkedResources,
         ].slice(0, 6),
       });
@@ -1605,7 +1693,7 @@ Rules:
         ? `Previous conversation:\n${recentHistory}\n\nStudent's new question: ${message.trim()}`
         : message.trim();
 
-      const reply = await callGeminiWithRetry(async () => {
+      const reply = await callAiWithFallback(async () => {
         const response = await ai.models.generateContent({
           model: MODEL_NAME,
           contents: prompt,
@@ -1616,12 +1704,23 @@ Rules:
           throw new Error('AI tutor response did not match its output limits.');
         }
         return text;
-      }, securityConfig.geminiMaxRetries);
+      }, {
+        systemInstruction,
+        prompt,
+        jsonResponse: false,
+        parse: (raw) => {
+          const text = raw.trim();
+          if (!text || text.length > 8000) {
+            throw new Error('AI tutor response did not match its output limits.');
+          }
+          return text;
+        },
+      });
       (res as Response & { __aiAttempts?: number }).__aiAttempts = reply.attempts;
 
       res.json({ reply: reply.value });
     } catch (err) {
-      if (err instanceof GeminiRetryError) {
+      if (err instanceof AiProviderRetryError) {
         (res as Response & { __aiAttempts?: number }).__aiAttempts = err.attempts;
       }
       sendGeminiError(err, res);
