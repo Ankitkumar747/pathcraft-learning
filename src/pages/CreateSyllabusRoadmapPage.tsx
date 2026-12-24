@@ -273,10 +273,9 @@ export function CreateSyllabusRoadmapPage() {
         subjectName: nextReview.subjectName,
         reviewed: nextReview,
         cacheNotice:
-          result.cacheWarning ||
-          (result.cacheHit
+          result.cacheHit
             ? 'Loaded your saved syllabus extraction; no AI regeneration was needed.'
-            : null),
+            : null,
         step: 'review',
       }));
       setExpandedUnitIds(new Set(nextReview.units[0] ? [nextReview.units[0].id] : []));

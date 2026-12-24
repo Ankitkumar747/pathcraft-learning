@@ -136,8 +136,7 @@ export function CreateSkillRoadmapPage() {
         ...current,
         preview: result.value,
         cacheNotice:
-          result.cacheWarning ||
-          (result.cacheHit ? 'Loaded a saved roadmap; no AI regeneration was needed.' : null),
+          result.cacheHit ? 'Loaded a saved roadmap; no AI regeneration was needed.' : null,
         step: 'review',
       }));
     } catch (cause) {
