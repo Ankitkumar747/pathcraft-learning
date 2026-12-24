@@ -188,18 +188,17 @@ test('simultaneous manual and automatic requests persist one batch', async () =>
   assert.equal(writes, 1);
 });
 
-test('a stale search row triggers one video-only lookup, even if no lecture is available', async () => {
+test('saved stale resources are reused without automatic re-generation', async () => {
   const policy = createResourcePersistencePolicy();
   const stale = { ...resource('old', 'https://www.youtube.com/results?search_query=scope'), resourceType: 'youtube' as const };
   const calls: Array<boolean | undefined> = [];
   const options = {
     key: 'scope',
     lookup: async () => [stale],
-    needsLectures: (items: LearningResource[]) => !selectLessonResources(items).length,
     generate: async (only?: boolean) => { calls.push(only); return []; },
     persist: async (items: LearningResource[]) => items,
   };
   const [result] = await Promise.all([policy.load(options), policy.load(options)]);
   assert.deepEqual(selectLessonResources(result), []);
-  assert.deepEqual(calls, [true]);
+  assert.deepEqual(calls, []);
 });

@@ -79,12 +79,12 @@ export function createResourcePersistencePolicy() {
         } catch {
           throw new Error('CACHE_READ_FAILED');
         }
-        // Saved reading material should not block discovery of a missing lecture.
-        const videosOnly = existing.length > 0;
-        if (videosOnly && !options.needsLectures?.(existing)) return existing;
+        // Saved resources are authoritative. Automatic reloads must not generate or
+        // rediscover the same lesson materials again.
+        if (existing.length > 0) return existing;
 
         try {
-          const generated = await options.generate(videosOnly);
+          const generated = await options.generate();
           if (generated.length === 0) return existing;
           const persisted = await options.persist(generated);
           return mergeResources(mergeResources(generated, persisted), existing);

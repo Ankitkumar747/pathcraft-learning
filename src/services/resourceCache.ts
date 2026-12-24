@@ -61,14 +61,16 @@ export async function getCachedResources(options: ResourceCacheOptions): Promise
     where('roadmapId', '==', options.roadmapId),
     where('topicId', '==', options.topicId),
   ];
-  if (options.subtopicId) {
-    constraints.push(where('subtopicId', '==', options.subtopicId));
-  }
 
   const snapshot = await getDocs(query(collection(db, 'learningResources'), ...constraints));
   return snapshot.docs
     .map((resourceDoc) => resourceDoc.data() as LearningResource)
-    .filter((resource) => !resource.isCatalogItem);
+    .filter((resource) =>
+      !resource.isCatalogItem &&
+      (!options.subtopicId ||
+        !resource.subtopicId ||
+        resource.subtopicId === options.subtopicId)
+    );
 }
 
 export async function generateAndPersistResources(options: ResourceGenerationOptions): Promise<LearningResource[]> {

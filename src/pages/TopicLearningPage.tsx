@@ -642,7 +642,7 @@ export function TopicLearningPage() {
     const standardUrls = new Set(standardResources.map((resource) => resource.url));
     const additionalResources = resources.filter(
       (resource) =>
-        (resource.subtopicId === activeSubtopic.id || (!resource.subtopicId && resource.isCatalogItem)) &&
+        (resource.subtopicId === activeSubtopic.id || !resource.subtopicId) &&
         !standardUrls.has(resource.url)
     );
 

@@ -1077,7 +1077,6 @@ export async function saveTopicResources(params: {
       where('roadmapId', '==', params.roadmapId),
       where('topicId', '==', params.topicId),
     ];
-    if (params.subtopicId) existingConstraints.push(where('subtopicId', '==', params.subtopicId));
     const existingSnapshot = await getDocs(query(collection(db, 'learningResources'), ...existingConstraints));
     const batch = writeBatch(db);
     const existingUrls = new Set<string>();
@@ -1085,6 +1084,9 @@ export async function saveTopicResources(params: {
     for (const snapshot of existingSnapshot.docs) {
       const existing = snapshot.data() as LearningResource;
       if (existing.isCatalogItem) continue;
+      if (params.subtopicId &&
+          existing.subtopicId &&
+          existing.subtopicId !== params.subtopicId) continue;
       if (replacingSearch && params.subtopicId && isYouTubeUrl(existing.url) &&
           new URL(existing.url).pathname === '/results') {
         // Remove only this learner's stale search rows in the same atomic write.
