@@ -1,3 +1,5 @@
+import { isYouTubeUrl, verifiedLectureUrl } from '../utils/lectureLinks';
+import { FirebaseError } from 'firebase/app';
 import {
   collection,
   deleteDoc,
@@ -18,6 +20,7 @@ import { handleFirestoreError, OperationType } from '../firebase/errorHandling';
 import { generateSafeId, sanitizeString, SCHEMA_LIMITS } from '../firebase/schemaConstants';
 import { TOPIC_CONTENT_VERSION } from '../constants/studyContent';
 import { deserializeTopicContentFromFirestore, serializeTopicContentForFirestore } from '../utils/topicContentSerialization';
+import { normalizeResourceUrl, resourceDocument } from './resourcePersistencePolicy';
 import { apiClient } from './apiClient';
 import {
   buildStarterSubtopicContent,
@@ -937,7 +940,9 @@ export async function saveSubtopicContent(subtopicId: string, content: TopicCont
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, `subtopics/${subtopicId}`);
+    const code = err instanceof FirebaseError ? err.code : 'unknown';
+    console.warn(JSON.stringify({ event: 'subtopic_content_save_failed', code }));
+    throw new Error('SUBTOPIC_CONTENT_SAVE_FAILED');
   }
 }
 
@@ -1074,18 +1079,26 @@ export async function saveTopicResources(params: {
     ];
     if (params.subtopicId) existingConstraints.push(where('subtopicId', '==', params.subtopicId));
     const existingSnapshot = await getDocs(query(collection(db, 'learningResources'), ...existingConstraints));
-    const existingUrls = new Set(
-      existingSnapshot.docs
-        .map((resourceDoc) => resourceDoc.data())
-        .filter((resource) => resource.isCatalogItem !== true)
-        .map((resource) => String(resource.url).trim().replace(/\/+$/, '').toLowerCase()),
-    );
-
     const batch = writeBatch(db);
+    const existingUrls = new Set<string>();
+    const replacingSearch = params.resources.some(verifiedLectureUrl);
+    for (const snapshot of existingSnapshot.docs) {
+      const existing = snapshot.data() as LearningResource;
+      if (existing.isCatalogItem) continue;
+      if (replacingSearch && params.subtopicId && isYouTubeUrl(existing.url) &&
+          new URL(existing.url).pathname === '/results') {
+        // Remove only this learner's stale search rows in the same atomic write.
+        batch.delete(snapshot.ref);
+        continue;
+      }
+      existingUrls.add(normalizeResourceUrl(existing.url));
+    }
+
     const saved: LearningResource[] = [];
     const incomingUrls = new Set<string>();
     for (const r of params.resources) {
-      const normalizedUrl = r.url.trim().replace(/\/+$/, '').toLowerCase();
+      if (r.resourceType === 'youtube' ? !verifiedLectureUrl(r) : isYouTubeUrl(r.url)) continue;
+      const normalizedUrl = normalizeResourceUrl(r.url);
       if (!normalizedUrl || existingUrls.has(normalizedUrl) || incomingUrls.has(normalizedUrl)) continue;
       incomingUrls.add(normalizedUrl);
       const id = generateSafeId('res');
@@ -1116,8 +1129,9 @@ export async function saveTopicResources(params: {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
-      batch.set(doc(db, 'learningResources', id), payload);
-      saved.push(payload as unknown as LearningResource);
+      const resource = payload as unknown as LearningResource;
+      batch.set(doc(db, 'learningResources', id), resourceDocument(resource));
+      saved.push(resource);
     }
     await batch.commit();
     return saved;

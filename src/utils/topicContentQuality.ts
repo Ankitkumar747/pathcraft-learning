@@ -137,19 +137,53 @@ function containsPlaceholder(value: string): boolean {
   ].some((pattern) => pattern.test(normalized));
 }
 
-function isTextList(
+export const MIN_CONCEPT_LENGTH = 2;
+
+export interface QualityFailureDetails {
+  reason: string;
+  minimumLength?: number;
+  actualLength?: number;
+  minimumCount?: number;
+  maximumCount?: number;
+  actualCount?: number;
+  itemIndex?: number;
+}
+
+function getListFailure(
   value: unknown,
   minItems: number,
   maxItems: number,
   minLength: number,
-): value is string[] {
-  return (
-    Array.isArray(value) &&
-    value.length >= minItems &&
-    value.length <= maxItems &&
-    value.every((item) => isMeaningfulText(item, minLength)) &&
-    new Set(value.map((item) => normalizeText(item))).size === value.length
-  );
+  conceptLabels = false,
+): QualityFailureDetails | null {
+  if (!Array.isArray(value)) return { reason: 'not_array' };
+  if (value.length < minItems) {
+    return { reason: 'too_few_items', minimumCount: minItems, actualCount: value.length };
+  }
+  if (value.length > maxItems) {
+    return { reason: 'too_many_items', maximumCount: maxItems, actualCount: value.length };
+  }
+  const seen = new Set<string>();
+  for (const [itemIndex, item] of value.entries()) {
+    if (typeof item !== 'string') return { reason: 'invalid_item_type', itemIndex };
+    const actualLength = item.trim().length;
+    if (actualLength < minLength) {
+      return { reason: 'item_too_short', minimumLength: minLength, actualLength, itemIndex };
+    }
+    const normalized = normalizeText(item);
+    if (containsPlaceholder(item) || (conceptLabels &&
+        /^(?:(?:concept|topic|item|example|placeholder)(?:\s*#?\d+)?|n\/a|tbd|todo)$/i.test(normalized))) {
+      return { reason: 'placeholder', itemIndex };
+    }
+    if (conceptLabels && !/\p{L}/u.test(item)) return { reason: 'invalid_label', itemIndex };
+    if (seen.has(normalized)) return { reason: 'duplicate_item', itemIndex };
+    seen.add(normalized);
+  }
+  return null;
+}
+
+function isTextList(value: unknown, min: number, max: number, length: number): value is string[] {
+  return !getListFailure(value, min, max, length);
 }
 
 function normalizeLanguage(language: string): string {
@@ -166,21 +200,27 @@ function normalizeLanguage(language: string): string {
 }
 
 function hasExpectedCodeSyntax(code: string, language: string): boolean {
+  const languageKey = normalizeLanguage(language);
   const dialectMarkers: Array<[string, RegExp]> = [
-    ['javascript', /\bconsole\.log\s*\(|=>/],
+    ['javascript', /\bconsole\.log\s*\(|\bfunction\s+\w+\s*\([^)]*\)\s*\{/],
     ['typescript', /\b(?:let|var|const)\s+[A-Za-z_$][\w$]*\s*:\s*[A-Za-z_$]/],
     ['python', /(?:^|\n)\s*def\s+[A-Za-z_]\w*\s*\(/],
-    ['kotlin', /\bfun\s+[A-Za-z_]\w*|\b(?:val|var)\s+[A-Za-z_]\w*\s*=|println\s*\(/],
-    ['java', /\bpublic\s+class\b|\bSystem\.out\.print/],
+    ['kotlin', /\bfun\s+[A-Za-z_]\w*|\bval\s+[A-Za-z_]\w*\s*=|(?<![\w.])println\s*\(/],
+    ['java', /\bSystem\.out\.print/],
     ['cpp', /\bstd::|\bcout\s*<<|#include\s*<iostream>/],
     ['csharp', /\busing\s+System\b|\bConsole\.Write/],
     ['go', /\bpackage\s+main\b|\bfunc\s+main\s*\(/],
     ['rust', /\bfn\s+main\s*\(|\blet\s+mut\b/],
   ];
-  const languageKey = normalizeLanguage(language);
+  // Public classes and arrow expressions are also valid in C#.
+  if (languageKey !== 'csharp') {
+    dialectMarkers.push(['java', /\bpublic\s+class\b/], ['javascript', /=>/]);
+  }
   if (
     languageKey !== 'pseudocode' &&
     dialectMarkers.some(([dialect, marker]) => {
+      // Kotlin and TypeScript both support typed var declarations.
+      if (languageKey === 'kotlin' && dialect === 'typescript') return false;
       const compatibleJavaScriptDialect =
         ['javascript', 'typescript'].includes(languageKey) &&
         ['javascript', 'typescript'].includes(dialect);
@@ -191,7 +231,8 @@ function hasExpectedCodeSyntax(code: string, language: string): boolean {
   }
   if (languageKey === 'kotlin') {
     const looksLikeTypeScript =
-      /\b(?:let|var|const)\s+[A-Za-z_$][\w$]*\s*:\s*[A-Za-z_$]/.test(code) ||
+      /\bvar\s+\w+\s*:\s*(?:string|number|boolean|any|unknown)\b/.test(code) ||
+      /\b(?:let|const)\s+[A-Za-z_$][\w$]*\s*:\s*[A-Za-z_$]/.test(code) ||
       /\bconsole\.log\s*\(/.test(code) ||
       /=>/.test(code) ||
       /\?\?/.test(code);
@@ -217,7 +258,7 @@ function collectText(value: unknown, output: string[] = []): string[] {
   return output;
 }
 
-function estimateLessonWordCount(value: Record<string, unknown>): number {
+function estimateLessonWordCount(value: Record<string, unknown>) {
   const lesson = isRecord(value.lesson) ? value.lesson : {};
   const overview = isRecord(value.overview) ? value.overview : {};
   const whyLearn = isRecord(value.whyLearn) ? value.whyLearn : {};
@@ -231,11 +272,14 @@ function estimateLessonWordCount(value: Record<string, unknown>): number {
   const sections = Array.isArray(lesson.sections) ? lesson.sections : [];
   const mistakes = Array.isArray(lesson.commonMistakes) ? lesson.commonMistakes : [];
 
+  // Keep the core explanation budget separate from the required supporting fields.
   const textParts: string[] = [];
-  if (typeof lesson.title === 'string') textParts.push(lesson.title);
-  if (typeof lesson.description === 'string') textParts.push(lesson.description);
-  collectText(lesson.learningObjectives, textParts);
-  collectText(lesson.prerequisites, textParts);
+  const supporting = collectText([
+    lesson.title, lesson.description, lesson.learningObjectives, lesson.prerequisites,
+    overview.importantConcepts, whyLearn.dependentFutureTopics,
+    realLifeApplications.useCases, realLifeApplications.industryApplications,
+    realLifeApplications.projectExamples, studyMaterials.topicNotes, studyMaterials.revisionPoints,
+  ]);
   for (const section of sections) {
     if (!isRecord(section)) continue;
     if (typeof section.title === 'string') textParts.push(section.title);
@@ -249,37 +293,17 @@ function estimateLessonWordCount(value: Record<string, unknown>): number {
     if (typeof mistake.explanation === 'string') textParts.push(mistake.explanation);
   }
   collectText([
-    overview.curiosityHook,
-    overview.introduction,
-    overview.detailedExplanation,
-    overview.importantConcepts,
+    overview.curiosityHook, overview.introduction, overview.detailedExplanation,
+    whyLearn.importance, whyLearn.knowledgeProvided, whyLearn.goalContribution,
+    whyLearn.problemItSolves, whyLearn.whyItWasNeeded, whyLearn.whatIfMissing,
   ], textParts);
-  collectText([
-    whyLearn.importance,
-    whyLearn.knowledgeProvided,
-    whyLearn.goalContribution,
-    whyLearn.dependentFutureTopics,
-    whyLearn.problemItSolves,
-    whyLearn.whyItWasNeeded,
-    whyLearn.whatIfMissing,
-  ], textParts);
-  collectText([
-    realLifeApplications.useCases,
-    realLifeApplications.industryApplications,
-    realLifeApplications.projectExamples,
-  ], textParts);
-  collectText([
-    studyMaterials.topicNotes,
-    studyMaterials.revisionPoints,
-  ], textParts);
-  for (const exercise of practiceExercises) {
-    if (!isRecord(exercise)) continue;
-    if (typeof exercise.title === 'string') textParts.push(exercise.title);
-    if (typeof exercise.prompt === 'string') textParts.push(exercise.prompt);
-    if (typeof exercise.hint === 'string') textParts.push(exercise.hint);
-    if (typeof exercise.sampleSolution === 'string') textParts.push(exercise.sampleSolution);
-  }
-  return textParts.join(' ').trim().match(/\b[\p{L}\p{N}][\p{L}\p{N}'’-]*\b/gu)?.length || 0;
+  const words = new Intl.Segmenter(undefined, { granularity: 'word' });
+  const count = (parts: string[]) =>
+    Array.from(words.segment(parts.join(' '))).filter((part) => part.isWordLike).length;
+  const teaching = count(textParts);
+  const practice = count(practiceExercises.flatMap(({ title, prompt, hint, sampleSolution }) =>
+    [title, prompt, hint, sampleSolution]));
+  return { teaching, total: teaching + count(supporting) + practice };
 }
 
 function hasFocusedTopicCoverage(value: unknown, context: TopicContentContext): boolean {
@@ -325,7 +349,16 @@ function hasFocusedTopicCoverage(value: unknown, context: TopicContentContext): 
   );
 }
 
+function isBlank(value: unknown): boolean {
+  return value === undefined || (typeof value === 'string' && !value.trim());
+}
+
+function isEmptyList(value: unknown): boolean {
+  return Array.isArray(value) && value.length === 0;
+}
+
 function isLessonTable(value: unknown): boolean {
+  if (isRecord(value) && isEmptyList(value.headers) && isEmptyList(value.rows)) return true;
   if (!isRecord(value) || !isTextList(value.headers, 2, 6, 2)) return false;
   const headers = value.headers;
   return (
@@ -382,21 +415,17 @@ export function isQualityTopicContent(
 export function getTopicContentQualityFailure(
   value: unknown,
   context: TopicContentContext,
-  options: { strictGenerated?: boolean } = {},
+  options: { strictGenerated?: boolean; onFailureDetails?: (failure: QualityFailureDetails) => void } = {},
 ): string | null {
   if (!isRecord(value)) return 'root_object';
   const { lesson, overview, whyLearn, realLifeApplications, practicalExamples, studyMaterials } =
     value;
-  if (
-    !isRecord(lesson) ||
-    !isRecord(overview) ||
-    !isRecord(whyLearn) ||
-    !isRecord(realLifeApplications) ||
-    !isRecord(practicalExamples) ||
-    !isRecord(studyMaterials)
-  ) {
-    return 'required_content_sections';
-  }
+  if (!isRecord(lesson)) return 'lesson';
+  if (!isRecord(overview)) return 'overview';
+  if (!isRecord(whyLearn)) return 'whyLearn';
+  if (!isRecord(realLifeApplications)) return 'realLifeApplications';
+  if (!isRecord(practicalExamples)) return 'practicalExamples';
+  if (!isRecord(studyMaterials)) return 'studyMaterials';
 
   const objectives = lesson.learningObjectives;
   const parentObjectives = context.parentLearningObjectives || [];
@@ -423,87 +452,19 @@ export function getTopicContentQualityFailure(
     Array.isArray(sections) &&
     sectionTitlesForUniqueness.length === sections.length &&
     new Set(sectionTitlesForUniqueness).size === sections.length;
-  const validSections =
-    Array.isArray(sections) &&
-    sections.length >= 3 &&
-    sections.length <= 8 &&
-    sections.every(
-      (section) =>
-        isRecord(section) &&
-        isMeaningfulText(section.title, 4) &&
-        isMeaningfulText(section.explanation, 70) &&
-        (section.steps === undefined || isTextList(section.steps, 2, 8, 12)) &&
-        (section.formula === undefined || isMeaningfulText(section.formula, 2)) &&
-        (section.table === undefined || isLessonTable(section.table)),
-    );
-
   const mistakes = lesson.commonMistakes;
-  const validMistakes =
-    Array.isArray(mistakes) &&
-    mistakes.length >= 1 &&
-    mistakes.length <= 5 &&
-    mistakes.every(
-      (mistake) =>
-        isRecord(mistake) &&
-        isMeaningfulText(mistake.mistake, 20) &&
-        isMeaningfulText(mistake.correction, 20) &&
-        isMeaningfulText(mistake.explanation, 30),
-    );
-
   const examples = practicalExamples.examples;
   const expectedLanguage = getExpectedCodeLanguage(context);
-  const codeExamples = Array.isArray(examples)
-    ? examples.filter(
-      (example) =>
-        isRecord(example) &&
-        isMeaningfulText(example.codeSnippet, 20) &&
-        isMeaningfulText(example.codeLanguage, 2) &&
-        isMeaningfulText(example.codeExplanation, 30) &&
-        isMeaningfulText(example.expectedOutput, 1) &&
-        expectedLanguage !== null &&
-        normalizeLanguage(example.codeLanguage) === normalizeLanguage(expectedLanguage) &&
-        hasExpectedCodeSyntax(example.codeSnippet, expectedLanguage),
-    )
-    : [];
   const domain = getTopicLessonDomain(context);
-  const programmingExamplesValid =
-    domain !== 'programming' && domain !== 'data-structures'
-      ? true
-      : practicalExamples.isProgramming === true && codeExamples.length > 0;
-  const mathHasWorkedExample =
-    domain !== 'mathematics' ||
-    (Array.isArray(sections) &&
-      sections.some((section) => isRecord(section) && isMeaningfulText(section.formula, 3)) &&
-      Array.isArray(examples) &&
-      examples.some(
-        (example) => isRecord(example) && isTextList(example.workedSteps, 2, 10, 12),
-      ));
-
   const practiceExercises = value.practiceExercises;
-  const validPractice =
-    Array.isArray(practiceExercises) &&
-    practiceExercises.length >= 2 &&
-    practiceExercises.length <= 8 &&
-    practiceExercises.every(
-      (exercise) =>
-        isRecord(exercise) &&
-        isMeaningfulText(exercise.title, 4) &&
-        isMeaningfulText(exercise.prompt, 25) &&
-        isMeaningfulText(exercise.hint, 12) &&
-        isMeaningfulText(exercise.sampleSolution, 20),
-    ) &&
-    practiceExercises.every((exercise) => isRecord(exercise) && typeof exercise.prompt === 'string') &&
-    new Set(
-      practiceExercises.flatMap((exercise) =>
-        isRecord(exercise) && typeof exercise.prompt === 'string'
-          ? [normalizeText(exercise.prompt)]
-          : [],
-      ),
-    ).size === practiceExercises.length;
 
   if (!isMeaningfulText(lesson.title, 5)) return 'lesson.title';
   if (!isMeaningfulText(lesson.description, 45)) return 'lesson.description';
-  if (!isTextList(objectives, 2, 5, 15)) return 'lesson.learningObjectives';
+  const learningObjectivesFailure = getListFailure(objectives, 2, 5, 15);
+  if (learningObjectivesFailure) {
+    options.onFailureDetails?.(learningObjectivesFailure);
+    return 'lesson.learningObjectives';
+  }
   if (!distinctObjectives) return 'lesson.learningObjectives_distinct';
   if (
     !Array.isArray(lesson.prerequisites) ||
@@ -512,12 +473,29 @@ export function getTopicContentQualityFailure(
   ) return 'lesson.prerequisites';
   if (!sectionTitles) return 'lesson.sections.titles';
   if (!sectionsAreDistinct) return 'lesson.sections.distinct';
-  if (!validSections) return 'lesson.sections';
-  if (!validMistakes) return 'lesson.commonMistakes';
+  if (sections.length < 3 || sections.length > 8) return 'lesson.sections.count';
+  for (const section of sections) {
+    if (!isMeaningfulText(section.explanation, 70)) return 'lesson.sections.explanation';
+    if (section.steps !== undefined && !isEmptyList(section.steps) &&
+        !isTextList(section.steps, 2, 8, 12)) return 'lesson.sections.steps';
+    if (!isBlank(section.formula) && !isMeaningfulText(section.formula, 2)) return 'lesson.sections.formula';
+    if (section.table !== undefined && !isLessonTable(section.table)) return 'lesson.sections.table';
+  }
+  if (!Array.isArray(mistakes) || mistakes.length < 1 || mistakes.length > 5) return 'lesson.commonMistakes.count';
+  for (const item of mistakes) {
+    if (!isRecord(item)) return 'lesson.commonMistakes.item';
+    if (!isMeaningfulText(item.mistake, 20)) return 'lesson.commonMistakes.mistake';
+    if (!isMeaningfulText(item.correction, 20)) return 'lesson.commonMistakes.correction';
+    if (!isMeaningfulText(item.explanation, 30)) return 'lesson.commonMistakes.explanation';
+  }
   if (!isMeaningfulText(overview.curiosityHook, 20)) return 'overview.curiosityHook';
   if (!isMeaningfulText(overview.introduction, 40)) return 'overview.introduction';
   if (!isMeaningfulText(overview.detailedExplanation, 80)) return 'overview.detailedExplanation';
-  if (!isTextList(overview.importantConcepts, 2, 6, 12)) return 'overview.importantConcepts';
+  const importantConceptsFailure = getListFailure(overview.importantConcepts, 2, 6, MIN_CONCEPT_LENGTH, true);
+  if (importantConceptsFailure) {
+    options.onFailureDetails?.(importantConceptsFailure);
+    return 'overview.importantConcepts';
+  }
   if (!isMeaningfulText(whyLearn.importance, 35)) return 'whyLearn.importance';
   if (!isMeaningfulText(whyLearn.knowledgeProvided, 25)) return 'whyLearn.knowledgeProvided';
   if (!isMeaningfulText(whyLearn.goalContribution, 20)) return 'whyLearn.goalContribution';
@@ -529,55 +507,97 @@ export function getTopicContentQualityFailure(
   if (!isMeaningfulText(whyLearn.problemItSolves, 35)) return 'whyLearn.problemItSolves';
   if (!isMeaningfulText(whyLearn.whyItWasNeeded, 35)) return 'whyLearn.whyItWasNeeded';
   if (!isMeaningfulText(whyLearn.whatIfMissing, 25)) return 'whyLearn.whatIfMissing';
-  if (!isTextList(realLifeApplications.useCases, 2, 5, 25)) return 'realLifeApplications.useCases';
+  const useCasesFailure = getListFailure(realLifeApplications.useCases, 1, 3, 25);
+  if (useCasesFailure) {
+    options.onFailureDetails?.(useCasesFailure);
+    return 'realLifeApplications.useCases';
+  }
   if (!isMeaningfulText(realLifeApplications.industryApplications, 40)) return 'realLifeApplications.industryApplications';
   if (!isMeaningfulText(realLifeApplications.projectExamples, 20)) return 'realLifeApplications.projectExamples';
   if (typeof practicalExamples.isProgramming !== 'boolean') return 'practicalExamples.isProgramming';
   if (!Array.isArray(examples) || examples.length < 1 || examples.length > 5) return 'practicalExamples.examples.count';
-  if (!examples.every(
-      (example) =>
-        isRecord(example) &&
-        isMeaningfulText(example.title, 4) &&
-        isMeaningfulText(example.explanation, 30) &&
-        (example.scenarioContext === undefined ||
-          example.scenarioContext === '' ||
-          isMeaningfulText(example.scenarioContext, 20)) &&
-        (example.codeSnippet === undefined ||
-          example.codeSnippet === '' ||
-          (isMeaningfulText(example.codeSnippet, 20) &&
-            isMeaningfulText(example.codeLanguage, 2) &&
-            isMeaningfulText(example.codeExplanation, 30) &&
-            isMeaningfulText(example.expectedOutput, 1) &&
-            (expectedLanguage === null ||
-              normalizeLanguage(example.codeLanguage) === normalizeLanguage(expectedLanguage)) &&
-            hasExpectedCodeSyntax(example.codeSnippet, example.codeLanguage))) &&
-        (example.workedSteps === undefined ||
-          (Array.isArray(example.workedSteps) && example.workedSteps.length === 0) ||
-          isTextList(example.workedSteps, 2, 10, 12)),
-    )) return 'practicalExamples.examples';
-  if (!programmingExamplesValid) return 'practicalExamples.programming';
-  if (!mathHasWorkedExample) return 'practicalExamples.workedSteps';
+  let hasCode = false;
+  let hasWorkedSteps = false;
+  for (const example of examples) {
+    if (!isRecord(example)) return 'practicalExamples.examples.item';
+    if (!isMeaningfulText(example.title, 4)) return 'practicalExamples.examples.title';
+    if (!isMeaningfulText(example.explanation, 30)) return 'practicalExamples.examples.explanation';
+    if (!isBlank(example.scenarioContext) && !isMeaningfulText(example.scenarioContext, 20)) {
+      return 'practicalExamples.examples.scenarioContext';
+    }
+    if (example.workedSteps !== undefined && !isEmptyList(example.workedSteps)) {
+      if (!isTextList(example.workedSteps, 2, 10, 12)) return 'practicalExamples.examples.workedSteps';
+      hasWorkedSteps = true;
+    }
+    if (isBlank(example.codeSnippet)) continue;
+    if (!isMeaningfulText(example.codeSnippet, 20)) return 'practicalExamples.examples.codeSnippet';
+    if (!isMeaningfulText(example.codeLanguage, expectedLanguage === 'C' ? 1 : 2) ||
+        (expectedLanguage && normalizeLanguage(example.codeLanguage) !== normalizeLanguage(expectedLanguage))) {
+      return 'practicalExamples.examples.codeLanguage';
+    }
+    if (!isMeaningfulText(example.codeExplanation, 30)) {
+      const explanation = example.codeExplanation;
+      const actualLength = typeof explanation === 'string' ? explanation.trim().length : undefined;
+      const reason = explanation === undefined ? 'missing' :
+        actualLength === undefined ? 'invalid_type' : actualLength < 30 ? 'too_short' : 'placeholder';
+      options.onFailureDetails?.({ reason, minimumLength: 30, actualLength });
+      return 'practicalExamples.examples.codeExplanation';
+    }
+    if (!isMeaningfulText(example.expectedOutput, 1)) return 'practicalExamples.examples.expectedOutput';
+    if (!hasExpectedCodeSyntax(example.codeSnippet, expectedLanguage || example.codeLanguage)) {
+      return 'practicalExamples.examples.codeSyntax';
+    }
+    hasCode = true;
+  }
+  if (domain === 'programming' || domain === 'data-structures') {
+    if (!practicalExamples.isProgramming) return 'practicalExamples.isProgramming';
+    if (!hasCode) return 'practicalExamples.programming';
+  }
+  if (domain === 'mathematics') {
+    if (!sections.some((section) => isMeaningfulText(section.formula, 3))) return 'lesson.sections.mathFormula';
+    if (!hasWorkedSteps) return 'practicalExamples.workedSteps';
+  }
   if (!hasFocusedTopicCoverage(value, context)) return 'lesson.topicFocus';
   if (!isMeaningfulText(studyMaterials.topicNotes, 45)) return 'studyMaterials.topicNotes';
-  if (!isTextList(studyMaterials.revisionPoints, 2, 6, 12)) return 'studyMaterials.revisionPoints';
-  if (!validPractice) return 'practiceExercises';
+  const revisionPointsFailure = getListFailure(studyMaterials.revisionPoints, 2, 6, 12);
+  if (revisionPointsFailure) {
+    options.onFailureDetails?.(revisionPointsFailure);
+    return 'studyMaterials.revisionPoints';
+  }
+  if (!Array.isArray(practiceExercises) || practiceExercises.length < 2 || practiceExercises.length > 8) {
+    return 'practiceExercises.count';
+  }
+  const prompts = new Set<string>();
+  for (const exercise of practiceExercises) {
+    if (!isRecord(exercise)) return 'practiceExercises.item';
+    if (!isMeaningfulText(exercise.title, 4)) return 'practiceExercises.title';
+    if (!isMeaningfulText(exercise.prompt, 25)) return 'practiceExercises.prompt';
+    if (!isMeaningfulText(exercise.hint, 12)) return 'practiceExercises.hint';
+    if (!isMeaningfulText(exercise.sampleSolution, 20)) return 'practiceExercises.sampleSolution';
+    prompts.add(normalizeText(exercise.prompt));
+  }
+  if (prompts.size !== practiceExercises.length) return 'practiceExercises.distinct';
   if (!hasNoRepeatedExplanations(value)) return 'repeatedExplanations';
   if (options.strictGenerated) {
     if (sections.length > 6) return 'lesson.sections.concise';
     if (mistakes.length > 3) return 'lesson.commonMistakes.concise';
     if (practiceExercises.length !== 2) return 'practiceExercises.concise';
-    if (studyMaterials.revisionPoints.length < 2 || studyMaterials.revisionPoints.length > 4) {
+    if (Array.isArray(studyMaterials.revisionPoints) && studyMaterials.revisionPoints.length > 4) {
       return 'studyMaterials.revisionPoints.concise';
     }
-    if (realLifeApplications.useCases.length > 3) return 'realLifeApplications.useCases.concise';
     if (examples.length > 2) return 'practicalExamples.examples.concise';
     const complexDomain =
       ['mathematics', 'networks', 'dbms', 'operating-systems', 'data-structures', 'system-design']
         .includes(getTopicLessonDomain(context));
     if (!complexDomain) {
-      const wordCount = estimateLessonWordCount(value);
-      if (wordCount < 250) return 'lesson.wordCount.tooShort';
-      if (wordCount > 450) return 'lesson.wordCount.tooLong';
+      // Allow room for objectives, applications, revision and two explained exercises.
+      const { teaching, total } = estimateLessonWordCount(value);
+      if (total < 250 || teaching > 450 || total > 750) {
+        options.onFailureDetails?.(teaching > 450
+          ? { reason: 'teaching_too_long', maximumCount: 450, actualCount: teaching }
+          : { reason: 'word_count_out_of_range', minimumCount: 250, maximumCount: 750, actualCount: total });
+        return total < 250 ? 'lesson.wordCount.tooShort' : 'lesson.wordCount.tooLong';
+      }
     }
   }
   return null;

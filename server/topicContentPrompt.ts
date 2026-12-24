@@ -1,5 +1,6 @@
 import {
   getExpectedCodeLanguage,
+  MIN_CONCEPT_LENGTH,
   getTopicLessonDomain,
   type TopicContentContext,
   type TopicLessonDomain,
@@ -63,17 +64,32 @@ Teach in this progression: WHAT the concept is, WHY it exists, HOW it works, WHE
 
 Lesson requirements:
 - Focus narrowly on "${target}". Do not repeat the parent topic as the lesson or copy parent objectives.
-- Keep the full lesson concise: target 250–450 words excluding code for simple topics. Allow more detail only when the concept is genuinely complex.
+- Keep the core teaching concise: target 250–450 words excluding code for simple topics. Allow more detail only when the concept is genuinely complex.
 - WHAT: Give a short precise conceptual explanation.
-- WHY: Give one combined explanation of importance, motivation and the problem it solves.
-- HOW: Teach only the essential concepts and relevant mechanisms. Use at least one focused example, and include only the common mistakes that materially affect understanding.
-- WHERE: Include 2–3 relevant real-world or industry applications tied to ${subject}; do not use generic claims.
+- WHY: Give each whyLearn field a distinct purpose without repeating sentences.
+- HOW: Teach essential concepts and mechanisms in one concise explanation per concept. Use only relevant examples and material common mistakes.
+- WHERE: Include at most 2–3 relevant applications; distinguish use cases, industry practice and a project.
 - PRACTICE: Include exactly 2 focused exercises that test only concepts taught here. Give a useful hint and a correct explained solution for each.
 - Key takeaways: End with 2–4 short revision points. Keep revision notes concise.
 - Avoid unnecessary headings, repeated explanations, background filler, unsupported history, and extra theory that does not help this lesson.
 - Give a precise title, a useful description, 2–4 measurable objectives for this lesson, and only relevant prerequisites.
 - Keep the lesson to 3–6 distinct concept sections. Each section should teach one idea directly; add only steps, formulas or a small table that clarify the subject.
 - For code, set codeLanguage to exactly "${expectedLanguage || 'Pseudocode'}", use valid syntax in that language, explain only the important lines, and provide the actual expected output. Never substitute JavaScript or TypeScript for another language. If the lesson is not about programming, do not invent code.
+
+Required fields and minimum trimmed characters per text (counts in brackets). Use distinct list entries, specific examples and no filler or repeated explanations.
+- lesson: title 5, description 45, learningObjectives [2-4] 15 each, prerequisites [0-6] 3 each.
+- lesson.sections [3-6]: unique title 4, explanation 70. Optional steps [2-8] 12 each, formula 2, table with 2-6 distinct headers of 2 characters minimum and 1-12 matching rows of nonempty strings.
+- lesson.commonMistakes [1-3]: mistake 20, correction 20, explanation 30.
+- overview: curiosityHook 20, introduction 40, detailedExplanation 80, importantConcepts [2-6] distinct topic-specific terms of at least ${MIN_CONCEPT_LENGTH} characters each. Short labels and acronyms are welcome. Avoid placeholders like "Concept 1".
+- whyLearn: importance 35, knowledgeProvided 25, goalContribution 20, dependentFutureTopics [0-4] 3 each, problemItSolves 35, whyItWasNeeded 35, whatIfMissing 25.
+- realLifeApplications: useCases [1-3] 25 each, industryApplications 40, projectExamples 20.
+- practicalExamples: boolean isProgramming and examples [1-2] with title 4, explanation 30, optional scenarioContext 20 and optional workedSteps [2-10] 12 each.
+- For programming and data structures set isProgramming=true and give one complete runnable example. Each example in those domains requires code. For any code, include codeSnippet (at least 20 characters), exact codeLanguage, nonempty expectedOutput and BOTH explanations: explanation describes the problem, codeExplanation separately explains how the key lines produce the result (at least 30 characters each). Omit unused code fields only for non-code examples.
+- For mathematics include a section formula of at least 3 characters and one numerical example with workedSteps.
+- For Kotlin null safety or nullable types teach nullable types, safe call, Elvis, not-null assertion and NullPointerException explicitly. Demonstrate ?., ?:, let and !!.
+- practiceExercises [exactly 2]: title 4, distinct prompt 25, hint 12, sampleSolution 20.
+- studyMaterials: topicNotes 45, revisionPoints [2-4] 12 each.
+- For programming, theory and UI/UX aim for 300-350 words across overview prose, whyLearn explanations, sections and mistakes (maximum 450). Use one short sentence per supporting field and about 75 words per exercise including hint and solution. Keep the combined count between 250 and 750 excluding practicalExamples, formulas and tables.
 
 Return one JSON object matching the supplied response schema exactly. Do not wrap it in Markdown.`;
 }

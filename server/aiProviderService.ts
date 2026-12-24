@@ -21,7 +21,8 @@ export interface GroqFallbackOptions<T> {
   systemInstruction: string;
   prompt: string;
   jsonResponse: boolean;
-  parse: (raw: string) => T;
+  allowEmptyResponse?: boolean;
+  parse: (raw: string, finishReason?: string) => T;
 }
 
 export interface AiProviderServiceOptions {
@@ -166,8 +167,8 @@ export class AiProviderService {
             { timeout: this.timeoutMs, maxRetries: 0 },
           );
           const raw = completion.choices[0]?.message?.content?.trim();
-          if (!raw) throw new Error('Groq returned an empty response.');
-          const value = groqOptions.parse(raw);
+          if (!raw && !groqOptions.allowEmptyResponse) throw new Error('Groq returned an empty response.');
+          const value = groqOptions.parse(raw ?? '', completion.choices[0]?.finish_reason ?? undefined);
           this.log('[AI] Groq fallback successful');
           return { value, attempts: geminiAttempts, provider: 'groq' };
         } catch (groqError) {

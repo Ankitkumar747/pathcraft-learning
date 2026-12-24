@@ -1,8 +1,11 @@
+import { directLectureUrl, isYouTubeUrl, verifiedLectureUrl } from '../utils/lectureLinks';
 import type { LearningResource } from '../types/models';
 
 export function normalizeResourceUrl(url: string): string {
   try {
     const parsed = new URL(url);
+    const lecture = directLectureUrl(url);
+    if (lecture) return lecture;
     parsed.hash = '';
     parsed.hostname = parsed.hostname.toLowerCase();
     if (parsed.pathname !== '/') parsed.pathname = parsed.pathname.replace(/\/+$/, '');
@@ -10,6 +13,24 @@ export function normalizeResourceUrl(url: string): string {
   } catch {
     return url.trim().toLowerCase();
   }
+}
+
+export function selectLessonResources(resources: LearningResource[]): LearningResource[] {
+  return mergeResources([], resources.flatMap((item) => {
+    if (item.resourceType !== 'youtube' && !isYouTubeUrl(item.url)) return [item];
+    const url = verifiedLectureUrl(item);
+    return url ? [{ ...item, url }] : [];
+  }));
+}
+
+// learningResources has a strict Firestore allowlist. Rich metadata belongs in the
+// generated-content cache and the in-memory result, not in this document.
+export function resourceDocument(resource: LearningResource) {
+  const { id, userId, roadmapId, topicId, subtopicId, title, resourceType, platform, url,
+    relevantTopic, description, verificationStatus, isCatalogItem, createdAt, updatedAt } = resource;
+  return { id, userId, roadmapId, topicId, ...(subtopicId ? { subtopicId } : {}),
+    title, resourceType, platform, url, relevantTopic, description, verificationStatus,
+    isCatalogItem, createdAt, updatedAt };
 }
 
 export function mergeResources(
@@ -31,14 +52,15 @@ export function mergeResources(
 
 export interface ResourcePersistencePolicyOptions {
   lookup: () => Promise<LearningResource[]>;
-  generate: () => Promise<LearningResource[]>;
+  needsLectures?: (stored: LearningResource[]) => boolean;
+  generate: (videosOnly?: boolean) => Promise<LearningResource[]>;
   persist: (resources: LearningResource[]) => Promise<LearningResource[]>;
   key: string;
 }
 
 export function createResourcePersistencePolicy() {
   const loadInProgress = new Map<string, Promise<LearningResource[]>>();
-  const manualInProgress = new Map<string, Promise<LearningResource[]>>();
+
   const failedAutomaticLoads = new Set<string>();
 
   return {
@@ -57,13 +79,15 @@ export function createResourcePersistencePolicy() {
         } catch {
           throw new Error('CACHE_READ_FAILED');
         }
-        if (existing.length > 0) return existing;
+        // Saved reading material should not block discovery of a missing lecture.
+        const videosOnly = existing.length > 0;
+        if (videosOnly && !options.needsLectures?.(existing)) return existing;
 
         try {
-          const generated = await options.generate();
-          if (generated.length === 0) return [];
+          const generated = await options.generate(videosOnly);
+          if (generated.length === 0) return existing;
           const persisted = await options.persist(generated);
-          return mergeResources(generated, persisted);
+          return mergeResources(mergeResources(generated, persisted), existing);
         } catch (error) {
           failedAutomaticLoads.add(options.key);
           throw error;
@@ -79,7 +103,7 @@ export function createResourcePersistencePolicy() {
     },
 
     async findNew(options: ResourcePersistencePolicyOptions): Promise<LearningResource[]> {
-      const existingRequest = manualInProgress.get(options.key);
+      const existingRequest = loadInProgress.get(options.key);
       if (existingRequest) return existingRequest;
 
       const request = (async () => {
@@ -92,14 +116,15 @@ export function createResourcePersistencePolicy() {
         const generated = await options.generate();
         if (generated.length === 0) return existing;
         const persisted = await options.persist(generated);
+        failedAutomaticLoads.delete(options.key);
         return mergeResources(existing, mergeResources(generated, persisted));
       })();
 
-      manualInProgress.set(options.key, request);
+      loadInProgress.set(options.key, request);
       try {
         return await request;
       } finally {
-        manualInProgress.delete(options.key);
+        loadInProgress.delete(options.key);
       }
     },
   };

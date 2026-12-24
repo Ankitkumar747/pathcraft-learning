@@ -73,23 +73,18 @@ export function LessonFrameworkContent({
   const whyLearn = content.whyLearn;
   const applications = content.realLifeApplications;
   const examples = content.practicalExamples?.examples ?? [];
-  const exercises = content.practiceExercises ?? [];
-  const useCases = applications?.useCases?.filter(hasText) ?? [];
+  const exercises = (content.practiceExercises ?? []).slice(0, 2);
+  const useCases = (applications?.useCases?.filter(hasText) ?? []).slice(0, 3);
   const futureTopics = whyLearn?.dependentFutureTopics?.filter(hasText) ?? [];
   const practicalTasks = topic.practicalTasks?.filter(hasText) ?? [];
   const suggestedProjects = topic.suggestedProjects?.filter(hasText) ?? [];
-  const revisionPoints = content.studyMaterials?.revisionPoints?.filter(hasText) ?? [];
+  const revisionPoints = (content.studyMaterials?.revisionPoints?.filter(hasText) ?? []).slice(0, 4);
 
   const whyItems = [
-    { heading: 'The problem it solves', content: whyLearn?.problemItSolves },
-    { heading: 'Why it was needed', content: whyLearn?.whyItWasNeeded },
-    { heading: 'If it were missing', content: whyLearn?.whatIfMissing },
-    { heading: 'Why it matters', content: whyLearn?.importance },
-    { heading: 'Knowledge you gain', content: whyLearn?.knowledgeProvided },
-    { heading: 'How it supports your goal', content: whyLearn?.goalContribution },
-  ].filter(
-    (item): item is { heading: string; content: string } => hasText(item.content),
-  );
+    whyLearn?.problemItSolves,
+    whyLearn?.importance,
+    whyLearn?.whyItWasNeeded,
+  ].filter(hasText);
 
   const hasWhatContent = Boolean(
     hasText(overview?.curiosityHook) ||
@@ -129,20 +124,14 @@ export function LessonFrameworkContent({
             <p className="whitespace-pre-line">{overview.introduction}</p>
           )}
           {hasText(overview?.detailedExplanation) && (
-            <div className="lesson-content-block">
-              <h3 className="lesson-subsection-heading">Detailed explanation</h3>
-              <p className="whitespace-pre-line">{overview.detailedExplanation}</p>
-            </div>
+            <p className="whitespace-pre-line">{overview.detailedExplanation}</p>
           )}
           {overview.importantConcepts?.some(hasText) && (
-            <div className="lesson-content-block">
-              <h3 className="lesson-subsection-heading">Fundamental concepts</h3>
-              <ul className="lesson-concept-list">
-                {overview.importantConcepts.filter(hasText).map((concept, index) => (
-                  <li key={index}>{concept}</li>
-                ))}
-              </ul>
-            </div>
+            <ul className="lesson-concept-list">
+              {overview.importantConcepts.filter(hasText).map((concept, index) => (
+                <li key={index}>{concept}</li>
+              ))}
+            </ul>
           )}
         </LessonPrimarySection>
       )}
@@ -155,16 +144,9 @@ export function LessonFrameworkContent({
           title="Why It Matters"
           icon={<Lightbulb className="h-4 w-4" aria-hidden="true" />}
         >
-          <div className="lesson-why-list">
-            {whyItems.map((item) => (
-              <div key={item.heading} className="lesson-why-item">
-                <div>
-                  <h3>{item.heading}</h3>
-                  <p className="whitespace-pre-line">{item.content}</p>
-                </div>
-              </div>
-            ))}
-          </div>
+          <p className="whitespace-pre-line">
+            {whyItems.join(' ')}
+          </p>
         </LessonPrimarySection>
       )}
 

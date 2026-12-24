@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCacheRequestDeduplicator } from './contentCachePolicy';
+import { createCacheRequestDeduplicator, lessonSaveNotice } from './contentCachePolicy';
 
 test('concurrent cache requests share one in-flight operation', async () => {
   const deduplicator = createCacheRequestDeduplicator();
@@ -40,4 +40,13 @@ test('a cache read failure does not run the generation operation', async () => {
   );
 
   assert.equal(generations, 0);
+});
+
+test('a saved roadmap lesson survives a cache failure without a false warning', () => {
+  const failedCache = { cacheHit: false, cacheWarning: 'write failed' };
+  assert.equal(lessonSaveNotice(failedCache, true), null);
+  assert.match(lessonSaveNotice(failedCache, false)!, /roadmap or cache/);
+  assert.match(lessonSaveNotice({ cacheHit: true }, false)!, /cached but/);
+  assert.match(lessonSaveNotice({ cacheHit: false }, false)!, /cached but/);
+  assert.match(lessonSaveNotice({ cacheHit: true }, true)!, /Loaded saved/);
 });

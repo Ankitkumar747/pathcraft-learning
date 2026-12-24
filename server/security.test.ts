@@ -5,6 +5,7 @@ import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import type { AddressInfo, Server } from 'node:net';
 import type { GoogleGenAI } from '@google/genai';
+import { SCHEMA_LIMITS } from '../src/firebase/schemaConstants';
 import { AiAbuseService, AiProtectionError } from './aiAbuseService';
 import {
   loadAiSecurityConfig,
@@ -228,6 +229,10 @@ before(async () => {
     roadmapDeletionService: fakeRoadmapDeletionService,
     aiAbuseService: apiAbuseService,
     getAiClient: () => mockAiClient,
+    // Never use local credentials if a mocked Gemini error exhausts retries.
+    getGroqClient: () => ({
+      chat: { completions: { create: async () => { throw new Error('Unexpected fallback'); } } },
+    } as unknown as import('groq-sdk').default),
     verifyIdToken: async (token) => {
       if (token === 'expired') {
         throw Object.assign(new Error('invalid'), { code: 'auth/id-token-expired' });
@@ -235,6 +240,13 @@ before(async () => {
       return { uid: token, email: `${token}@example.test`, emailVerified: true };
     },
     resourceUrlVerifier: fakeVerifier,
+    discoverVideos: async (input) => [{
+      title: 'TypeScript primitive types', resourceType: 'youtube', platform: 'YouTube',
+      url: 'https://www.youtube.com/watch?v=AbCd1234567',
+      relevantTopic: input.subtopicTitle || input.topicTitle,
+      description: 'A lesson about TypeScript types.',
+      verificationStatus: 'ai_suggested', verificationDetail: 'metadata_matched',
+    }],
     securityConfig: apiSecurityConfig,
     serveFrontend: false,
   });
@@ -270,7 +282,8 @@ beforeEach(async () => {
   assessmentCalls = [];
   verifierCalls = 0;
   deletionCalls = [];
-  apiSecurityConfig.userDailyUnits = 1000;
+  apiSecurityConfig.geminiMaxRetries = baseSecurityConfig.geminiMaxRetries;
+  apiSecurityConfig.userDailyUnits = baseSecurityConfig.userDailyUnits;
   apiSecurityConfig.globalDailyUnits = 20000;
   apiSecurityConfig.globalRequestsPerWindow = 300;
 });
@@ -441,7 +454,7 @@ test('AI Tutor loads learning context only after verifying roadmap and topic own
     userId: 'alice',
     roadmapId: 'roadmap1',
     title: 'Private topic',
-    subtopics: Array.from({ length: 12 }, (_, index) => `Verified subtopic ${index + 1}`),
+    subtopics: Array.from({ length: SCHEMA_LIMITS.MAX_SUBTOPICS }, (_, index) => `Verified subtopic ${index + 1}`),
     description: 'Trusted topic description.',
   });
   providerText = 'Tutor response';
@@ -464,7 +477,20 @@ test('AI Tutor loads learning context only after verifying roadmap and topic own
   });
   assert.equal(accepted.status, 200);
   assert.equal((await accepted.json()).reply, 'Tutor response');
-  assert.equal(providerCalls, 1);
+  const last = await requestApi('/api/ai/assistant', 'alice', {
+    roadmapId: 'roadmap1', topicId: 'topic1', message: 'Explain this topic.',
+    subtopicTitle: 'Verified subtopic ' + SCHEMA_LIMITS.MAX_SUBTOPICS, history: [],
+  });
+  assert.equal(last.status, 200);
+  assert.equal(providerCalls, 2);
+
+  const outside = await requestApi('/api/ai/assistant', 'alice', {
+    roadmapId: 'roadmap1', topicId: 'topic1', message: 'Explain this topic.',
+    subtopicTitle: 'Verified subtopic ' + (SCHEMA_LIMITS.MAX_SUBTOPICS + 1), history: [],
+  });
+  assert.equal(outside.status, 400);
+  assert.equal((await outside.json()).code, 'INVALID_LEARNING_CONTEXT');
+  assert.equal(providerCalls, 2);
 });
 
 test('AI Tutor rejects forged subtopic context and bounds history before Gemini', async () => {
@@ -517,13 +543,32 @@ test('resource recommendation API exposes safe verification detail without direc
   const response = await requestApi('/api/ai/topic-resources', 'alice', {
     subjectOrSkill: 'TypeScript',
     topicTitle: 'Types',
+    subtopicTitle: 'Primitive types',
     subtopics: ['Primitive types'],
   });
   const data = await response.json();
   assert.equal(response.status, 200);
+  assert.equal(data.resources[0].relevantTopic, 'Primitive types');
   assert.equal(data.resources[0].verificationStatus, 'verified');
   assert.equal(data.resources[0].verificationDetail, 'reachable');
+  assert.equal(data.resources[1].verificationStatus, 'verified');
+  assert.equal(verifierCalls, 2);
+});
+
+test('lecture backfill validates input and uses the protected resource route without AI generation', async () => {
+  const path = '/api/ai/topic-resources';
+  const body = { subjectOrSkill: 'TypeScript', topicTitle: 'Types', subtopicTitle: 'Primitive types' };
+  const invalid = await requestApi(path, 'alice', { ...body, videosOnly: 'true' });
+  assert.equal(invalid.status, 400);
+  const response = await requestApi(path, 'alice', { ...body, videosOnly: true });
+  assert.equal(response.status, 200);
+  const { resources } = await response.json();
+  assert.equal(resources.length, 1);
+  assert.equal(resources[0].url, 'https://www.youtube.com/watch?v=AbCd1234567');
+  assert.equal(resources[0].verificationStatus, 'verified');
   assert.equal(verifierCalls, 1);
+  assert.equal(providerCalls, 0);
+  assert.deepEqual(reservationCalls, [{ userId: 'alice', category: 'topic-resources' }]);
 });
 
 test('distributed reservations enforce per-user limits across service instances', async () => {
@@ -664,8 +709,8 @@ test('application-wide rate and concurrency controls apply across users and inst
   await firstLease.release();
 });
 
-test('default weighted budget covers a representative learning workflow', async () => {
-  const config = makeAbuseConfig({ geminiMaxRetries: 2 });
+test('weighted workflow rejects the next reservation at 99 of 100 configured units', async () => {
+  const config = makeAbuseConfig({ userDailyUnits: 100, geminiMaxRetries: 2 });
   const abuseService = new AiAbuseService(db, config);
   const userId = 'quota-workflow-user';
   const categories: AiEndpointCategory[] = [
@@ -701,7 +746,31 @@ test('default weighted budget covers a representative learning workflow', async 
   assert.equal((await usageRef.get()).data()?.units, 99);
 });
 
+test('default budget reserves retries, refunds only unused attempts and rejects over-budget work', async () => {
+  const config = loadAiSecurityConfig({});
+  assert.equal(config.geminiMaxRetries, 1);
+  assert.equal(config.userDailyUnits, 1000);
+  const now = Date.UTC(2026, 0, 1);
+  const service = new AiAbuseService(db, config, () => now);
+  const hash = createHash('sha256').update('alice').digest('hex');
+  const user = db.collection('aiUsageDaily').doc('user_2026-01-01_' + hash);
+  const global = db.collection('aiUsageDaily').doc('global_2026-01-01');
+  await user.set({ units: 998 });
+  const reservation = await service.reserve('alice', 'ai-tutor');
+  assert.equal((await user.get()).data()?.units, 1000);
+  assert.equal((await global.get()).data()?.units, 2);
+  await reservation.release(1);
+  await reservation.release(1);
+  assert.equal((await user.get()).data()?.units, 999);
+  assert.equal((await global.get()).data()?.units, 1);
+  await assert.rejects(service.reserve('alice', 'ai-tutor'),
+    (error: unknown) => error instanceof AiProtectionError && error.code === 'QUOTA_EXCEEDED');
+  assert.equal((await user.get()).data()?.units, 999);
+  assert.equal((await global.get()).data()?.units, 1);
+});
+
 test('worst-case bounded retries are charged before provider invocation', async () => {
+  apiSecurityConfig.geminiMaxRetries = 2;
   useRealAbuseService = true;
   apiSecurityConfig.userDailyUnits = 3;
   apiSecurityConfig.endpoints['skill-roadmap'] = {
@@ -713,7 +782,21 @@ test('worst-case bounded retries are charged before provider invocation', async 
     Object.assign(new Error('temporary provider failure'), { status: 503 }),
   ];
 
-  const first = await requestApi('/api/ai/skill-roadmap', 'alice', { skill: 'TypeScript' });
+  const userHash = createHash('sha256').update('alice').digest('hex');
+  const day = new Date().toISOString().slice(0, 10);
+  const usageRef = db.collection('aiUsageDaily').doc(`user_${day}_${userHash}`);
+  let unblock!: () => void;
+  providerGate = new Promise<void>((resolve) => { unblock = resolve; });
+  const started = new Promise<void>((resolve) => { providerStarted = resolve; });
+  const pending = requestApi('/api/ai/skill-roadmap', 'alice', { skill: 'TypeScript' });
+  try {
+    await Promise.race([started, pending]);
+    assert.equal(providerCalls, 1);
+    assert.equal((await usageRef.get()).data()?.units, 3);
+  } finally {
+    unblock();
+  }
+  const first = await pending;
   assert.equal(first.status, 200);
   assert.equal(providerCalls, 3);
 
@@ -721,10 +804,8 @@ test('worst-case bounded retries are charged before provider invocation', async 
   assert.equal(second.status, 429);
   assert.equal(providerCalls, 3);
 
-  const userHash = createHash('sha256').update('alice').digest('hex');
-  const day = new Date().toISOString().slice(0, 10);
-  const usage = await db.collection('aiUsageDaily').doc(`user_${day}_${userHash}`).get();
-  assert.equal(usage.data()?.units, 3);
+  assert.equal((await second.json()).code, 'QUOTA_EXCEEDED');
+  assert.equal((await usageRef.get()).data()?.units, 3);
 });
 
 test('valid public HTTP and HTTPS destinations are checked using pinned addresses', async () => {

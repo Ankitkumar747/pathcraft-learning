@@ -212,7 +212,9 @@ export function getRequestValidationFailure(
         'preferredLanguage',
         'learningObjectives',
         'coveredConcepts',
+        'videosOnly',
       ]) &&
+        (body.videosOnly === undefined || typeof body.videosOnly === 'boolean') &&
         isString(body.subjectOrSkill, 1, 160) &&
         isString(body.topicTitle, 1, 200) &&
         isOptionalString(body, 'subtopicTitle', 180) &&

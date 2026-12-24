@@ -4,6 +4,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { LessonCodeBlock } from '../components/LessonCodeBlock';
 import { buildTopicContentPrompt } from '../../server/topicContentPrompt';
+import {
+  TOPIC_CONTENT_SCHEMA, getTopicResponseSchema, withTopicSchema, parseTopicResponse, TopicContentQualityError,
+} from '../../server/topicContentResponse';
 import type { TopicContent } from '../types/models';
 import {
   getExpectedCodeLanguage,
@@ -494,15 +497,15 @@ test('rejects programming lesson with invalid code syntax for declared language'
   content.practicalExamples!.examples = [
     {
       title: 'Python function',
-      explanation: 'Define a function with def.',
+      explanation: 'Define a function that returns a short greeting to its caller.',
       codeLanguage: 'Python',
       codeSnippet: 'function greet() { return "Hello"; }', // JavaScript syntax, not Python
-      codeExplanation: 'Defines a greeting function.',
+      codeExplanation: 'The greeting function returns a string when it is called.',
       expectedOutput: 'Hello',
     },
   ];
   assert.equal(getExpectedCodeLanguage(context), 'Python');
-  assert.equal(isQualityTopicContent(content, context), false);
+  assert.equal(getTopicContentQualityFailure(content, context), 'practicalExamples.examples.codeSyntax');
 });
 
 test('rejects lesson with empty mandatory educational sections', () => {
@@ -527,6 +530,7 @@ test('rejects lesson with empty mandatory educational sections', () => {
 test('previously valid lesson content remains accepted', () => {
   // Re-verify the original passing test cases still work
   const kotlinContent = makeContent('Kotlin', 'Null Safety in Kotlin', true);
+  kotlinContent.contentVersion = 3;
   kotlinContent.lesson!.sections[0].explanation =
     'A nullable type, such as String?, can hold null, while String cannot. Kotlin checks this distinction at compile time so code must handle absence explicitly before accessing a value.';
   kotlinContent.lesson!.sections[1].title = 'Safe call, Elvis, and let';
@@ -543,4 +547,254 @@ test('previously valid lesson content remains accepted', () => {
 
   assert.equal(getExpectedCodeLanguage(kotlinContext), 'Kotlin');
   assert.equal(isQualityTopicContent(kotlinContent, kotlinContext), true);
+});
+
+test('strict academic response accepts empty optional fields for both providers', () => {
+  const context = { subjectOrSkill: 'Networks', topicTitle: 'TCP Handshake', roadmapMode: 'academic' };
+  const content = makeContent(context.subjectOrSkill, context.topicTitle);
+  const section = content.lesson!.sections[0];
+  Object.assign(section, { steps: [], formula: '', table: { headers: [], rows: [] } });
+  Object.assign(content.practicalExamples.examples[0], {
+    codeLanguage: '', codeExplanation: '', codeSnippet: ' ', expectedOutput: '', workedSteps: [],
+  });
+  const raw = JSON.stringify(content);
+  const prompt = withTopicSchema(buildTopicContentPrompt(context));
+  assert.deepEqual(JSON.parse(prompt.split('\n').at(-1)!), TOPIC_CONTENT_SCHEMA);
+  for (const provider of ['gemini', 'groq'] as const) {
+    assert.deepEqual(parseTopicResponse({ raw }, provider, context), JSON.parse(raw));
+  }
+  section.table!.headers.push('Only header');
+  assert.equal(getTopicContentQualityFailure(content, context), 'lesson.sections.table');
+  delete section.table;
+  section.steps = ['short'];
+  assert.equal(getTopicContentQualityFailure(content, context), 'lesson.sections.steps');
+});
+
+test('response diagnostics include only provider and rule metadata', (t) => {
+  const logs: string[] = [];
+  t.mock.method(console, 'warn', (message: string) => logs.push(message));
+  for (const [raw, finish, failedRule] of [
+    ['{private}', 'STOP', 'json.malformed'],
+    ['{"private":', 'stop', 'json.incomplete'],
+    ['', 'stop', 'response.empty'],
+    ['{}', 'MAX_TOKENS', 'response.truncated'],
+    ['{}', 'length', 'response.truncated'],
+    ['{"lesson":{}}', 'stop', 'overview'],
+  ]) {
+    const provider = finish === finish.toUpperCase() ? 'gemini' : 'groq';
+    assert.throws(() => parseTopicResponse({ raw, finish }, provider, kotlinContext), TopicContentQualityError);
+    assert.deepEqual(JSON.parse(logs.pop()!), { event: 'topic_content_quality_rejected', provider, failedRule });
+  }
+});
+
+test('rejects off-topic Kotlin and mathematics without a worked solution', () => {
+  const unrelated = makeContent('Kotlin', 'Loop syntax', true);
+  assert.equal(getTopicContentQualityFailure(unrelated, kotlinContext), 'lesson.topicFocus');
+  const context = { subjectOrSkill: 'Mathematics', topicTitle: 'Slope' };
+  const math = makeContent('Mathematics', 'Slope');
+  math.lesson!.sections[0].formula = 'm = dy / dx';
+  math.practicalExamples.examples[0].workedSteps = [];
+  assert.equal(getTopicContentQualityFailure(math, context), 'practicalExamples.workedSteps');
+});
+
+test('valid Java, C#, JavaScript and Kotlin syntax survives language checks', () => {
+  for (const [language, codeSnippet] of [
+    ['C#', 'using System; public class Demo { public static void Main() { Console.WriteLine(42); } }'],
+    ['Java', 'public class Main { public static void main(String[] args) { System.out.println(42); } }'],
+    ['JavaScript', 'var answer = 42; console.log(answer);'],
+    ['Kotlin', 'fun main() { var answer: Int = 42; println(answer) }'],
+  ]) {
+    const context = { subjectOrSkill: language, topicTitle: 'Printing values' };
+    const lesson = makeContent(language, context.topicTitle, true);
+    Object.assign(lesson.practicalExamples.examples[0], {
+      codeLanguage: language, codeSnippet, expectedOutput: '42',
+    });
+    assert.equal(getTopicContentQualityFailure(lesson, context), null, language);
+  }
+});
+
+test('lesson endpoint sends the same schema to Gemini and Groq and returns cache-compatible content', async (t) => {
+  const { createApp } = await import('../../server');
+  const { serializeTopicContentForFirestore, deserializeTopicContentFromFirestore } =
+    await import('./topicContentSerialization');
+  const context = {
+    subjectOrSkill: 'Networks', topicTitle: 'TCP Handshake', roadmapMode: 'academic',
+    subtopics: [], learningObjectives: [],
+  };
+  const content = makeContent(context.subjectOrSkill, context.topicTitle);
+  content.lesson!.sections[0].table = { headers: ['Sender', 'Flag'], rows: [['Client', 'SYN']] };
+  const raw = JSON.stringify(content);
+  const fallbackContent = structuredClone(content);
+  Object.assign(fallbackContent.lesson!.sections[0].table!, { rows: [{ cells: ['Client', 'SYN'] }] });
+  let geminiCalls = 0;
+  let groqCalls = 0;
+  let reservations = 0;
+  let schema: unknown;
+  let groqPrompt = '';
+  const app = await createApp({
+    serveFrontend: false,
+    verifyIdToken: async () => ({ uid: 'student', email: 'student@example.test', emailVerified: true }),
+    assessmentService: {} as import('../../server').ServerDependencies['assessmentService'],
+    aiAbuseService: { reserve: async () => {
+      reservations++;
+      return { release: async () => {} };
+    } },
+    getAiClient: () => ({ models: {
+      generateContent: async (request: { config: { responseSchema: unknown } }) => {
+        schema = request.config.responseSchema;
+        if (++geminiCalls > 1) throw Object.assign(new Error('quota'), { status: 429 });
+        return { text: raw, candidates: [{ finishReason: 'STOP' }] };
+      },
+    } } as unknown as import('@google/genai').GoogleGenAI),
+    getGroqClient: () => ({ chat: { completions: {
+      create: async (request: { messages: { content: string }[] }) => {
+        groqPrompt = request.messages[1].content;
+        return { choices: [{ message: { content: JSON.stringify(fallbackContent) }, finish_reason: ++groqCalls === 1 ? 'stop' : 'length' }] };
+      },
+    } } } as unknown as import('groq-sdk').default),
+  });
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => { server.close(); });
+  await new Promise<void>((resolve, reject) => {
+    server.once('listening', resolve);
+    server.once('error', reject);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const request = () => fetch('http://127.0.0.1:' + address.port + '/api/ai/topic-content', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer mock', 'Content-Type': 'application/json' },
+    body: JSON.stringify(context),
+  });
+  for (const expectedFallbacks of [0, 1]) {
+    const response = await request();
+    assert.equal(response.status, 200);
+    assert.equal(groqCalls, expectedFallbacks);
+    const lesson = await response.json();
+    assert.deepEqual(lesson, JSON.parse(raw));
+    const saved = deserializeTopicContentFromFirestore(serializeTopicContentForFirestore(lesson));
+    assert.deepEqual(saved, lesson);
+    assert.ok(isQualityTopicContent(saved, context));
+  }
+  assert.deepEqual(schema, TOPIC_CONTENT_SCHEMA);
+  assert.deepEqual(JSON.parse(groqPrompt.split('\n').at(-1)!), schema);
+  const truncated = await request();
+  assert.equal(truncated.status, 502);
+  assert.equal((await truncated.json()).code, 'TOPIC_CONTENT_INVALID');
+  assert.deepEqual([geminiCalls, groqCalls, reservations], [3, 2, 3]);
+});
+
+test('C# lesson accepts short meaningful concept labels on both providers', () => {
+  const context = { subjectOrSkill: 'C#', topicTitle: 'Variable declaration and scope' };
+  const lesson = makeContent('C#', context.topicTitle, true);
+  assert.match(buildTopicContentPrompt(context), /importantConcepts .*at least 2 characters/);
+  lesson.lesson!.sections = [
+    { title: 'Declaration', explanation: 'Declare a local variable by giving its type and name, then assign a value before reading it.' },
+    { title: 'Block scope', explanation: 'A local variable declared inside a block cannot be accessed after the closing brace.' },
+    { title: 'Type inference', explanation: 'With var, the compiler infers the fixed type of the variable from its initial value.' },
+  ];
+  lesson.practiceExercises = [
+    {
+      title: 'Declare a counter', prompt: 'Declare a local integer named count initialized to three.',
+      hint: 'Use the int keyword.', sampleSolution: 'int count = 3; declares and initializes the counter.',
+    },
+    {
+      title: 'Fix the scope', prompt: 'How can a value assigned in a loop be read after the loop?',
+      hint: 'Check the enclosing block.', sampleSolution: 'Declare and initialize the variable before the loop, then update it inside.',
+    },
+  ];
+  lesson.whyLearn = {
+    importance: 'Local scope protects unrelated code from accidental changes.',
+    knowledgeProvided: 'Identify where each name is visible.',
+    goalContribution: 'Avoid compiler errors in C#.',
+    dependentFutureTopics: ['Loops'],
+    problemItSolves: 'A local name cannot be used outside its block.',
+    whyItWasNeeded: 'Separate blocks can reuse names without interfering.',
+    whatIfMissing: 'Names could collide across blocks.',
+  };
+  lesson.overview.importantConcepts = ['Variables', 'Data Types', 'Scope', 'C#'];
+  Object.assign(lesson.practicalExamples.examples[0], {
+    codeLanguage: 'C#', codeSnippet: 'int count = 3; System.Console.WriteLine(count);',
+    codeExplanation: 'The local variable count holds an integer until the enclosing block ends.',
+    expectedOutput: '3',
+  });
+  assert.equal(getTopicContentQualityFailure(lesson, context, { strictGenerated: true }), null);
+  for (const provider of ['gemini', 'groq'] as const) {
+    const parsed = parseTopicResponse({ raw: JSON.stringify(lesson) }, provider, context);
+    assert.ok(isQualityTopicContent(parsed, context));
+  }
+  const solution = lesson.practiceExercises[0].sampleSolution;
+  lesson.practiceExercises[0].sampleSolution = solution + ' Check the scope.'.repeat(40);
+  assert.equal(getTopicContentQualityFailure(lesson, context, { strictGenerated: true }), null);
+  lesson.practiceExercises[0].sampleSolution = solution + ' Check the scope.'.repeat(210);
+  assert.equal(getTopicContentQualityFailure(lesson, context, { strictGenerated: true }), 'lesson.wordCount.tooLong');
+  lesson.practiceExercises[0].sampleSolution = solution;
+  lesson.studyMaterials.topicNotes = 'Declare the variable inside the loop. '.repeat(32);
+  assert.equal(getTopicContentQualityFailure(lesson, context, { strictGenerated: true }), null);
+  lesson.lesson!.sections[0].steps = ['Declare the variable inside the loop. '.repeat(80), 'Print its current value.'];
+  assert.equal(getTopicContentQualityFailure(lesson, context, { strictGenerated: true }), 'lesson.wordCount.tooLong');
+  lesson.lesson!.sections[0].steps = [];
+  lesson.studyMaterials.topicNotes = 'Declare the variable inside the loop. '.repeat(150);
+  assert.equal(getTopicContentQualityFailure(lesson, context, { strictGenerated: true }), 'lesson.wordCount.tooLong');
+});
+
+test('invalid concept lists report safe reasons without lesson text', (t) => {
+  const context = { subjectOrSkill: 'Networks', topicTitle: 'Packet routing' };
+  const lesson = makeContent('Networks', context.topicTitle);
+  const logs: string[] = [];
+  t.mock.method(console, 'warn', (message: string) => logs.push(message));
+  for (const [concepts, reason] of [
+    [['PrivateLabel'], 'too_few_items'],
+    [['PrivateLabel', 'IP', 'TCP', 'DNS', 'UDP', 'ARP', 'TLS'], 'too_many_items'],
+    [['PrivateLabel', ' privatelabel '], 'duplicate_item'],
+    [['PrivateLabel', ' '], 'item_too_short'],
+    [['PrivateLabel', 'X'], 'item_too_short'],
+    [['PrivateLabel', '...'], 'invalid_label'],
+    [['PrivateLabel', 'Concept 1'], 'placeholder'],
+    [['PrivateLabel', null], 'invalid_item_type'],
+    ['PrivateLabel', 'not_array'],
+  ] as const) {
+    const raw = JSON.stringify({ ...lesson, overview: { ...lesson.overview, importantConcepts: concepts } });
+    assert.throws(() => parseTopicResponse({ raw }, 'gemini', context), TopicContentQualityError);
+    const log = logs.pop()!;
+    assert.doesNotMatch(log, /PrivateLabel/i);
+    const entry = JSON.parse(log);
+    assert.equal(entry.failedRule, 'overview.importantConcepts');
+    assert.equal(entry.reason, reason);
+    if (reason === 'item_too_short') {
+      assert.equal(entry.minimumLength, 2);
+      assert.equal(entry.actualLength, concepts[1].trim().length);
+    }
+  }
+});
+
+test('programming schema requires both explanations without changing theory requests', () => {
+  const context = { subjectOrSkill: 'C#', topicTitle: 'Variable declaration and scope' };
+  const schema = getTopicResponseSchema(context);
+  const example = schema.properties.practicalExamples.properties.examples.items;
+  assert.deepEqual(example.required, [
+    'title', 'explanation', 'codeLanguage', 'codeSnippet', 'codeExplanation', 'expectedOutput',
+  ]);
+  assert.deepEqual(JSON.parse(withTopicSchema('lesson', schema).split('\n').at(-1)!), schema);
+  const theory = getTopicResponseSchema({ subjectOrSkill: 'History', topicTitle: 'Trade routes' });
+  assert.deepEqual(theory.properties.practicalExamples.properties.examples.items.required, ['title', 'explanation']);
+});
+
+test('missing and short code explanations remain distinguishable without logging lesson text', (t) => {
+  const context = { subjectOrSkill: 'C#', topicTitle: 'Variable declaration and scope' };
+  const lesson = makeContent('C#', context.topicTitle, true);
+  const example = lesson.practicalExamples.examples[0];
+  example.codeLanguage = 'C#';
+  example.codeSnippet = 'int count = 3; System.Console.WriteLine(count);';
+  const logs: string[] = [];
+  t.mock.method(console, 'warn', (message: string) => logs.push(message));
+  for (const codeExplanation of [undefined, 'Private example']) {
+    example.codeExplanation = codeExplanation;
+    assert.throws(() => parseTopicResponse({ raw: JSON.stringify(lesson) }, 'gemini', context), TopicContentQualityError);
+    const log = JSON.parse(logs.pop()!);
+    assert.equal(log.failedRule, 'practicalExamples.examples.codeExplanation');
+    assert.equal(log.reason, codeExplanation ? 'too_short' : 'missing');
+    assert.equal(log.actualLength, codeExplanation?.length);
+    assert.doesNotMatch(JSON.stringify(log), /Private example/);
+  }
 });

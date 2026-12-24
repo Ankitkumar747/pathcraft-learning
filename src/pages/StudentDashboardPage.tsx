@@ -26,11 +26,12 @@ import {
   deleteRoadmapCascade,
   getAllUserSubtopics,
   getAllUserTopics,
+  getStudyPlannerData,
   getUserAttempts,
   getUserRoadmaps,
   standardizeExistingUserRoadmaps,
 } from '../services/firestoreService';
-import type { AssessmentAttempt, Roadmap, Subtopic, Topic } from '../types/models';
+import type { AssessmentAttempt, Roadmap, StudySession, Subtopic, Topic } from '../types/models';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { RoadmapLibraryCard } from '../components/RoadmapLibraryCard';
@@ -208,6 +209,7 @@ export function StudentDashboardPage() {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [subtopics, setSubtopics] = useState<Subtopic[]>([]);
   const [attempts, setAttempts] = useState<AssessmentAttempt[]>([]);
+  const [todaySessions, setTodaySessions] = useState<StudySession[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Roadmap | null>(null);
@@ -262,16 +264,23 @@ export function StudentDashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const [loadedRoadmaps, loadedTopics, loadedSubtopics, loadedAttempts] = await Promise.all([
+      const [loadedRoadmaps, loadedTopics, loadedSubtopics, loadedAttempts, loadedPlanner] = await Promise.all([
         getUserRoadmaps(user.uid),
         getAllUserTopics(user.uid),
         getAllUserSubtopics(user.uid),
         getUserAttempts(user.uid),
+        getStudyPlannerData(user.uid),
       ]);
       setRoadmaps(loadedRoadmaps);
       setTopics(loadedTopics);
       setSubtopics(loadedSubtopics);
       setAttempts(loadedAttempts);
+      const today = new Date().getDay();
+      setTodaySessions(
+        (loadedPlanner?.sessions ?? [])
+          .filter((session) => session.dayOfWeek === today)
+          .slice(0, 2),
+      );
     } catch (err) {
       setError(formatFriendlyError(err, 'Unable to load dashboard data.'));
     } finally {
@@ -896,7 +905,65 @@ export function StudentDashboardPage() {
 
                 <div className="grid min-h-[11rem] grid-cols-1 gap-3 xl:col-span-12 xl:min-h-0 xl:grid-cols-12">
                   <section className="flex min-h-[11rem] flex-col gap-4 rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 to-white p-4 dark:border-blue-900/70 dark:from-blue-950/40 dark:to-zinc-900 sm:p-5 xl:col-span-8 xl:min-h-0">
-                    {currentRoadmap ? (
+                    {todaySessions.length > 0 ? (
+                      <>
+                        <div className="flex min-w-0 items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                              Today&apos;s Plan
+                            </h2>
+                            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                              {todaySessions.length} session{todaySessions.length !== 1 ? 's' : ''} scheduled
+                            </p>
+                          </div>
+                          <Link
+                            to="/study-planner"
+                            state={{ from: '/dashboard' }}
+                            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 self-start rounded-lg px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-950/50"
+                          >
+                            View Plan
+                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Link>
+                        </div>
+                        <div className="min-h-0 space-y-2">
+                          {todaySessions.map((session) => (
+                            <div
+                              key={session.id}
+                              className="flex min-w-0 items-center gap-3 rounded-lg border border-blue-100 bg-white/80 px-3 py-2 dark:border-blue-900/50 dark:bg-zinc-950/40"
+                            >
+                              <span
+                                className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
+                                  session.status === 'completed'
+                                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                    : 'bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
+                                }`}
+                              >
+                                {session.status === 'completed'
+                                  ? <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                                  : <BookOpen className="h-4 w-4" aria-hidden="true" />}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold text-zinc-900 dark:text-white">
+                                  {session.topicTitle}
+                                </p>
+                                <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                                  {session.roadmapTitle} · {session.startTime}–{session.endTime}
+                                  {' · '}
+                                  {session.status === 'completed' ? 'Completed' : 'Scheduled'}
+                                </p>
+                              </div>
+                              <Link
+                                to={`/roadmaps/${session.roadmapId}/topics/${session.topicId}`}
+                                state={{ from: '/dashboard' }}
+                                className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white hover:bg-blue-800"
+                              >
+                                {session.status === 'completed' ? 'Review' : 'Start'}
+                              </Link>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    ) : currentRoadmap ? (
                       <>
                         <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                           <div className="min-w-0">

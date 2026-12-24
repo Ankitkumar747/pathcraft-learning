@@ -35,11 +35,10 @@ import {
   buildTopicContentPrompt,
   TOPIC_CONTENT_SYSTEM_INSTRUCTION,
 } from './server/topicContentPrompt';
-import {
-  isQualityTopicContent,
-  getTopicContentQualityFailure,
-  type TopicContentContext,
-} from './src/utils/topicContentQuality';
+import { getTopicResponseSchema, withTopicSchema, parseTopicResponse, TopicContentQualityError } from './server/topicContentResponse';
+import { SCHEMA_LIMITS } from './src/firebase/schemaConstants';
+import type { TopicContentContext } from './src/utils/topicContentQuality';
+import { directLectureUrl, isYouTubeUrl } from './src/utils/lectureLinks';
 import { discoverYouTubeResources } from './server/youtubeResourceDiscovery';
 import { getPrebuiltSubtopicResources } from './src/data/prebuiltRoadmaps';
 import {
@@ -105,6 +104,7 @@ export interface ServerDependencies {
   getAiClient?: () => GoogleGenAI;
   getGroqClient?: () => Groq;
   resourceUrlVerifier?: ResourceUrlVerifier;
+  discoverVideos?: typeof discoverYouTubeResources;
   securityConfig?: AiSecurityConfig;
   serveFrontend?: boolean;
 }
@@ -418,13 +418,6 @@ function assertGeneratedShape(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
 }
 
-class TopicContentQualityError extends Error {
-  constructor() {
-    super('Generated lesson did not meet the required quality checks.');
-    this.name = 'TopicContentQualityError';
-  }
-}
-
 function isStringList(value: unknown, maxItems: number, maxLength: number): value is string[] {
   return (
     Array.isArray(value) &&
@@ -483,20 +476,6 @@ function isExtractedSyllabusShape(value: unknown): boolean {
     value.prerequisiteConcepts.length <= 10 &&
     value.prerequisiteConcepts.every(isSyllabusTopic)
   );
-}
-
-function isYoutubeSearchUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return (
-      url.protocol === 'https:' &&
-      (url.hostname.toLowerCase() === 'youtube.com' ||
-        url.hostname.toLowerCase() === 'www.youtube.com') &&
-      url.pathname === '/results'
-    );
-  } catch {
-    return false;
-  }
 }
 
 export async function createApp(dependencies: ServerDependencies = {}) {
@@ -1031,6 +1010,7 @@ STRICT EXTRACTION RULES:
 
       const ai = aiClientFactory();
       const prompt = buildTopicContentPrompt(context);
+      const responseSchema = getTopicResponseSchema(context);
 
       const content = await callAiWithFallback(async () => {
         const response = await ai.models.generateContent({
@@ -1039,188 +1019,19 @@ STRICT EXTRACTION RULES:
           config: {
             systemInstruction: TOPIC_CONTENT_SYSTEM_INSTRUCTION,
             responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                lesson: {
-                  type: Type.OBJECT,
-                  properties: {
-                    title: { type: Type.STRING },
-                    description: { type: Type.STRING },
-                    learningObjectives: { type: Type.ARRAY, items: { type: Type.STRING } },
-                    prerequisites: { type: Type.ARRAY, items: { type: Type.STRING } },
-                    sections: {
-                      type: Type.ARRAY,
-                      items: {
-                        type: Type.OBJECT,
-                        properties: {
-                          title: { type: Type.STRING },
-                          explanation: { type: Type.STRING },
-                          steps: { type: Type.ARRAY, items: { type: Type.STRING } },
-                          formula: { type: Type.STRING },
-                          table: {
-                            type: Type.OBJECT,
-                            properties: {
-                              headers: { type: Type.ARRAY, items: { type: Type.STRING } },
-                              rows: {
-                                type: Type.ARRAY,
-                                items: { type: Type.ARRAY, items: { type: Type.STRING } },
-                              },
-                            },
-                            required: ['headers', 'rows'],
-                          },
-                        },
-                        required: ['title', 'explanation'],
-                      },
-                    },
-                    commonMistakes: {
-                      type: Type.ARRAY,
-                      items: {
-                        type: Type.OBJECT,
-                        properties: {
-                          mistake: { type: Type.STRING },
-                          correction: { type: Type.STRING },
-                          explanation: { type: Type.STRING },
-                        },
-                        required: ['mistake', 'correction', 'explanation'],
-                      },
-                    },
-                  },
-                  required: [
-                    'title',
-                    'description',
-                    'learningObjectives',
-                    'prerequisites',
-                    'sections',
-                    'commonMistakes',
-                  ],
-                },
-                overview: {
-                  type: Type.OBJECT,
-                  properties: {
-                    curiosityHook: { type: Type.STRING },
-                    introduction: { type: Type.STRING },
-                    detailedExplanation: { type: Type.STRING },
-                    importantConcepts: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  },
-                  required: ['curiosityHook', 'introduction', 'detailedExplanation', 'importantConcepts'],
-                },
-                whyLearn: {
-                  type: Type.OBJECT,
-                  properties: {
-                    importance: { type: Type.STRING },
-                    knowledgeProvided: { type: Type.STRING },
-                    goalContribution: { type: Type.STRING },
-                    dependentFutureTopics: { type: Type.ARRAY, items: { type: Type.STRING } },
-                    problemItSolves: { type: Type.STRING },
-                    whyItWasNeeded: { type: Type.STRING },
-                    whatIfMissing: { type: Type.STRING },
-                  },
-                  required: [
-                    'importance',
-                    'knowledgeProvided',
-                    'goalContribution',
-                    'dependentFutureTopics',
-                    'problemItSolves',
-                    'whyItWasNeeded',
-                    'whatIfMissing',
-                  ],
-                },
-                realLifeApplications: {
-                  type: Type.OBJECT,
-                  properties: {
-                    useCases: { type: Type.ARRAY, items: { type: Type.STRING } },
-                    industryApplications: { type: Type.STRING },
-                    projectExamples: { type: Type.STRING },
-                  },
-                  required: ['useCases', 'industryApplications', 'projectExamples'],
-                },
-                practicalExamples: {
-                  type: Type.OBJECT,
-                  properties: {
-                    isProgramming: { type: Type.BOOLEAN },
-                    examples: {
-                      type: Type.ARRAY,
-                      items: {
-                        type: Type.OBJECT,
-                        properties: {
-                          title: { type: Type.STRING },
-                          explanation: { type: Type.STRING },
-                          codeLanguage: { type: Type.STRING },
-                          codeSnippet: { type: Type.STRING },
-                          codeExplanation: { type: Type.STRING },
-                          expectedOutput: { type: Type.STRING },
-                          scenarioContext: { type: Type.STRING },
-                          workedSteps: { type: Type.ARRAY, items: { type: Type.STRING } },
-                        },
-                        required: ['title', 'explanation', 'codeExplanation'],
-                      },
-                    },
-                  },
-                  required: ['isProgramming', 'examples'],
-                },
-                studyMaterials: {
-                  type: Type.OBJECT,
-                  properties: {
-                    topicNotes: { type: Type.STRING },
-                    revisionPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  },
-                  required: ['topicNotes', 'revisionPoints'],
-                },
-                practiceExercises: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      title: { type: Type.STRING },
-                      prompt: { type: Type.STRING },
-                      hint: { type: Type.STRING },
-                      sampleSolution: { type: Type.STRING },
-                    },
-                    required: ['title', 'prompt', 'hint', 'sampleSolution'],
-                  },
-                },
-              },
-              required: [
-                'lesson',
-                'overview',
-                'whyLearn',
-                'realLifeApplications',
-                'practicalExamples',
-                'studyMaterials',
-                'practiceExercises',
-              ],
-            },
+            responseSchema,
           },
         });
-        try {
-          return safeJsonParse(response.text);
-        } catch {
-          throw new TopicContentQualityError();
-        }
+        return { raw: response.text, finish: response.candidates?.[0]?.finishReason?.toString() };
       }, {
         systemInstruction: TOPIC_CONTENT_SYSTEM_INSTRUCTION,
-        prompt,
+        prompt: withTopicSchema(prompt, responseSchema),
         jsonResponse: true,
-        parse: (raw) => {
-          try {
-            return safeJsonParse(raw);
-          } catch {
-            throw new TopicContentQualityError();
-          }
-        },
+        allowEmptyResponse: true,
+        parse: (raw, finish) => ({ raw, finish }),
       });
       (res as Response & { __aiAttempts?: number }).__aiAttempts = content.attempts;
-      if (!isQualityTopicContent(content.value, context, { strictGenerated: true })) {
-        const failedRule = getTopicContentQualityFailure(content.value, context, { strictGenerated: true });
-        console.warn(JSON.stringify({
-          event: 'topic_content_quality_rejected',
-          failedRule,
-        }));
-        throw new TopicContentQualityError();
-      }
-
-      res.json(content.value);
+      res.json(parseTopicResponse(content.value, content.provider, context));
     } catch (err) {
       if (err instanceof AiProviderRetryError) {
         (res as Response & { __aiAttempts?: number }).__aiAttempts = err.attempts;
@@ -1277,6 +1088,45 @@ STRICT EXTRACTION RULES:
       const cleanCoveredConcepts = Array.isArray(coveredConcepts)
         ? coveredConcepts.map((item) => String(item).trim()).filter(Boolean).slice(0, 12)
         : [];
+      const getVerifiedVideos = async () => {
+        const discoveredVideos = await (dependencies.discoverVideos ?? discoverYouTubeResources)({
+          subjectOrSkill: String(subjectOrSkill || ''),
+          topicTitle,
+          subtopicTitle: cleanSubtopic,
+          learningObjectives: cleanObjectives,
+          coveredConcepts: cleanCoveredConcepts,
+          preferredLanguage: cleanPreferredLanguage,
+          skillLevel: cleanSkillLevel,
+        });
+
+        const checkedVideos = await Promise.all(
+          discoveredVideos.slice(0, 3).map(async (video) => {
+            const url = directLectureUrl(video.url);
+            if (!url) return null;
+            const verification = await resourceUrlVerifier.verify(url, {
+              checkReachability: true,
+            });
+            if (verification.detail !== 'reachable') {
+              return null;
+            }
+            return {
+              ...video,
+              url,
+              verificationStatus: 'verified' as const,
+              verificationDetail: 'reachable' as const,
+            };
+          }),
+        );
+        const verifiedVideos = checkedVideos.filter(
+          (video): video is NonNullable<typeof video> => video !== null,
+        );
+        return verifiedVideos;
+      };
+      // Backfill missing lectures without regenerating saved reading material.
+      if (req.body.videosOnly === true) {
+        res.json({ resources: await getVerifiedVideos() });
+        return;
+      }
       const scoreContext = typeof lastScore === 'number' ? `Latest assessment score: ${lastScore}%.` : '';
 
       const ai = aiClientFactory();
@@ -1396,7 +1246,7 @@ Never invent URLs or recommend broad homepages. Keep descriptions to 1 short sen
       );
 
       let writtenResources = raw.resources
-        .filter((item) => item.resourceType !== 'youtube')
+        .filter((item) => item.resourceType !== 'youtube' && !isYouTubeUrl(item.url))
         .slice(0, 3);
       if (writtenResources.length === 0) {
         const prebuilt = getPrebuiltSubtopicResources(
@@ -1405,7 +1255,7 @@ Never invent URLs or recommend broad homepages. Keep descriptions to 1 short sen
           cleanSubtopic,
         );
         raw.resources = prebuilt
-          .filter((item) => item.resourceType !== 'youtube')
+          .filter((item) => item.resourceType !== 'youtube' && !isYouTubeUrl(item.url))
           .slice(0, 3)
           .map((item) => ({
             title: item.title,
@@ -1418,25 +1268,14 @@ Never invent URLs or recommend broad homepages. Keep descriptions to 1 short sen
         writtenResources = raw.resources.slice(0, 3);
       }
 
-      const discoveredVideos = await discoverYouTubeResources({
-        subjectOrSkill: String(subjectOrSkill || ''),
-        topicTitle,
-        subtopicTitle: cleanSubtopic,
-        learningObjectives: cleanObjectives,
-        coveredConcepts: cleanCoveredConcepts,
-        preferredLanguage: cleanPreferredLanguage,
-        skillLevel: cleanSkillLevel,
-      });
-
       const checkedResources = await Promise.all(
         writtenResources.map(async (item) => {
           const cleanType = allowedTypes.has(item.resourceType) ? item.resourceType : 'reference';
           const cleanUrl = item.url.trim();
-          const youtubeSearch = isYoutubeSearchUrl(cleanUrl);
           const controller = new AbortController();
           res.once('close', () => controller.abort());
           const verification = await resourceUrlVerifier.verify(item.url, {
-            checkReachability: !youtubeSearch,
+            checkReachability: true,
             signal: controller.signal,
           });
           const verificationStatus: 'verified' | 'ai_suggested' | 'unable_to_verify' =
@@ -1461,55 +1300,9 @@ Never invent URLs or recommend broad homepages. Keep descriptions to 1 short sen
           };
         })
       );
-      const checkedVideos = await Promise.all(
-        discoveredVideos.slice(0, 3).map(async (video) => {
-          const verification = await resourceUrlVerifier.verify(video.url, {
-            checkReachability: true,
-          });
-          if (verification.detail !== 'reachable') {
-            return null;
-          }
-          return {
-            ...video,
-            verificationStatus: 'verified' as const,
-            verificationDetail: 'reachable' as const,
-          };
-        }),
-      );
-      const verifiedVideos = checkedVideos.filter(
-        (video): video is NonNullable<typeof video> => video !== null,
-      );
-      const videoResources: Array<
-        (typeof verifiedVideos)[number] | {
-          title: string;
-          resourceType: 'youtube';
-          platform: 'YouTube';
-          url: string;
-          relevantTopic: string;
-          description: string;
-          verificationStatus: 'unable_to_verify';
-          verificationDetail: 'inconclusive';
-        }
-      > = verifiedVideos.length > 0
-        ? verifiedVideos
-        : [{
-            title: `Search YouTube: ${cleanSubtopic || topicTitle}`,
-            resourceType: 'youtube',
-            platform: 'YouTube',
-            url: `https://www.youtube.com/results?search_query=${encodeURIComponent(
-              [cleanSubtopic || topicTitle, String(subjectOrSkill || ''), cleanPreferredLanguage]
-                .filter(Boolean)
-                .join(' '),
-            )}`,
-            relevantTopic: cleanSubtopic || topicTitle,
-            description: 'Direct video verification is unavailable. Search YouTube for lessons matching this topic.',
-            verificationStatus: 'unable_to_verify',
-            verificationDetail: 'inconclusive',
-          }];
-
       res.json({
         resources: [
-          ...videoResources,
+          ...await getVerifiedVideos(),
           ...checkedResources,
         ].slice(0, 6),
       });
@@ -1645,13 +1438,12 @@ Never invent URLs or recommend broad homepages. Keep descriptions to 1 short sen
         return;
       }
 
-      const verifiedSubtopics = Array.isArray(topic.subtopics)
-        ? topic.subtopics
-            .filter((item): item is string => typeof item === 'string')
-            .slice(0, 6)
-        : [];
+      // Membership uses the stored curriculum limit, independently of the tutor prompt budget.
       const cleanSubtopic = typeof subtopicTitle === 'string' ? subtopicTitle.trim() : '';
-      if (cleanSubtopic && !verifiedSubtopics.includes(cleanSubtopic)) {
+      if (cleanSubtopic && (
+        !Array.isArray(topic.subtopics) ||
+        !topic.subtopics.slice(0, SCHEMA_LIMITS.MAX_SUBTOPICS).includes(cleanSubtopic)
+      )) {
         res.status(400).json({
           error: 'The selected subtopic does not belong to this topic.',
           code: 'INVALID_LEARNING_CONTEXT',

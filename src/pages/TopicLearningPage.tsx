@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
 import { useAuth } from '../context/AuthContext';
+import { selectLessonResources } from '../services/resourcePersistencePolicy';
+import { lessonSaveNotice } from '../services/contentCachePolicy';
 import { apiClient } from '../services/apiClient';
 import { TOPIC_CONTENT_VERSION } from '../constants/studyContent';
 import { isQualityTopicContent } from '../utils/topicContentQuality';
@@ -267,7 +269,6 @@ export function TopicLearningPage() {
         roadmap &&
           topic &&
           activeSubtopic &&
-          subContent?.contentVersion === TOPIC_CONTENT_VERSION &&
           isQualityTopicContent(subContent, lessonContext),
       ),
     [
@@ -337,12 +338,12 @@ export function TopicLearningPage() {
         hasLessonText(exercise.prompt) ||
         hasLessonText(exercise.hint) ||
         hasLessonText(exercise.sampleSolution)),
-  );
-  const useCases = applications?.useCases?.filter(hasLessonText) ?? [];
+  ).slice(0, 2);
+  const useCases = (applications?.useCases?.filter(hasLessonText) ?? []).slice(0, 3);
   const dependentFutureTopics = whyLearn?.dependentFutureTopics?.filter(hasLessonText) ?? [];
   const practicalTasks = topic?.practicalTasks?.filter(hasLessonText) ?? [];
   const suggestedProjects = topic?.suggestedProjects?.filter(hasLessonText) ?? [];
-  const revisionPoints = studyMaterials?.revisionPoints?.filter(hasLessonText) ?? [];
+  const revisionPoints = (studyMaterials?.revisionPoints?.filter(hasLessonText) ?? []).slice(0, 4);
 
   const hasWhatContent = Boolean(
     hasLessonText(overview?.curiosityHook) ||
@@ -417,7 +418,6 @@ export function TopicLearningPage() {
       if (
         !activeSubtopic.contentCached ||
         !activeSubtopic.content ||
-        activeSubtopic.content.contentVersion !== TOPIC_CONTENT_VERSION ||
         !isQualityTopicContent(activeSubtopic.content, {
           roadmapTitle: roadmap.title,
           roadmapMode: roadmap.mode,
@@ -437,10 +437,7 @@ export function TopicLearningPage() {
           const result = await apiClient.generateTopicContent(contentRequest);
           const generated = result.value;
           if (!cancelled) {
-            setCacheNotice(
-              result.cacheWarning ||
-                (result.cacheHit ? 'Loaded saved lesson content; no AI regeneration was needed.' : null)
-            );
+            setCacheNotice(null);
             setSubtopics((prev) =>
               prev.map((s) =>
                 s.id === activeSubtopic.id
@@ -455,17 +452,15 @@ export function TopicLearningPage() {
             try {
               await saveSubtopicContent(activeSubtopic.id, generated);
               if (!cancelled) {
+                setCacheNotice(lessonSaveNotice(result, true));
                 setSubtopics((prev) =>
                   prev.map((s) =>
                     s.id === activeSubtopic.id ? { ...s, contentCached: true } : s
                   )
                 );
               }
-            } catch (saveError) {
-              console.warn('Generated lesson content could not be saved.', saveError);
-              if (!cancelled) {
-                setCacheNotice('This result was generated but could not be saved for future reuse.');
-              }
+            } catch {
+              if (!cancelled) setCacheNotice(lessonSaveNotice(result, false));
             }
           }
         } catch (aiErr) {
@@ -479,18 +474,13 @@ export function TopicLearningPage() {
         void apiClient
           .cacheExistingTopicContent(contentRequest, activeSubtopic.content)
           .then((result) => {
-            if (!cancelled) {
-              setCacheNotice(
-                result.cacheWarning ||
-                  (!result.cacheHit ? 'Saved lesson content for future reuse.' : null)
-              );
+            if (!cancelled && !result.cacheWarning && !result.cacheHit) {
+              setCacheNotice('Saved lesson content for future reuse.');
             }
           })
-          .catch((cacheError) => {
-            console.warn('Existing lesson content could not be cached for future reuse.', cacheError);
-            if (!cancelled) {
-              setCacheNotice('This result was generated but could not be saved for future reuse.');
-            }
+          .catch(() => {
+            // The current lesson was already loaded from the learner's saved subtopic.
+            console.warn(JSON.stringify({ event: 'lesson_cache_backfill_failed' }));
           });
       }
 
@@ -517,6 +507,7 @@ export function TopicLearningPage() {
         roadmapId: roadmap.id,
         topicId: topic.id,
         subtopicId: activeSubtopic.id,
+        subtopicTitle: activeSubtopic.title,
         topicTitle: topic.title,
         subjectOrSkill: roadmap.subjectOrSkill,
         subtopics: topic.subtopics,
@@ -537,8 +528,6 @@ export function TopicLearningPage() {
           const urls = new Set(previous.map((resource) => resource.url));
           return [...loaded.filter((resource) => !urls.has(resource.url)), ...previous];
         });
-      } else {
-        setResourceError('NO_CACHED_RESOURCES');
       }
     } catch (error) {
       setResourceError(error instanceof Error && error.message === 'CACHE_READ_FAILED'
@@ -559,6 +548,7 @@ export function TopicLearningPage() {
         roadmapId: roadmap.id,
         topicId: topic.id,
         subtopicId: activeSubtopic.id,
+        subtopicTitle: activeSubtopic.title,
         topicTitle: topic.title,
         subjectOrSkill: roadmap.subjectOrSkill,
         subtopics: topic.subtopics,
@@ -597,6 +587,7 @@ export function TopicLearningPage() {
         roadmapId: roadmap.id,
         topicId: topic.id,
         subtopicId: activeSubtopic.id,
+        subtopicTitle: activeSubtopic.title,
         topicTitle: topic.title,
         subjectOrSkill: roadmap.subjectOrSkill,
         subtopics: topic.subtopics,
@@ -626,15 +617,14 @@ export function TopicLearningPage() {
   };
 
   useEffect(() => {
-    if (!activeSubtopic) return;
+    if (!activeSubtopic || activeSubtopic.id !== activeSubtopicId || topic?.status === 'locked') return;
     setResourceError(null);
     setShowMoreResources(false);
     void loadResources();
   }, [activeSubtopicId, userId, roadmapId, topicId]);
 
   const activeSubtopicResources = useMemo(() => {
-    if (!activeSubtopic) return resources;
-    if (!roadmap || !topic || !user) return resources;
+    if (!activeSubtopic || !roadmap || !topic || !user) return [];
 
     const standardResources = getPrebuiltSubtopicResources(
       roadmap.subjectOrSkill,
@@ -656,7 +646,7 @@ export function TopicLearningPage() {
         !standardUrls.has(resource.url)
     );
 
-    return [...standardResources, ...additionalResources];
+    return selectLessonResources([...standardResources, ...additionalResources]);
   }, [resources, activeSubtopic?.id, activeSubtopic?.title, roadmap?.id, roadmap?.subjectOrSkill, topic?.id, topic?.title, user?.uid]);
 
   const { youtubeResources, docResources } = useMemo(() => {
@@ -794,9 +784,8 @@ export function TopicLearningPage() {
             s.id === activeSubtopic.id ? { ...s, contentCached: true } : s
           )
         );
-      } catch (saveError) {
-        console.warn('Generated lesson content could not be saved.', saveError);
-        setCacheNotice('This result was generated but could not be saved for future reuse.');
+      } catch {
+        setCacheNotice(lessonSaveNotice(result, false));
       }
     } catch (err) {
       setError(formatFriendlyError(err, 'Unable to refresh lesson.'));
@@ -817,6 +806,7 @@ export function TopicLearningPage() {
         roadmapId: roadmap.id,
         topicId: topic.id,
         subtopicId: activeSubtopic.id,
+        subtopicTitle: activeSubtopic.title,
         topicTitle: topic.title,
         subjectOrSkill: roadmap.subjectOrSkill,
         subtopics: topic.subtopics,
@@ -876,12 +866,6 @@ export function TopicLearningPage() {
   };
 
   const renderResourceRow = (res: LearningResource) => {
-    const resourceUrl = isValidHttpUrl(res.url) ? new URL(res.url) : null;
-    const resourceHost = resourceUrl?.hostname.toLowerCase() || '';
-    const youtubeSearchUrl =
-      res.resourceType === 'youtube' &&
-      (resourceHost === 'youtube.com' || resourceHost.endsWith('.youtube.com')) &&
-      resourceUrl?.pathname === '/results';
     const verificationDetail =
       'verificationDetail' in res && typeof res.verificationDetail === 'string'
         ? res.verificationDetail
@@ -890,9 +874,7 @@ export function TopicLearningPage() {
       verificationDetail === 'metadata_matched'
         ? 'Metadata matched'
         : res.verificationStatus === 'verified'
-        ? youtubeSearchUrl
-          ? 'Reachable search link'
-          : 'Availability checked'
+        ? 'Availability checked'
         : res.verificationStatus === 'ai_suggested'
           ? 'Verification unavailable'
           : {
@@ -977,11 +959,7 @@ export function TopicLearningPage() {
               className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
               <span>
-                {youtubeSearchUrl
-                  ? 'Search YouTube'
-                  : res.resourceType === 'youtube'
-                    ? 'Watch Video'
-                    : 'Open Documentation'}
+                {res.resourceType === 'youtube' ? 'Watch Video' : 'Open Documentation'}
               </span>
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
@@ -1234,20 +1212,14 @@ export function TopicLearningPage() {
                         <p className="whitespace-pre-line">{overview.introduction}</p>
                       )}
                       {hasLessonText(overview?.detailedExplanation) && (
-                        <div className="lesson-content-block">
-                          <h3 className="lesson-subsection-heading">Detailed explanation</h3>
-                          <p className="whitespace-pre-line">{overview.detailedExplanation}</p>
-                        </div>
+                        <p className="whitespace-pre-line">{overview.detailedExplanation}</p>
                       )}
                       {importantConcepts.length > 0 && (
-                        <div className="lesson-content-block">
-                          <h3 className="lesson-subsection-heading">Fundamental concepts</h3>
-                          <ul className="lesson-concept-list">
-                            {importantConcepts.map((concept, index) => (
-                              <li key={index}>{concept}</li>
-                            ))}
-                          </ul>
-                        </div>
+                        <ul className="lesson-concept-list">
+                          {importantConcepts.map((concept, index) => (
+                            <li key={index}>{concept}</li>
+                          ))}
+                        </ul>
                       )}
                     </LessonPrimarySection>
                   )}
@@ -1260,16 +1232,9 @@ export function TopicLearningPage() {
                       title="Why It Matters"
                       icon={<Lightbulb className="h-4 w-4" aria-hidden="true" />}
                     >
-                      <div className="lesson-why-list">
-                        {whyContentItems.map((item) => (
-                          <div key={item.heading} className="lesson-why-item">
-                            <div>
-                              <h3>{item.heading}</h3>
-                              <p className="whitespace-pre-line">{item.content}</p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                      <p className="whitespace-pre-line">
+                        {whyContentItems.map((item) => item.content).join(' ')}
+                      </p>
                     </LessonPrimarySection>
                   )}
 
@@ -1597,6 +1562,11 @@ export function TopicLearningPage() {
                   </div>
                 </div>
 
+                {!isLoadingResources && !isRefreshingResources && youtubeResources.length === 0 && (
+                  <p role="status" className="mt-3 text-sm text-slate-500 dark:text-slate-400">
+                    No verified lecture is available for this lesson in your preferred language right now.
+                  </p>
+                )}
                 {isLoadingResources && activeSubtopicResources.length === 0 ? (
                   <LoadingSkeleton rows={2} />
                 ) : resourceError === 'NO_CACHED_RESOURCES' ? (

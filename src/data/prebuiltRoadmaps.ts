@@ -3315,17 +3315,7 @@ export function getPrebuiltSubtopicResources(
   const topicContext = `${parentTopicTitle} ${subtopicTitle}`;
   const bucket = getTopicResourceBucket(bucketHint, `${subjectOrSkill} ${topicContext}`);
   const base = CURATED_RESOURCES_BY_TOPIC_KEY[bucket] || CURATED_RESOURCES_BY_TOPIC_KEY.academic_cs;
-  const videoQuery = encodeURIComponent(getStandardVideoQuery(subjectOrSkill, topicContext));
   return [
-    {
-      title: `Recommended YouTube lessons: ${subtopicTitle}`,
-      resourceType: 'youtube',
-      platform: 'YouTube',
-      url: `https://www.youtube.com/results?search_query=${videoQuery}`,
-      relevantTopic: subtopicTitle,
-      description: `Targeted YouTube walkthroughs explaining ${subtopicTitle} (${parentTopicTitle}).`,
-      verificationStatus: 'ai_suggested',
-    },
     ...base.slice(0, 2).map((item) => ({
       ...item,
       relevantTopic: subtopicTitle,
@@ -3358,17 +3348,7 @@ export function getPrebuiltTopicResources(
 ): PrebuiltResourceItem[] {
   const bucket = getTopicResourceBucket(getDomainBucketKey(template), topic.title);
   const base = CURATED_RESOURCES_BY_TOPIC_KEY[bucket] || CURATED_RESOURCES_BY_TOPIC_KEY.academic_cs;
-  const videoQuery = encodeURIComponent(getStandardVideoQuery(template.subjectOrSkill, topic.title));
   return [
-    {
-      title: `Recommended YouTube lessons: ${topic.title}`,
-      resourceType: 'youtube',
-      platform: 'YouTube',
-      url: `https://www.youtube.com/results?search_query=${videoQuery}`,
-      relevantTopic: topic.title,
-      description: `Targeted video lectures & walkthroughs covering ${topic.subtopics.slice(0, 2).join(' & ') || topic.title}.`,
-      verificationStatus: 'ai_suggested',
-    },
     ...base.slice(0, 2).map((item) => ({
       ...item,
       relevantTopic: topic.title,
@@ -3390,23 +3370,6 @@ function getTopicResourceBucket(bucket: string, topicContext: string): string {
     if (/machine learning|scikit.learn|neural network/.test(topic)) return 'ml';
   }
   return bucket;
-}
-
-function getStandardVideoQuery(subjectOrSkill: string, topicContext: string): string {
-  const topic = topicContext.toLowerCase();
-  if (/\bhtml5?\b|semantic|document structure|accessible forms/.test(topic)) {
-    return `freeCodeCamp HTML ${topicContext} tutorial`;
-  }
-  if (/\bcss\b|flexbox|responsive|tailwind|styling|grid layout/.test(topic)) {
-    return `Kevin Powell CSS ${topicContext} tutorial`;
-  }
-  if (/javascript|ecmascript|\bdom\b|browser api/.test(topic)) {
-    return `freeCodeCamp JavaScript ${topicContext} tutorial`;
-  }
-  if (/\breact\b|jsx|\bhooks?\b|component architecture/.test(topic)) {
-    return `freeCodeCamp React ${topicContext} tutorial`;
-  }
-  return `freeCodeCamp ${subjectOrSkill} ${topicContext} tutorial`;
 }
 
 export function findMatchingPrebuiltTemplates(

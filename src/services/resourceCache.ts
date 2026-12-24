@@ -1,7 +1,8 @@
 import { collection, doc, getDocs, query, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase/firestore';
 import type { LearningResource } from '../types/models';
-import { createResourcePersistencePolicy, mergeResources } from './resourcePersistencePolicy';
+import { verifiedLectureUrl, isYouTubeUrl } from '../utils/lectureLinks';
+import { createResourcePersistencePolicy, mergeResources, selectLessonResources } from './resourcePersistencePolicy';
 import { generateWithContentCache } from './generatedContentCache';
 import { getSharedResourceKey } from '../utils/sharedContentCacheKeys';
 
@@ -13,6 +14,7 @@ interface ResourceCacheOptions {
 }
 
 interface ResourceGenerationOptions extends ResourceCacheOptions {
+  subtopicTitle?: string;
   topicTitle: string;
   subjectOrSkill: string;
   subtopics: string[];
@@ -25,6 +27,7 @@ interface ResourceGenerationOptions extends ResourceCacheOptions {
   learningObjectives?: string[];
   coveredConcepts?: string[];
   forceRegenerate?: boolean;
+  videosOnly?: boolean;
 }
 
 interface GeneratedResourcePayload {
@@ -48,21 +51,8 @@ interface GeneratedResourcePayload {
 }
 
 function getResourceCacheKey(options: ResourceGenerationOptions): string {
-  const shared = getSharedResourceKey({
-    subjectOrSkill: options.subjectOrSkill,
-    topicTitle: options.topicTitle,
-    subtopicTitle: options.subtopicId,
-    subtopics: options.subtopics,
-    weakConcepts: options.weakConcepts,
-    feedbackNote: options.feedbackNote,
-    lastScore: options.lastScore,
-    learningGoal: options.learningGoal,
-    skillLevel: options.skillLevel,
-    preferredLanguage: options.preferredLanguage,
-    learningObjectives: options.learningObjectives,
-    coveredConcepts: options.coveredConcepts,
-  });
-  return JSON.stringify(shared.key);
+  const shared = getSharedResourceKey(options);
+  return JSON.stringify([options.userId, options.roadmapId, options.topicId, options.subtopicId, shared.key]);
 }
 
 export async function getCachedResources(options: ResourceCacheOptions): Promise<LearningResource[]> {
@@ -84,39 +74,28 @@ export async function getCachedResources(options: ResourceCacheOptions): Promise
 export async function generateAndPersistResources(options: ResourceGenerationOptions): Promise<LearningResource[]> {
   const { apiClient } = await import('./apiClient');
   const { saveTopicResources } = await import('./firestoreService');
-  const shared = getSharedResourceKey({
-    subjectOrSkill: options.subjectOrSkill,
-    topicTitle: options.topicTitle,
-    subtopicTitle: options.subtopicId,
-    subtopics: options.subtopics,
-    weakConcepts: options.weakConcepts,
-    feedbackNote: options.feedbackNote,
-    lastScore: options.lastScore,
-    learningGoal: options.learningGoal,
-    skillLevel: options.skillLevel,
-    preferredLanguage: options.preferredLanguage,
-    learningObjectives: options.learningObjectives,
-    coveredConcepts: options.coveredConcepts,
-  });
+  const shared = getSharedResourceKey(options);
 
   const cached = await generateWithContentCache({
     userId: options.userId,
     kind: 'topic-resources',
     scope: shared.scope,
-    version: 'topic-resources-v1',
+    version: options.videosOnly ? 'topic-lectures-v2' : 'topic-resources-v2',
     key: shared.key,
     forceRegenerate: options.forceRegenerate,
     isValidPayload: (value): value is GeneratedResourcePayload[] =>
       Array.isArray(value) && value.length > 0 && value.every((item) =>
         typeof item === 'object' && item !== null &&
         typeof (item as Record<string, unknown>).title === 'string' &&
-        typeof (item as Record<string, unknown>).url === 'string'
+        typeof item.url === 'string' &&
+        (item.resourceType === 'youtube' ? Boolean(verifiedLectureUrl(item)) : !isYouTubeUrl(item.url))
       ),
     generate: async () => {
       const result = await apiClient.recommendTopicResources({
+        videosOnly: options.videosOnly,
         subjectOrSkill: options.subjectOrSkill,
         topicTitle: options.topicTitle,
-        subtopicTitle: options.subtopicId,
+        subtopicTitle: options.subtopicTitle,
         subtopics: options.subtopics,
         weakConcepts: options.weakConcepts,
         feedbackNote: options.feedbackNote,
@@ -125,9 +104,11 @@ export async function generateAndPersistResources(options: ResourceGenerationOpt
         skillLevel: options.skillLevel,
         preferredLanguage: options.preferredLanguage,
         learningObjectives: options.learningObjectives,
-        coveredConcepts: options.coveredConcepts,
+        coveredConcepts: options.coveredConcepts?.slice(0, 12).map((item) => item.slice(0, 240)),
       });
-      return result.resources;
+      return result.resources.filter((item) => item.resourceType === 'youtube'
+        ? Boolean(verifiedLectureUrl(item))
+        : !options.videosOnly && !isYouTubeUrl(item.url));
     },
   });
 
@@ -148,7 +129,8 @@ export async function getOrGenerateResources(options: ResourceGenerationOptions)
   return resourcePersistencePolicy.load({
     key: getResourceCacheKey(options),
     lookup: () => getCachedResources(options),
-    generate: () => generateAndPersistResources(options),
+    needsLectures: (stored) => !selectLessonResources(stored).some(verifiedLectureUrl),
+    generate: (videosOnly) => generateAndPersistResources({ ...options, videosOnly }),
     persist: async (resources) => resources,
   });
 }

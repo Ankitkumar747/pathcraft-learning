@@ -2,6 +2,10 @@
  * Payload-First Security TDD Spec Runner for PathCraft Learning
  * Verifies that all "Dirty Dozen" adversarial payloads are rejected by firestore.rules.
  */
+import assert from 'node:assert/strict';
+import { resourceDocument } from './src/services/resourcePersistencePolicy';
+import { serializeTopicContentForFirestore, deserializeTopicContentFromFirestore } from './src/utils/topicContentSerialization';
+import { TOPIC_CONTENT_VERSION } from './src/constants/studyContent';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -575,4 +579,66 @@ test('verified admin documents grant privileges but unverified records do not', 
   await assertSucceeds(verifiedAdmin.doc('users/student1').get());
   await assertSucceeds(unverifiedAdmin.doc('admins/unverifiedAdmin').get());
   await assertFails(unverifiedAdmin.doc('users/student1').get());
+});
+
+test('lesson persistence succeeds for the owner after an immutable cache write fails', async () => {
+  const env = await testEnv;
+  const owner = env.authenticatedContext('student1').firestore();
+  const other = env.authenticatedContext('student2').firestore();
+  const path = 'subtopics/topic1_sub_1';
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.doc('roadmaps/roadmap1').set(validRoadmap());
+    await db.doc('topics/topic1').set(validTopic());
+    await db.doc(path).set({
+      id: 'topic1_sub_1', topicId: 'topic1', roadmapId: 'roadmap1', userId: 'student1',
+      title: 'Variable declaration and scope', orderIndex: 1, status: 'current',
+      contentCached: false, createdAt: testTimestamp, updatedAt: testTimestamp,
+    });
+  });
+  const content = {
+    lesson: { sections: [{ table: { headers: ['Name', 'Value'], rows: [['count', '3']] } }] },
+    overview: {}, whyLearn: {}, realLifeApplications: {}, practicalExamples: {},
+    studyMaterials: {}, practiceExercises: [],
+  };
+  const payload = serializeTopicContentForFirestore(content as unknown as import('./src/types/models').TopicContent);
+  const cache = owner.doc('generatedContentCache/gcache_scope');
+  const entry = {
+    id: 'gcache_scope', kind: 'topic-content', scope: 'private', createdBy: 'student1',
+    version: 'topic-content-v6', payload, createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+  };
+  await assertSucceeds(cache.set(entry));
+  await assertFails(cache.set(entry));
+  const update = {
+    content: { ...payload, contentVersion: TOPIC_CONTENT_VERSION }, contentCached: true,
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+  };
+  await assertFails(other.doc(path).update(update));
+  await assertSucceeds(owner.doc(path).update(update));
+  const saved = (await owner.doc(path).get({ source: 'server' })).data()!;
+  assert.equal(saved.contentCached, true);
+  assert.deepEqual(deserializeTopicContentFromFirestore(saved.content), {
+    ...content, contentVersion: TOPIC_CONTENT_VERSION,
+  });
+});
+
+test('YouTube metadata stays out of restricted learning resource documents', async () => {
+  const env = await testEnv;
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc('roadmaps/roadmap1').set(validRoadmap());
+  });
+  const db = env.authenticatedContext('student1').firestore();
+  const ref = db.doc('learningResources/res_video');
+  const video = {
+    id: 'res_video', userId: 'student1', roadmapId: 'roadmap1', topicId: 'topic1', subtopicId: 'sub1',
+    title: 'Variable scope', resourceType: 'youtube' as const, platform: 'YouTube',
+    url: 'https://www.youtube.com/watch?v=AbCd1234567', relevantTopic: 'Scope',
+    description: 'C# scope', verificationStatus: 'verified' as const, isCatalogItem: false,
+    thumbnailUrl: 'https://example.test/image', verificationDetail: 'reachable', viewCount: 15,
+    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+  };
+  await assertFails(ref.set(video));
+  await assertSucceeds(ref.set(resourceDocument(video)));
+  assert.equal((await ref.get()).data()?.url, video.url);
 });

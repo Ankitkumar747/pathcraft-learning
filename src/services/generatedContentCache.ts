@@ -99,12 +99,14 @@ export async function generateWithContentCache<T>(
   const cacheRef = doc(db, 'generatedContentCache', id);
   return cacheRequestDeduplicator.run(id, async (): Promise<GeneratedContentCacheResult<T>> => {
     let cacheReadError: unknown;
+    let immutableLessonExists = false;
     if (!options.forceRegenerate) {
       try {
         const snapshot = await getDoc(cacheRef);
         if (snapshot.exists()) {
           const cached = readCacheEntry(snapshot.data(), options, id);
           if (cached !== null) return { value: cached, cacheHit: true };
+          immutableLessonExists = options.kind === 'topic-content';
         }
       } catch (error) {
         cacheReadError = error;
@@ -113,6 +115,15 @@ export async function generateWithContentCache<T>(
     }
 
     const generated = await options.generate();
+    // Never pin an empty discovery result in an immutable cache document.
+    if (options.kind === 'topic-resources' && Array.isArray(generated) && generated.length === 0) {
+      return { value: generated, cacheHit: false };
+    }
+    // Learners cannot overwrite an existing cache document. Save the fresh lesson
+    // to the learner's subtopic instead of trying to repair an invalid entry.
+    if (immutableLessonExists) {
+      return { value: generated, cacheHit: false, cacheWarning: 'Existing lesson cache could not be replaced.' };
+    }
     const entry: CacheEntry<T> = {
       id,
       kind: options.kind,
@@ -130,35 +141,38 @@ export async function generateWithContentCache<T>(
       await setDoc(cacheRef, { ...entry, createdAt: serverTimestamp() });
       return { value: generated, cacheHit: false };
     } catch (writeError) {
-      try {
-        const snapshot = await getDoc(cacheRef);
-        if (snapshot.exists()) {
-          const cached = readCacheEntry(snapshot.data(), options, id);
-          if (cached !== null) return { value: cached, cacheHit: true };
+      // A forced refresh must never substitute an older lesson for the new response.
+      if (!options.forceRegenerate || !['topic-content', 'topic-resources'].includes(options.kind)) {
+        try {
+          const snapshot = await getDoc(cacheRef);
+          if (snapshot.exists()) {
+            const cached = readCacheEntry(snapshot.data(), options, id);
+            if (cached !== null) return { value: cached, cacheHit: true };
+          }
+        } catch (readError) {
+          cacheReadError = readError;
         }
-      } catch (readError) {
-        cacheReadError = readError;
       }
 
-    const getSafeErrorCode = (error: unknown): string | null => {
-      if (typeof error === 'object' && error !== null && 'code' in error) {
-        const code = (error as { code?: unknown }).code;
-        return typeof code === 'string' ? code : null;
-      }
-      return null;
-    };
-    console.warn(JSON.stringify({
-      event: 'generated_content_cache_write_failed',
-      kind: options.kind,
-      scope: options.scope,
-      writeErrorCode: getSafeErrorCode(writeError),
-      readErrorCode: cacheReadError ? getSafeErrorCode(cacheReadError) : null,
-    }));
-    return {
-      value: generated,
-      cacheHit: false,
-      cacheWarning: 'This result was generated but could not be saved for future reuse.',
-    };
+      const getSafeErrorCode = (error: unknown): string | null => {
+        if (typeof error === 'object' && error !== null && 'code' in error) {
+          const code = (error as { code?: unknown }).code;
+          return typeof code === 'string' ? code : null;
+        }
+        return null;
+      };
+      console.warn(JSON.stringify({
+        event: 'generated_content_cache_write_failed',
+        kind: options.kind,
+        scope: options.scope,
+        writeErrorCode: getSafeErrorCode(writeError),
+        readErrorCode: cacheReadError ? getSafeErrorCode(cacheReadError) : null,
+      }));
+      return {
+        value: generated,
+        cacheHit: false,
+        cacheWarning: 'This result was generated but could not be saved for future reuse.',
+      };
     }
   });
 }
