@@ -23,6 +23,7 @@ export interface GroqFallbackOptions<T> {
   jsonResponse: boolean;
   allowEmptyResponse?: boolean;
   parse: (raw: string, finishReason?: string) => T;
+  isRetryableParseError?: (error: unknown) => boolean;
 }
 
 export interface AiProviderServiceOptions {
@@ -122,6 +123,9 @@ export class AiProviderService {
         return { value, attempts: geminiAttempts, provider: 'gemini' };
       } catch (error) {
         const status = getStatus(error);
+        const isRetryableValidationError = Boolean(
+          groqOptions?.isRetryableParseError?.(error),
+        );
         const isGeminiServerRetry =
           status === 500 ||
           status === 502 ||
@@ -129,12 +133,16 @@ export class AiProviderService {
           status === 504 ||
           status === 408 ||
           isNetworkOrTimeoutError(error);
-        if (isGeminiServerRetry && attempt < maxGeminiRetries) {
+        if (
+          (isGeminiServerRetry || isRetryableValidationError) &&
+          attempt < maxGeminiRetries
+        ) {
           const backoffMs = Math.min(250 * 2 ** attempt + Math.floor(Math.random() * 150), 2000);
           await new Promise((resolve) => setTimeout(resolve, backoffMs));
           continue;
         }
-        if (!groqOptions || !isEligibleForGroqFallback(error)) {
+        if (!groqOptions || (!isRetryableValidationError && !isEligibleForGroqFallback(error))) {
+          if (isRetryableValidationError) throw error;
           throw new AiProviderRetryError(geminiAttempts, error, 'gemini');
         }
 
@@ -142,14 +150,17 @@ export class AiProviderService {
         if (!groqClient) {
           this.log('[AI] Groq fallback unavailable: GROQ_API_KEY is missing');
           this.log('[AI] All providers unavailable');
+          if (isRetryableValidationError) throw error;
           throw new AiProviderRetryError(geminiAttempts, error, 'gemini');
         }
 
-        const reason = status === 429
-          ? 'Gemini rate limit exceeded'
-          : getStatus(error)
-            ? `Gemini HTTP ${getStatus(error)}`
-            : 'Gemini temporary failure';
+        const reason = isRetryableValidationError
+          ? 'Gemini lesson failed quality validation'
+          : status === 429
+            ? 'Gemini rate limit exceeded'
+            : getStatus(error)
+              ? `Gemini HTTP ${getStatus(error)}`
+              : 'Gemini temporary failure';
         this.log(`[AI] Gemini quota or temporary failure (${reason}), switching to Groq`);
 
         try {
@@ -173,6 +184,9 @@ export class AiProviderService {
           return { value, attempts: geminiAttempts, provider: 'groq' };
         } catch (groqError) {
           this.log('[AI] All providers unavailable');
+          if (groqOptions.isRetryableParseError?.(groqError)) {
+            throw groqError;
+          }
           throw new AiProviderRetryError(geminiAttempts, groqError, 'groq');
         }
       }

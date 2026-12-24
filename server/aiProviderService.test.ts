@@ -142,6 +142,35 @@ test('Malformed Groq JSON does not retry Gemini', async () => {
   );
 });
 
+test('Retryable Gemini quality failures retry and can fall back to Groq', async () => {
+  class ContentQualityError extends Error {
+    constructor() {
+      super('quality failed');
+      this.name = 'TopicContentQualityError';
+    }
+  }
+  let geminiCalls = 0;
+  const service = new AiProviderService({
+    groqApiKey: 'test-key',
+    groqClient: groqMock('{"answer":"groq"}'),
+    timeoutMs: 1000,
+  });
+  const result = await service.execute(
+    async () => {
+      geminiCalls += 1;
+      throw new ContentQualityError();
+    },
+    {
+      ...fallback,
+      isRetryableParseError: (error) =>
+        error instanceof Error && error.name === 'TopicContentQualityError',
+    },
+    1,
+  );
+  assert.equal(geminiCalls, 2);
+  assert.equal(result.provider, 'groq');
+});
+
 test('Invalid input, auth, safety, and unsupported PDF stay on Gemini or no-fallback behavior', () => {
   assert.equal(isEligibleForGroqFallback(providerError(400, 'invalid request')), false);
   assert.equal(isEligibleForGroqFallback(providerError(401, 'authentication failed')), false);

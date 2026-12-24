@@ -1022,16 +1022,19 @@ STRICT EXTRACTION RULES:
             responseSchema,
           },
         });
-        return { raw: response.text, finish: response.candidates?.[0]?.finishReason?.toString() };
+        const raw = response.text;
+        const finish = response.candidates?.[0]?.finishReason?.toString();
+        return parseTopicResponse({ raw, finish }, 'gemini', context);
       }, {
         systemInstruction: TOPIC_CONTENT_SYSTEM_INSTRUCTION,
         prompt: withTopicSchema(prompt, responseSchema),
         jsonResponse: true,
         allowEmptyResponse: true,
-        parse: (raw, finish) => ({ raw, finish }),
+        parse: (raw, finish) => parseTopicResponse({ raw, finish }, 'groq', context),
+        isRetryableParseError: (error) => error instanceof TopicContentQualityError,
       });
       (res as Response & { __aiAttempts?: number }).__aiAttempts = content.attempts;
-      res.json(parseTopicResponse(content.value, content.provider, context));
+      res.json(content.value);
     } catch (err) {
       if (err instanceof AiProviderRetryError) {
         (res as Response & { __aiAttempts?: number }).__aiAttempts = err.attempts;
