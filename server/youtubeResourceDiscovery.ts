@@ -323,7 +323,7 @@ async function cachedVideos(
   return request;
 }
 
-export async function discoverYouTubeResources(input: {
+interface YouTubeDiscoveryInput {
   subjectOrSkill: string;
   topicTitle: string;
   subtopicTitle?: string;
@@ -332,7 +332,12 @@ export async function discoverYouTubeResources(input: {
   preferredLanguage?: string;
   skillLevel?: string;
   forceRefresh?: boolean;
-}): Promise<DiscoveredYouTubeResource[]> {
+}
+
+async function discoverYouTubeResourcesInternal(
+  input: YouTubeDiscoveryInput,
+  includeKeyConcept: boolean,
+): Promise<DiscoveredYouTubeResource[]> {
   const apiKey = process.env.YOUTUBE_DATA_API_KEY?.trim();
   if (!apiKey) throw new YouTubeDiscoveryUnavailableError();
 
@@ -345,16 +350,17 @@ export async function discoverYouTubeResources(input: {
     ...((input.coveredConcepts || []).filter((item) => item.trim())),
     ...((input.learningObjectives || []).filter((item) => item.trim())),
   ])).slice(0, 12);
-  const queryConcepts = Array.from(new Set(
-    (input.coveredConcepts || []).filter((item) => item.trim()),
-  )).slice(0, 1);
+  const queryConcept = includeKeyConcept
+    ? Array.from(new Set((input.coveredConcepts || []).filter((item) => item.trim())))[0]
+    : undefined;
   const searchPhrases = [
     ...[subject, topic, subtopic]
       .filter((value): value is string => Boolean(value?.trim()))
       .map((value) => quoteSearchPhrase(value, 70)),
-    ...queryConcepts.map((concept) => quoteSearchPhrase(concept, 50)),
   ];
-  const queryParts = [...new Set(searchPhrases), 'tutorial'];
+  if (queryConcept) searchPhrases.push(quoteSearchPhrase(queryConcept, 50));
+  const queryParts = [...new Set(searchPhrases)];
+  queryParts.push('tutorial');
   if (language && language.toLocaleLowerCase() !== 'english') {
     queryParts.push(quoteSearchPhrase(language, 40));
   }
@@ -420,7 +426,7 @@ export async function discoverYouTubeResources(input: {
       const subjectCoverage = keywordCoverage(subjectWords, metadataTokens);
       const topicRelevance = Math.round(
         (subtopic
-          ? targetCoverage * 50 + topicCoverage * 30 + subjectCoverage * 20
+          ? targetCoverage * 60 + topicCoverage * 40
           : targetCoverage * 80 + subjectCoverage * 20),
       );
       relevanceScores.push(topicRelevance);
@@ -554,8 +560,27 @@ export async function discoverYouTubeResources(input: {
     qualifiedCandidateCount: candidates.length,
     selectedCount: recommendations.length,
   }));
+  if (recommendations.length === 0 && queryConcept) {
+    console.info(JSON.stringify({
+      event: 'youtube_search_retry',
+      strategy: 'without_key_concept_terms',
+      relevanceLanguage: relevanceLanguage || null,
+    }));
+    return discoverYouTubeResourcesInternal(input, false);
+  }
   if (recommendations.length === 0 && prefersHindiLanguage) {
-    return discoverYouTubeResources({ ...input, preferredLanguage: 'English' });
+    console.info(JSON.stringify({
+      event: 'youtube_search_retry',
+      strategy: 'english_language_fallback',
+      relevanceLanguage: relevanceLanguage || null,
+    }));
+    return discoverYouTubeResourcesInternal({ ...input, preferredLanguage: 'English' }, false);
   }
   return recommendations;
+}
+
+export function discoverYouTubeResources(
+  input: YouTubeDiscoveryInput,
+): Promise<DiscoveredYouTubeResource[]> {
+  return discoverYouTubeResourcesInternal(input, true);
 }

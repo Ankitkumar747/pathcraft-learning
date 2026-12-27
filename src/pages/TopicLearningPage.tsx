@@ -30,6 +30,7 @@ import { selectLessonResources } from '../services/resourcePersistencePolicy';
 import { lessonSaveNotice } from '../services/contentCachePolicy';
 import { apiClient } from '../services/apiClient';
 import { TOPIC_CONTENT_VERSION } from '../constants/studyContent';
+import { YOUTUBE_RECOMMENDATION_VERSION } from '../constants/youtubeRecommendations';
 import { isQualityTopicContent } from '../utils/topicContentQuality';
 import { getPrebuiltSubtopicResources } from '../data/prebuiltRoadmaps';
 import {
@@ -574,6 +575,7 @@ export function TopicLearningPage() {
           ...conceptSections.map((section) => section.title).filter(hasLessonText),
           ...practicalExamples.map((example) => example.title).filter(hasLessonText),
         ],
+        forceRefresh: true,
       });
       if (generated.length > 0) {
         setResources((previous) => {
@@ -614,9 +616,7 @@ export function TopicLearningPage() {
           ...practicalExamples.map((example) => example.title).filter(hasLessonText),
         ],
       });
-      if (generated.length > 0) {
-        setResources(generated);
-      }
+      setResources(generated);
     } catch {
       setResourceError('REFRESH_FAILED');
     } finally {
@@ -830,6 +830,7 @@ export function TopicLearningPage() {
           ...conceptSections.map((section) => section.title).filter(hasLessonText),
           ...practicalExamples.map((example) => example.title).filter(hasLessonText),
         ],
+        forceRefresh: true,
       });
       if (generated.length > 0) {
         const existingUrls = new Set(
@@ -878,8 +879,13 @@ export function TopicLearningPage() {
       'verificationDetail' in res && typeof res.verificationDetail === 'string'
         ? res.verificationDetail
         : '';
+    const metadataMatched =
+      verificationDetail === 'metadata_matched' ||
+      (res.resourceType === 'youtube' &&
+        res.verificationStatus === 'verified' &&
+        res.recommendationVersion === YOUTUBE_RECOMMENDATION_VERSION);
     const verificationLabel =
-      verificationDetail === 'metadata_matched'
+      metadataMatched
         ? 'Metadata matched'
         : res.verificationStatus === 'verified'
         ? 'Availability checked'
@@ -917,14 +923,16 @@ export function TopicLearningPage() {
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
               <span className="font-medium text-zinc-700 dark:text-zinc-300">
                 {res.resourceType === 'youtube'
-                  ? res.channelTitle || 'YouTube'
+                  ? res.channelTitle || res.platform || 'YouTube'
                   : res.platform}
               </span>
               <span aria-hidden="true">·</span>
               <span
                 title={
                   res.verificationStatus === 'verified'
-                    ? 'Only HTTP reachability was checked. Educational accuracy and quality were not assessed.'
+                    ? metadataMatched
+                      ? 'YouTube confirms this video is public and embeddable. Educational accuracy and quality were not assessed.'
+                      : 'Only HTTP reachability was checked. Educational accuracy and quality were not assessed.'
                     : undefined
                 }
               >

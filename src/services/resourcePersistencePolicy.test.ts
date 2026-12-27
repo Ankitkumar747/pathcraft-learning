@@ -210,6 +210,37 @@ test('successful empty video refresh removes only videos for the active subtopic
   assert.deepEqual(result.map((item) => item.id), ['other-video', 'topic-video', 'docs']);
 });
 
+test('empty results cool down automatic requests but expire and allow manual refresh', async (t) => {
+  const policy = createResourcePersistencePolicy();
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  let generationCalls = 0;
+  const options = {
+    key: 'empty-result-cooldown',
+    lookup: async () => [],
+    generate: async () => {
+      generationCalls += 1;
+      return [];
+    },
+    persist: async (items: LearningResource[]) => items,
+    replaceVideoResources: true,
+    replaceVideoSubtopicId: 'subtopic-1',
+  };
+
+  await policy.load(options);
+  await policy.load(options);
+  assert.equal(generationCalls, 1);
+
+  now += 60_001;
+  await policy.load(options);
+  assert.equal(generationCalls, 2);
+
+  await policy.findNew(options);
+  assert.equal(generationCalls, 3);
+  await policy.load(options);
+  assert.equal(generationCalls, 3);
+});
+
 test('lecture cards reject search placeholders and canonicalize duplicate URL variants', () => {
   const fallback = { ...resource('fallback', 'https://www.youtube.com/results?search_query=test'), resourceType: 'youtube' as const };
   const video = { ...resource('video', 'https://www.youtube.com/watch?v=AbCd1234567&t=20'), resourceType: 'youtube' as const, verificationStatus: 'verified' as const };

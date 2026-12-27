@@ -59,14 +59,17 @@ export interface ResourcePersistencePolicyOptions {
   generate: (videosOnly?: boolean) => Promise<LearningResource[]>;
   persist: (resources: LearningResource[]) => Promise<LearningResource[]>;
   key: string;
+  bypassEmptyResultCache?: boolean;
   replaceVideoResources?: boolean;
   replaceVideoSubtopicId?: string;
 }
 
+const EMPTY_RESULT_COOLDOWN_MS = 60_000;
+
 export function createResourcePersistencePolicy() {
   const loadInProgress = new Map<string, Promise<LearningResource[]>>();
-
   const failedAutomaticLoads = new Set<string>();
+  const emptyResultUntil = new Map<string, number>();
 
   return {
     async load(options: ResourcePersistencePolicyOptions): Promise<LearningResource[]> {
@@ -87,10 +90,18 @@ export function createResourcePersistencePolicy() {
         const needsVideos = existing.length > 0 && options.needsLectures?.(existing) === true;
         // Saved resources are authoritative unless a verified video recommendation is missing.
         if (existing.length > 0 && !needsVideos) return existing;
+        if (options.bypassEmptyResultCache) emptyResultUntil.delete(options.key);
+        const cooldownUntil = emptyResultUntil.get(options.key) || 0;
+        if (cooldownUntil > Date.now()) return existing;
+        if (cooldownUntil) emptyResultUntil.delete(options.key);
 
         try {
           const generated = await options.generate(needsVideos);
-          if (generated.length === 0) return existing;
+          if (generated.length === 0) {
+            emptyResultUntil.set(options.key, Date.now() + EMPTY_RESULT_COOLDOWN_MS);
+            return existing;
+          }
+          emptyResultUntil.delete(options.key);
           const persisted = await options.persist(generated);
           return mergeResources(mergeResources(generated, persisted), existing);
         } catch (error) {
@@ -110,6 +121,7 @@ export function createResourcePersistencePolicy() {
     async findNew(options: ResourcePersistencePolicyOptions): Promise<LearningResource[]> {
       const existingRequest = loadInProgress.get(options.key);
       if (existingRequest) return existingRequest;
+      emptyResultUntil.delete(options.key);
 
       const request = (async () => {
         let existing: LearningResource[];
@@ -120,12 +132,14 @@ export function createResourcePersistencePolicy() {
         }
         const generated = await options.generate();
         if (generated.length === 0) {
+          emptyResultUntil.set(options.key, Date.now() + EMPTY_RESULT_COOLDOWN_MS);
           if (!options.replaceVideoResources || !options.replaceVideoSubtopicId) return existing;
           failedAutomaticLoads.delete(options.key);
           return existing.filter((resource) =>
             resource.resourceType !== 'youtube' ||
             resource.subtopicId !== options.replaceVideoSubtopicId);
         }
+        emptyResultUntil.delete(options.key);
         const persisted = await options.persist(generated);
         failedAutomaticLoads.delete(options.key);
         const replacedSubtopicIds = new Set(generated

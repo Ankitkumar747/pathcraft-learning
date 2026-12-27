@@ -23,7 +23,7 @@ test('search uses the parent, subtopic and language, batches unique IDs and cach
     topicTitle: 'C# Variables',
     subtopicTitle: 'Scope',
     preferredLanguage: 'Hindi',
-    coveredConcepts: ['Scope'],
+    coveredConcepts: ['Scope', 'variable lifetime'],
     learningObjectives: ['Explain lexical scope in nested functions'],
   };
   const calls: URL[] = [];
@@ -63,18 +63,20 @@ test('search uses the parent, subtopic and language, batches unique IDs and cach
   assert.deepEqual(first.map((v) => v.url), [
     'https://www.youtube.com/watch?v=AbCd1234567',
     'https://www.youtube.com/watch?v=longcourse2',
+    'https://www.youtube.com/watch?v=longcourse1',
   ]);
   assert.equal(calls[0].searchParams.get('relevanceLanguage'), 'hi');
   const searchQuery = calls[0].searchParams.get('q')!;
   assert.ok(searchQuery.indexOf('".NET"') < searchQuery.indexOf('"C# Variables"'));
   assert.ok(searchQuery.indexOf('"C# Variables"') < searchQuery.indexOf('"Scope"'));
+  assert.equal(searchQuery.includes('"variable lifetime"'), false);
   assert.equal(searchQuery.includes('"Explain lexical scope in nested functions"'), false);
   assert.match(searchQuery, /-shorts.*-salary.*-career/);
   assert.equal(calls[0].searchParams.get('maxResults'), '30');
   assert.equal(calls[0].searchParams.get('order'), 'relevance');
   assert.equal(calls[0].searchParams.has('key'), false);
   assert.equal(calls[1].searchParams.get('id')!.split(',').length, 11);
-  const again = await discoverYouTubeResources({ ...input, coveredConcepts: ['Scope'] });
+  const again = await discoverYouTubeResources(input);
   assert.deepEqual(again[0].coveredConcepts, ['Scope']);
   assert.equal(calls.length, 2);
   const english = await discoverYouTubeResources({ ...input, preferredLanguage: 'English' });
@@ -208,6 +210,95 @@ test('accepts partial objective coverage but rejects candidates below the releva
   assert.equal(results[0].viewCount, undefined);
   assert.equal(results[0].likeCount, undefined);
   assert.equal(results[0].commentCount, undefined);
+});
+
+test('accepts a focused lesson when its title uses common wording for the subtopic', async (t) => {
+  const original = process.env.YOUTUBE_DATA_API_KEY;
+  t.after(() => {
+    if (original === undefined) delete process.env.YOUTUBE_DATA_API_KEY;
+    else process.env.YOUTUBE_DATA_API_KEY = original;
+  });
+  process.env.YOUTUBE_DATA_API_KEY = 'mock-key';
+  const video = {
+    id: 'c1b2c3d4e5f',
+    snippet: {
+      title: 'Data Structures Intro',
+      description: 'A detailed lesson about data structures.',
+      channelTitle: 'Neso Academy',
+      defaultAudioLanguage: 'en',
+    },
+    contentDetails: { duration: 'PT18M' },
+    status: { privacyStatus: 'public', embeddable: true, uploadStatus: 'processed' },
+  };
+  t.mock.method(globalThis, 'fetch', async (url: URL) =>
+    Response.json({ items: url.pathname.endsWith('/search')
+      ? [{ id: { videoId: video.id } }] : [video] }));
+
+  const results = await discoverYouTubeResources({
+    subjectOrSkill: 'Computer Science',
+    topicTitle: 'Data Structures',
+    subtopicTitle: 'Introduction to Data Structures',
+    preferredLanguage: 'English',
+  });
+
+  assert.equal(results.length, 1);
+  assert.equal(results[0].title, 'Data Structures Intro');
+});
+
+test('retries without key-concept terms when a precise query has no qualifying videos', async (t) => {
+  const original = process.env.YOUTUBE_DATA_API_KEY;
+  t.after(() => {
+    if (original === undefined) delete process.env.YOUTUBE_DATA_API_KEY;
+    else process.env.YOUTUBE_DATA_API_KEY = original;
+  });
+  process.env.YOUTUBE_DATA_API_KEY = 'mock-key';
+  const unrelated = {
+    id: 'd1b2c3d4e5f',
+    snippet: {
+      title: 'Python career advice',
+      description: 'Tips for getting your first job.',
+      channelTitle: 'Career Channel',
+      defaultAudioLanguage: 'en',
+    },
+    contentDetails: { duration: 'PT12M' },
+    status: { privacyStatus: 'public', embeddable: true, uploadStatus: 'processed' },
+  };
+  const relevant = {
+    id: 'd2b2c3d4e5f',
+    snippet: {
+      title: 'C# Arithmetic and Logical Operators Tutorial',
+      description: 'C# syntax and variables with detailed examples.',
+      channelTitle: 'Neso Academy',
+      defaultAudioLanguage: 'en',
+    },
+    contentDetails: { duration: 'PT18M' },
+    status: { privacyStatus: 'public', embeddable: true, uploadStatus: 'processed' },
+  };
+  const queries: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    if (url.pathname.endsWith('/search')) {
+      const query = url.searchParams.get('q') || '';
+      queries.push(query);
+      const item = query.includes('"modulus operator"') ? unrelated : relevant;
+      return Response.json({ items: [{ id: { videoId: item.id } }] });
+    }
+    const id = url.searchParams.get('id');
+    return Response.json({ items: [unrelated, relevant].filter((item) => item.id === id) });
+  });
+
+  const results = await discoverYouTubeResources({
+    subjectOrSkill: '.NET',
+    topicTitle: 'C# Syntax and Variables',
+    subtopicTitle: 'Arithmetic and logical operators',
+    coveredConcepts: ['modulus operator', 'arithmetic operators', 'logical operators'],
+    preferredLanguage: 'English',
+  });
+
+  assert.equal(results.length, 1);
+  assert.equal(results[0].title, relevant.snippet.title);
+  assert.equal(queries.length, 2);
+  assert.ok(queries[0].includes('"modulus operator"'));
+  assert.equal(queries[1].includes('modulus operator'), false);
 });
 
 test('falls back to relevant English videos when Hindi results do not qualify and reuses cached responses', async (t) => {

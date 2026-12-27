@@ -162,6 +162,7 @@ const resourcePersistencePolicy = createResourcePersistencePolicy();
 export async function getOrGenerateResources(options: ResourceGenerationOptions): Promise<LearningResource[]> {
   return resourcePersistencePolicy.load({
     key: getResourceCacheKey(options),
+    bypassEmptyResultCache: options.forceRefresh === true || options.forceRegenerate === true,
     lookup: () => getCachedResources(options),
     needsLectures: (stored) => !selectLessonResources(stored).some(verifiedLectureUrl),
     generate: (videosOnly) => generateAndPersistResources({ ...options, videosOnly }),
