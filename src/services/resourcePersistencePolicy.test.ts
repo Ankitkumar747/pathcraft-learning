@@ -161,7 +161,10 @@ test('failed manual regeneration preserves existing resources', async () => {
 test('manual video refresh replaces old videos and preserves documentation', async () => {
   const policy = createResourcePersistencePolicy();
   const existing = [
-    resource('old-video', 'https://www.youtube.com/watch?v=OldVideo123'),
+    {
+      ...resource('old-video', 'https://www.youtube.com/watch?v=OldVideo123'),
+      resourceType: 'youtube' as const,
+    },
     {
       ...resource('topic-video', 'https://www.youtube.com/watch?v=TopicVideo1'),
       subtopicId: undefined,
