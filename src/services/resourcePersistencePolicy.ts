@@ -27,9 +27,12 @@ export function selectLessonResources(resources: LearningResource[]): LearningRe
 // generated-content cache and the in-memory result, not in this document.
 export function resourceDocument(resource: LearningResource) {
   const { id, userId, roadmapId, topicId, subtopicId, title, resourceType, platform, url,
-    relevantTopic, description, verificationStatus, isCatalogItem, createdAt, updatedAt } = resource;
+    relevantTopic, description, verificationStatus, isCatalogItem, recommendationVersion,
+    youtubeDataExpiresAt, createdAt, updatedAt } = resource;
   return { id, userId, roadmapId, topicId, ...(subtopicId ? { subtopicId } : {}),
     title, resourceType, platform, url, relevantTopic, description, verificationStatus,
+    ...(recommendationVersion ? { recommendationVersion } : {}),
+    ...(youtubeDataExpiresAt ? { youtubeDataExpiresAt } : {}),
     isCatalogItem, createdAt, updatedAt };
 }
 
@@ -57,6 +60,7 @@ export interface ResourcePersistencePolicyOptions {
   persist: (resources: LearningResource[]) => Promise<LearningResource[]>;
   key: string;
   replaceVideoResources?: boolean;
+  replaceVideoSubtopicId?: string;
 }
 
 export function createResourcePersistencePolicy() {
@@ -80,12 +84,12 @@ export function createResourcePersistencePolicy() {
         } catch {
           throw new Error('CACHE_READ_FAILED');
         }
-        // Saved resources are authoritative. Automatic reloads must not generate or
-        // rediscover the same lesson materials again.
-        if (existing.length > 0) return existing;
+        const needsVideos = existing.length > 0 && options.needsLectures?.(existing) === true;
+        // Saved resources are authoritative unless a verified video recommendation is missing.
+        if (existing.length > 0 && !needsVideos) return existing;
 
         try {
-          const generated = await options.generate();
+          const generated = await options.generate(needsVideos);
           if (generated.length === 0) return existing;
           const persisted = await options.persist(generated);
           return mergeResources(mergeResources(generated, persisted), existing);
@@ -115,7 +119,13 @@ export function createResourcePersistencePolicy() {
           throw new Error('CACHE_READ_FAILED');
         }
         const generated = await options.generate();
-        if (generated.length === 0) return existing;
+        if (generated.length === 0) {
+          if (!options.replaceVideoResources || !options.replaceVideoSubtopicId) return existing;
+          failedAutomaticLoads.delete(options.key);
+          return existing.filter((resource) =>
+            resource.resourceType !== 'youtube' ||
+            resource.subtopicId !== options.replaceVideoSubtopicId);
+        }
         const persisted = await options.persist(generated);
         failedAutomaticLoads.delete(options.key);
         const replacedSubtopicIds = new Set(generated

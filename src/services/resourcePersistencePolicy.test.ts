@@ -186,6 +186,27 @@ test('manual video refresh replaces old videos and preserves documentation', asy
   assert.deepEqual(result.map((item) => item.id), ['topic-video', 'docs', 'fresh-video']);
 });
 
+test('successful empty video refresh removes only videos for the active subtopic', async () => {
+  const policy = createResourcePersistencePolicy();
+  const existing = [
+    { ...resource('old-video', 'https://www.youtube.com/watch?v=OldVideo123'), resourceType: 'youtube' as const },
+    { ...resource('other-video', 'https://www.youtube.com/watch?v=OtherVideo1'), subtopicId: 'subtopic-2', resourceType: 'youtube' as const },
+    { ...resource('topic-video', 'https://www.youtube.com/watch?v=TopicVideo1'), subtopicId: undefined, resourceType: 'youtube' as const },
+    resource('docs'),
+  ];
+
+  const result = await policy.findNew({
+    key: 'empty-video-refresh',
+    lookup: async () => existing,
+    generate: async () => [],
+    persist: async (items) => items,
+    replaceVideoResources: true,
+    replaceVideoSubtopicId: 'subtopic-1',
+  });
+
+  assert.deepEqual(result.map((item) => item.id), ['other-video', 'topic-video', 'docs']);
+});
+
 test('lecture cards reject search placeholders and canonicalize duplicate URL variants', () => {
   const fallback = { ...resource('fallback', 'https://www.youtube.com/results?search_query=test'), resourceType: 'youtube' as const };
   const video = { ...resource('video', 'https://www.youtube.com/watch?v=AbCd1234567&t=20'), resourceType: 'youtube' as const, verificationStatus: 'verified' as const };

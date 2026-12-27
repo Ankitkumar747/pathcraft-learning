@@ -18,7 +18,13 @@ test('search uses the parent, subtopic and language, batches unique IDs and cach
     else process.env.YOUTUBE_DATA_API_KEY = original;
   });
   process.env.YOUTUBE_DATA_API_KEY = 'mock-key';
-  const input = { subjectOrSkill: '.NET', topicTitle: 'C# Variables', subtopicTitle: 'Scope', preferredLanguage: 'Hindi' };
+  const input = {
+    subjectOrSkill: '.NET',
+    topicTitle: 'C# Variables',
+    subtopicTitle: 'Scope',
+    preferredLanguage: 'Hindi',
+    coveredConcepts: ['Scope'],
+  };
   const calls: URL[] = [];
   const video = (
     id: string,
@@ -59,7 +65,7 @@ test('search uses the parent, subtopic and language, batches unique IDs and cach
   assert.ok(searchQuery.indexOf('".NET"') < searchQuery.indexOf('"C# Variables"'));
   assert.ok(searchQuery.indexOf('"C# Variables"') < searchQuery.indexOf('"Scope"'));
   assert.match(searchQuery, /-shorts.*-salary.*-career/);
-  assert.equal(calls[0].searchParams.get('maxResults'), '20');
+  assert.equal(calls[0].searchParams.get('maxResults'), '30');
   assert.equal(calls[0].searchParams.get('order'), 'relevance');
   assert.equal(calls[0].searchParams.has('key'), false);
   assert.equal(calls[1].searchParams.get('id')!.split(',').length, 11);
@@ -144,6 +150,57 @@ test('ranks relevant teaching videos above weaker channels and excludes career a
   assert.equal(results[0].title, "Newton's Laws of Motion - Step by Step Tutorial");
 });
 
+test('accepts partial objective coverage but rejects candidates below the relevance threshold', async (t) => {
+  const original = process.env.YOUTUBE_DATA_API_KEY;
+  t.after(() => {
+    if (original === undefined) delete process.env.YOUTUBE_DATA_API_KEY;
+    else process.env.YOUTUBE_DATA_API_KEY = original;
+  });
+  process.env.YOUTUBE_DATA_API_KEY = 'mock-key';
+  const items = [
+    {
+      id: 'b1b2c3d4e5f',
+      snippet: {
+        title: 'Binary Tree Traversal Explained',
+        description: 'Computer science lesson on data structures and inorder traversal.',
+        channelTitle: 'Unknown Channel',
+        defaultAudioLanguage: 'en',
+      },
+      contentDetails: { duration: 'PT14M' },
+      status: { privacyStatus: 'public', embeddable: true, uploadStatus: 'processed' },
+    },
+    {
+      id: 'b2b2c3d4e5f',
+      snippet: {
+        title: 'Binary Tree Traversal in Geography',
+        description: 'Topography and land forms.',
+        channelTitle: 'Unknown Channel',
+        defaultAudioLanguage: 'en',
+      },
+      contentDetails: { duration: 'PT12M' },
+      status: { privacyStatus: 'public', embeddable: true, uploadStatus: 'processed' },
+    },
+  ];
+  t.mock.method(globalThis, 'fetch', async (url: URL) =>
+    Response.json({ items: url.pathname.endsWith('/search')
+      ? items.map(({ id }) => ({ id: { videoId: id } })) : items }));
+
+  const results = await discoverYouTubeResources({
+    subjectOrSkill: 'Computer Science',
+    topicTitle: 'Data Structures',
+    subtopicTitle: 'Binary Tree Traversal',
+    coveredConcepts: ['inorder traversal', 'tree recursion', 'preorder traversal'],
+    preferredLanguage: 'English',
+  });
+
+  assert.equal(results.length, 1);
+  assert.deepEqual(results[0].coveredConcepts, ['inorder traversal']);
+  assert.deepEqual(results[0].missingConcepts, ['tree recursion', 'preorder traversal']);
+  assert.equal(results[0].viewCount, undefined);
+  assert.equal(results[0].likeCount, undefined);
+  assert.equal(results[0].commentCount, undefined);
+});
+
 test('missing credentials, network failures and quota exhaustion do not cause retries', async (t) => {
   const original = process.env.YOUTUBE_DATA_API_KEY;
   t.after(() => {
@@ -159,14 +216,20 @@ test('missing credentials, network failures and quota exhaustion do not cause re
     return Response.json({ error: { errors: [{ reason: 'quotaExceeded' }] } }, { status: 403 });
   });
   delete process.env.YOUTUBE_DATA_API_KEY;
-  assert.deepEqual(await discoverYouTubeResources(input), []);
+  await assert.rejects(discoverYouTubeResources(input), /temporarily unavailable/);
   assert.equal(calls, 0);
   process.env.YOUTUBE_DATA_API_KEY = 'secret';
-  assert.deepEqual(await discoverYouTubeResources(input), []);
-  assert.deepEqual(await discoverYouTubeResources(input), []);
+  await assert.rejects(discoverYouTubeResources(input), /temporarily unavailable/);
+  await assert.rejects(discoverYouTubeResources(input), /temporarily unavailable/);
   assert.equal(calls, 1);
-  await discoverYouTubeResources({ ...input, topicTitle: 'Joins' });
-  await discoverYouTubeResources({ ...input, topicTitle: 'Transactions' });
+  await assert.rejects(
+    discoverYouTubeResources({ ...input, topicTitle: 'Joins' }),
+    /temporarily unavailable/,
+  );
+  await assert.rejects(
+    discoverYouTubeResources({ ...input, topicTitle: 'Transactions' }),
+    /temporarily unavailable/,
+  );
   assert.equal(calls, 2);
   assert.doesNotMatch(logs.join(''), /secret/);
 });

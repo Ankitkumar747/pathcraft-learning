@@ -1,3 +1,5 @@
+import { YOUTUBE_RECOMMENDATION_VERSION } from '../src/constants/youtubeRecommendations';
+
 interface YouTubeSearchItem {
   id?: { videoId?: string };
 }
@@ -40,6 +42,14 @@ export interface DiscoveredYouTubeResource {
   publishedAt?: string;
   coveredConcepts?: string[];
   missingConcepts?: string[];
+  recommendationVersion?: string;
+}
+
+export class YouTubeDiscoveryUnavailableError extends Error {
+  constructor() {
+    super('YouTube recommendations are temporarily unavailable.');
+    this.name = 'YouTubeDiscoveryUnavailableError';
+  }
 }
 
 function readJson<T>(value: unknown): T | null {
@@ -109,8 +119,8 @@ function matchesWord(tokens: Set<string>, word: string): boolean {
     (word.endsWith('y') && tokens.has(`${word.slice(0, -1)}ies`));
 }
 
-function quoteSearchPhrase(value: string): string {
-  const phrase = value.replace(/["\\\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 110).trim();
+function quoteSearchPhrase(value: string, maxLength = 110): string {
+  const phrase = value.replace(/["\\\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLength).trim();
   return phrase ? `"${phrase}"` : '';
 }
 
@@ -119,12 +129,10 @@ function isExcludedVideo(title: string, description: string, duration: string | 
   const normalizedTitle = normalizeText(title);
   const normalizedDescription = normalizeText(description.slice(0, 2000));
   return durationSeconds === undefined ||
-    durationSeconds < 240 ||
-    /(?:#shorts\b|\bshorts\b)/i.test(title) ||
+    durationSeconds < 180 ||
+    /\bshorts\b/.test(`${normalizedTitle} ${normalizedDescription}`) ||
     /\b(?:salary|salaries|career|careers|placement|recruitment|resume|cv|interview)\b/.test(normalizedTitle) ||
-    /\b(?:salary|salaries|career advice|career guidance|job search|job market|placement|recruitment)\b/.test(
-      normalizedDescription,
-    );
+    /\b(?:salary|salaries|career|careers|career advice|career guidance|job search|job market|placement|recruitment)\b/.test(normalizedDescription);
 }
 
 export function getYouTubeLanguageCode(language: string | undefined): string | undefined {
@@ -156,28 +164,37 @@ export function getYouTubeLanguageCode(language: string | undefined): string | u
     Object.values(languages).includes(code) ? code : undefined;
 }
 
+const stopWords = new Set(['a', 'an', 'and', 'are', 'as', 'at', 'by', 'for', 'from', 'how', 'in', 'into', 'of', 'on', 'or', 'the', 'to', 'using', 'with']);
+
+function getKeywords(value: string): string[] {
+  return normalizeText(value).split(' ').filter((word) => word.length >= 2 && !stopWords.has(word));
+}
+
+function keywordCoverage(words: string[], tokens: Set<string>): number {
+  if (!words.length) return 0;
+  return words.filter((word) => matchesWord(tokens, word)).length / words.length;
+}
+
 function matchConcepts(concepts: string[], text: string): string[] {
-  const normalized = normalizeText(text);
+  const tokens = new Set(getKeywords(text));
   return concepts.filter((concept) => {
-    const key = normalizeText(concept);
-    if (!key) return false;
-    const words = key.split(' ').filter((word) => word.length >= 4);
-    return words.length > 0 && words.every((word) => normalized.includes(word));
+    const words = getKeywords(concept);
+    return words.length > 0 && words.every((word) => matchesWord(tokens, word));
   });
 }
 
 // Cache public metadata only. Rank separately for each learner's objectives.
-const searches = new Map<string, { expires: number; videos: YouTubeVideoItem[] }>();
-const pending = new Map<string, Promise<YouTubeVideoItem[]>>();
+const searches = new Map<string, { expires: number; videos: YouTubeVideoItem[] | null }>();
+const pending = new Map<string, Promise<YouTubeVideoItem[] | null>>();
 let cooldownUntil = 0;
 
-async function failed(response: Response): Promise<YouTubeVideoItem[]> {
+async function failed(response: Response): Promise<null> {
   const body = await response.json().catch(() => null);
   const quota = response.status === 429 ||
     ['quotaExceeded', 'dailyLimitExceeded', 'rateLimitExceeded'].includes(body?.error?.errors?.[0]?.reason);
   if (quota) cooldownUntil = Date.now() + 300_000;
   console.warn(JSON.stringify({ event: 'youtube_api_failed', status: response.status, quota }));
-  return [];
+  return null;
 }
 
 async function fetchVideos(query: string, relevanceLanguage: string | undefined, apiKey: string) {
@@ -186,7 +203,7 @@ async function fetchVideos(query: string, relevanceLanguage: string | undefined,
     searchUrl.searchParams.set('part', 'snippet');
     searchUrl.searchParams.set('type', 'video');
     searchUrl.searchParams.set('videoEmbeddable', 'true');
-    searchUrl.searchParams.set('maxResults', '20');
+    searchUrl.searchParams.set('maxResults', '30');
     searchUrl.searchParams.set('order', 'relevance');
     searchUrl.searchParams.set('q', query);
     searchUrl.searchParams.set('safeSearch', 'strict');
@@ -229,7 +246,7 @@ async function fetchVideos(query: string, relevanceLanguage: string | undefined,
     });
   } catch {
     console.warn(JSON.stringify({ event: 'youtube_discovery_unavailable' }));
-    return [];
+    return null;
   }
 }
 
@@ -238,19 +255,22 @@ async function cachedVideos(
   language: string | undefined,
   key: string,
   forceRefresh = false,
-) {
+): Promise<YouTubeVideoItem[] | null> {
   const id = JSON.stringify([normalizeText(query), language]);
   const cached = searches.get(id);
   const running = pending.get(id);
   if (running) return running;
   if (Date.now() < cooldownUntil) {
-    return cached && cached.expires > Date.now() ? cached.videos : [];
+    return cached && cached.expires > Date.now() ? cached.videos : null;
   }
   if (!forceRefresh && cached && cached.expires > Date.now()) return cached.videos;
   const request = fetchVideos(query, language, key).then((videos) => {
-    if (videos.length > 0 || !cached || cached.expires <= Date.now()) {
+    if (videos !== null) {
       if (searches.size >= 100) searches.delete(searches.keys().next().value!);
       searches.set(id, { expires: Date.now() + (videos.length ? 3_600_000 : 60_000), videos });
+    } else if (videos === null && (!cached || cached.expires <= Date.now())) {
+      if (searches.size >= 100) searches.delete(searches.keys().next().value!);
+      searches.set(id, { expires: Date.now() + 60_000, videos: null });
     }
     return videos;
   }).finally(() => pending.delete(id));
@@ -269,42 +289,44 @@ export async function discoverYouTubeResources(input: {
   forceRefresh?: boolean;
 }): Promise<DiscoveredYouTubeResource[]> {
   const apiKey = process.env.YOUTUBE_DATA_API_KEY?.trim();
-  if (!apiKey) return [];
+  if (!apiKey) throw new YouTubeDiscoveryUnavailableError();
 
   const subject = input.subjectOrSkill.trim();
   const subtopic = input.subtopicTitle?.trim();
   const topic = input.topicTitle.trim();
   const language = input.preferredLanguage?.trim() || 'English';
   const relevanceLanguage = getYouTubeLanguageCode(language);
-  const queryParts = [...new Set(
-    [subject, topic, subtopic]
+  const concepts = Array.from(new Set([
+    ...((input.coveredConcepts || []).filter((item) => item.trim())),
+    ...((input.learningObjectives || []).filter((item) => item.trim())),
+  ])).slice(0, 12);
+  const searchPhrases = [
+    ...[subject, topic, subtopic]
       .filter((value): value is string => Boolean(value?.trim()))
-      .map(quoteSearchPhrase),
-  ), 'tutorial'];
-  if (language && language.toLocaleLowerCase() !== 'english') queryParts.push(quoteSearchPhrase(language));
-  queryParts.push('-shorts', '-salary', '-career', '-jobs', '-interview', '-placement', '-recruitment');
+      .map((value) => quoteSearchPhrase(value, 70)),
+    ...concepts.slice(0, 3).map((concept) => quoteSearchPhrase(concept, 50)),
+  ];
+  const queryParts = [...new Set(searchPhrases), 'tutorial'];
+  if (language && language.toLocaleLowerCase() !== 'english') {
+    queryParts.push(quoteSearchPhrase(language, 40));
+  }
+  queryParts.push('-shorts', '-salary', '-career');
   const query = queryParts.filter(Boolean).join(' ');
 
   const videos = await cachedVideos(query, relevanceLanguage, apiKey, input.forceRefresh);
-  const concepts = Array.from(new Set([
-    ...((input.learningObjectives || []).filter((item) => item.trim())),
-    ...((input.coveredConcepts || []).filter((item) => item.trim())),
-  ])).slice(0, 12);
+  if (videos === null) throw new YouTubeDiscoveryUnavailableError();
   const target = subtopic || topic;
-  const targetKey = normalizeText(target);
-  const keywords = (text: string) => normalizeText(text).split(' ').filter((word) =>
-    word.length >= 2 &&
-    !/^(a|an|and|are|as|at|basics|by|for|from|how|in|introduction|of|on|or|the|to|using|with)$/.test(word),
-  );
-  const targetWords = keywords(target);
-  const parentWords = keywords(topic);
-  const subjectWords = keywords(subject);
-  const difficulty = normalizeText(input.skillLevel || '');
+  const targetWords = getKeywords(target);
+  const topicWords = getKeywords(topic);
+  const subjectWords = getKeywords(subject);
   const languageKey = normalizeText(language || '');
+  const acceptedLanguages = languageKey === 'hinglish'
+    ? ['hi', 'en']
+    : relevanceLanguage ? [relevanceLanguage] : [];
   const programmingLanguage = normalizeText(topic + ' ' + subject).split(' ')
     .find((word) => ['csharp', 'cpp', 'java', 'javascript', 'python', 'kotlin', 'rust', 'typescript'].includes(word));
 
-  const ranked = videos
+  const candidates = videos
     .filter((item): item is YouTubeVideoItem & { id: string } =>
       typeof item.id === 'string' &&
       item.status?.privacyStatus === 'public' && item.status.embeddable === true &&
@@ -320,14 +342,16 @@ export async function discoverYouTubeResources(input: {
       const normalizedTitle = normalizeText(title);
       const covered = matchConcepts(concepts, metadataText);
       const missing = concepts.filter((concept) => !covered.includes(concept));
-      const exactTargetMatch = targetKey.length > 0 &&
-        (' ' + normalizedTitle + ' ').includes(' ' + targetKey + ' ');
       const titleTokens = new Set(normalizedTitle.split(' '));
       const metadataTokens = new Set(normalizedMetadata.split(' '));
-      const targetTitleMatches = targetWords.filter((word) => matchesWord(titleTokens, word)).length;
-      const targetMetadataMatches = targetWords.filter((word) => matchesWord(metadataTokens, word)).length;
-      const parentMatches = parentWords.filter((word) => matchesWord(metadataTokens, word)).length;
-      const subjectMatches = subjectWords.filter((word) => matchesWord(metadataTokens, word)).length;
+      const targetCoverage = keywordCoverage(targetWords, titleTokens);
+      const topicCoverage = keywordCoverage(topicWords, metadataTokens);
+      const subjectCoverage = keywordCoverage(subjectWords, metadataTokens);
+      const topicRelevance = Math.round(
+        (subtopic
+          ? targetCoverage * 50 + topicCoverage * 30 + subjectCoverage * 20
+          : targetCoverage * 80 + subjectCoverage * 20),
+      );
       const audio = item.snippet?.defaultAudioLanguage?.toLowerCase().split('-')[0];
       const declared = audio && audio !== 'und' ? audio : undefined;
       const metadataLanguage = item.snippet?.defaultLanguage?.toLowerCase().split('-')[0];
@@ -336,68 +360,87 @@ export async function discoverYouTubeResources(input: {
         .map(getYouTubeLanguageCode).find(Boolean);
       const viewCount = toNumber(item.statistics?.viewCount);
       const likeCount = toNumber(item.statistics?.likeCount);
+      const commentCount = toNumber(item.statistics?.commentCount);
       const channel = normalizeText(item.snippet?.channelTitle || '');
       const establishedChannel = establishedEducationalChannels.some((name) => channel.includes(name));
       const institutionalChannel =
         /\b(university|academy|institute|college|education|lectures|courseware)\b/.test(channel);
+      const channelSubjectCoverage = keywordCoverage([...topicWords, ...subjectWords], new Set(channel.split(' ')));
+      const channelCredibility = establishedChannel
+        ? (channelSubjectCoverage > 0 ? 100 : 90)
+        : institutionalChannel
+          ? (channelSubjectCoverage > 0 ? 85 : 75)
+          : channelSubjectCoverage > 0
+            ? 60
+            : 35;
       const durationSeconds = parseDurationSeconds(item.contentDetails?.duration) || 0;
-      const teachingScore =
-        (/\b(tutorial|lecture|explained|walkthrough|step by step|how to)\b/.test(normalizedTitle) ? 16 : 0) +
-        (/\b(example|examples|exercise|exercises|hands on|practice|problem solving|demonstration)\b/.test(normalizedMetadata) ? 8 : 0) +
-        (/\b(in depth|deep dive|from scratch|complete guide)\b/.test(normalizedTitle) ? 6 : 0);
-      const channelScore = establishedChannel ? 26 : institutionalChannel ? 14 : 0;
-      const durationScore = durationSeconds <= 12 * 60 ? 8 :
-        durationSeconds <= 45 * 60 ? 20 :
-          durationSeconds <= 90 * 60 ? 13 :
-            durationSeconds <= 150 * 60 ? 5 : -8;
-      const viewScore = Math.min(6, Math.log10((viewCount || 0) + 1) * 1.5);
-      const likeScore = viewCount ? Math.min(4, ((likeCount || 0) / viewCount) * 100) : 0;
+      const broadTopic = /\b(complete|course|fundamentals|introduction|overview)\b/.test(normalizeText(target));
+      const preferredDurationMax = (broadTopic ? 60 : 45) * 60;
+      const durationScore = durationSeconds >= 8 * 60 && durationSeconds <= preferredDurationMax
+        ? 100
+        : durationSeconds >= 3 * 60 && durationSeconds < 8 * 60
+          ? Math.round(50 + (durationSeconds - 3 * 60) / (5 * 60) * 50)
+          : durationSeconds > preferredDurationMax && durationSeconds <= 60 * 60
+            ? 85
+            : durationSeconds <= 120 * 60
+              ? 60
+              : 35;
       const languageMatch = declared ? declared === relevanceLanguage :
         Boolean(languageKey && (normalizedMetadata.includes(languageKey) ||
           (relevanceLanguage && metadataLanguage === relevanceLanguage)));
-      const difficultyMatch =
-        difficulty && /(beginner|foundation|intro|basics)/.test(difficulty)
-          ? /beginner|foundation|intro|basics/.test(normalizedMetadata)
-          : difficulty && /(advanced|expert)/.test(difficulty)
-            ? /advanced|expert|deep dive/.test(normalizedMetadata)
-            : true;
-      const hasTargetMatch = targetWords.length === 0
-        ? parentMatches > 0 || subjectMatches > 0
-        : exactTargetMatch ||
-          (targetTitleMatches > 0 && targetMetadataMatches >= Math.min(2, targetWords.length));
-      const relevantContext = parentMatches > 0 || subjectMatches > 0;
       const conflictingLanguage = programmingLanguage &&
         !metadataTokens.has(programmingLanguage) &&
         /\b(csharp|cpp|java|javascript|python|kotlin|rust|typescript)\b/.test(normalizedTitle);
-      const rank =
-        (exactTargetMatch ? 70 : 0) +
-        targetTitleMatches * 28 +
-        Math.max(0, targetMetadataMatches - targetTitleMatches) * 6 +
-        parentMatches * 14 +
-        subjectMatches * 8 +
-        covered.length * 8 -
-        missing.length * 2 +
-        teachingScore +
-        channelScore +
-        durationScore +
-        (languageMatch ? 10 : 0) +
-        (difficultyMatch ? 6 : 0) +
-        viewScore +
-        likeScore;
       const knownLanguage = declared || titleLanguage;
-      const languageAllowed = !relevanceLanguage || (knownLanguage
-        ? knownLanguage === relevanceLanguage
-        : metadataLanguage === relevanceLanguage || normalizedMetadata.includes(languageKey));
-      const focused = !conflictingLanguage && hasTargetMatch && relevantContext;
-      const longLecture = durationSeconds > 60 * 60 ||
-        /\b(full course|complete course|crash course|bootcamp|full tutorial)\b/.test(normalizedTitle);
-      return { item, title, description, covered, missing, rank, focused, languageAllowed, longLecture };
+      const languageAllowed = acceptedLanguages.length === 0 || (knownLanguage
+        ? acceptedLanguages.includes(knownLanguage)
+        : acceptedLanguages.includes(metadataLanguage || '') || normalizedMetadata.includes(languageKey));
+      const conceptCoverage = concepts.length ? covered.length / concepts.length * 100 : 0;
+      const focused = !conflictingLanguage && topicRelevance >= 80 && languageAllowed;
+      return {
+        item,
+        title,
+        description,
+        covered,
+        missing,
+        topicRelevance,
+        channelCredibility,
+        conceptCoverage,
+        durationScore,
+        viewCount,
+        likeCount,
+        commentCount,
+        focused,
+      };
     })
-    .filter((entry) => entry.title && entry.focused && entry.languageAllowed)
-    .sort((left, right) => right.rank - left.rank);
+    .filter((entry) => entry.title && entry.focused);
 
-  const focusedLectures = ranked.filter((entry) => !entry.longLecture);
-  return (focusedLectures.length ? focusedLectures : ranked).slice(0, 3).map(({ item, title, description, covered, missing }) => ({
+  const selected: typeof candidates = [];
+  const uncoveredConcepts = new Set(concepts);
+  while (selected.length < 3) {
+    const next = candidates
+      .filter((candidate) => !selected.some((item) => item.item.id === candidate.item.id))
+      .map((candidate) => {
+        const newlyCovered = candidate.covered.filter((concept) => uncoveredConcepts.has(concept));
+        const conceptScore = uncoveredConcepts.size
+          ? newlyCovered.length / uncoveredConcepts.size * 100
+          : 0;
+        // Reweight content signals to 100; YouTube policy bars ranking scores derived from API statistics.
+        const weightedScore = (
+          candidate.topicRelevance * 50 +
+          candidate.channelCredibility * 25 +
+          conceptScore * 19 +
+          candidate.durationScore * 6
+        ) / 100;
+        return { candidate, weightedScore };
+      })
+      .sort((left, right) => right.weightedScore - left.weightedScore)[0]?.candidate;
+    if (!next) break;
+    selected.push(next);
+    for (const concept of next.covered) uncoveredConcepts.delete(concept);
+  }
+
+  return selected.map(({ item, title, description, covered, missing, viewCount, likeCount, commentCount }) => ({
     title,
     resourceType: 'youtube',
     platform: item.snippet?.channelTitle?.trim() || 'YouTube',
@@ -415,11 +458,12 @@ export async function discoverYouTubeResources(input: {
       item.snippet?.thumbnails?.default?.url,
     channelTitle: item.snippet?.channelTitle?.trim(),
     duration: parseDuration(item.contentDetails?.duration),
-    viewCount: toNumber(item.statistics?.viewCount),
-    likeCount: toNumber(item.statistics?.likeCount),
-    commentCount: toNumber(item.statistics?.commentCount),
+    viewCount,
+    likeCount,
+    commentCount,
     publishedAt: item.snippet?.publishedAt,
     coveredConcepts: covered,
     missingConcepts: missing,
+    recommendationVersion: YOUTUBE_RECOMMENDATION_VERSION,
   }));
 }

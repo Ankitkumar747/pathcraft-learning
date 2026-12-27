@@ -151,7 +151,7 @@ service cloud.firestore {
 
     function isValidLearningResource(data) {
       return data.keys().hasAll(['id', 'userId', 'title', 'resourceType', 'platform', 'url', 'relevantTopic', 'description', 'verificationStatus', 'isCatalogItem', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'userId', 'roadmapId', 'topicId', 'subtopicId', 'title', 'resourceType', 'platform', 'url', 'relevantTopic', 'description', 'verificationStatus', 'isCatalogItem', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'roadmapId', 'topicId', 'subtopicId', 'title', 'resourceType', 'platform', 'url', 'relevantTopic', 'description', 'verificationStatus', 'recommendationVersion', 'youtubeDataExpiresAt', 'isCatalogItem', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && isValidId(data.userId)
         && (!('roadmapId' in data) || (data.roadmapId is string && data.roadmapId.size() <= 128))
@@ -164,6 +164,10 @@ service cloud.firestore {
         && data.relevantTopic is string && data.relevantTopic.size() >= 1 && data.relevantTopic.size() <= 200
         && data.description is string && data.description.size() <= 600
         && data.verificationStatus in ['verified', 'ai_suggested', 'unable_to_verify']
+        && (!('recommendationVersion' in data) ||
+          (data.resourceType == 'youtube' && data.recommendationVersion is string && data.recommendationVersion.size() <= 60 && 'youtubeDataExpiresAt' in data))
+        && (!('youtubeDataExpiresAt' in data) ||
+          (data.resourceType == 'youtube' && data.isCatalogItem == false && data.youtubeDataExpiresAt is timestamp && data.youtubeDataExpiresAt > request.time && data.youtubeDataExpiresAt <= request.time + duration.value(30, 'd')))
         && data.isCatalogItem is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -286,7 +290,7 @@ service cloud.firestore {
 
     function isValidGeneratedContentCache(data, cacheId) {
       return data.keys().hasAll(['id', 'kind', 'scope', 'version', 'payload', 'createdAt'])
-        && data.keys().hasOnly(['id', 'kind', 'scope', 'version', 'createdBy', 'payload', 'createdAt'])
+        && data.keys().hasOnly(['id', 'kind', 'scope', 'version', 'createdBy', 'payload', 'createdAt', 'youtubeDataExpiresAt'])
         && data.id == cacheId
         && isValidId(data.id)
         && data.kind in ['skill-roadmap', 'topic-content', 'syllabus-extraction', 'topic-resources']
@@ -297,6 +301,15 @@ service cloud.firestore {
           (data.scope == 'private' && isValidId(data.createdBy))
         )
         && data.createdAt is timestamp
+        && (
+          (
+            data.kind == 'topic-resources'
+            && data.youtubeDataExpiresAt is timestamp
+            && data.youtubeDataExpiresAt > request.time
+            && data.youtubeDataExpiresAt <= request.time + duration.value(30, 'd')
+          ) ||
+          (data.kind != 'topic-resources' && !('youtubeDataExpiresAt' in data))
+        )
         && (
           (data.kind == 'skill-roadmap' && isValidSkillRoadmapCachePayload(data.payload)) ||
           (
@@ -632,7 +645,13 @@ service cloud.firestore {
           (existing().scope == 'private' && existing().createdBy == request.auth.uid) ||
           isAdmin()
         );
-      allow list: if false;
+      allow list: if isAuthenticatedUser()
+        && existing().kind == 'topic-resources'
+        && existing().createdAt <= request.time - duration.value(28, 'd')
+        && (
+          existing().scope == 'shared' ||
+          (existing().scope == 'private' && existing().createdBy == request.auth.uid)
+        );
       allow create: if isValidId(cacheId)
         && isAuthenticatedUser()
         && isValidGeneratedContentCache(incoming(), cacheId)
@@ -649,7 +668,22 @@ service cloud.firestore {
           )
         );
       allow update: if isValidId(cacheId) && isAdmin();
-      allow delete: if isValidId(cacheId) && isAdmin();
+      allow delete: if isValidId(cacheId)
+        && (
+          isAdmin() ||
+          (
+            isAuthenticatedUser()
+            && existing().kind == 'topic-resources'
+            && (
+              (existing().youtubeDataExpiresAt is timestamp && existing().youtubeDataExpiresAt <= request.time) ||
+              existing().createdAt <= request.time - duration.value(28, 'd')
+            )
+            && (
+              existing().scope == 'shared' ||
+              (existing().scope == 'private' && existing().createdBy == request.auth.uid)
+            )
+          )
+        );
     }
 
     match /studyPlanners/{userId} {

@@ -392,6 +392,7 @@ export const apiClient = {
         publishedAt?: string;
         coveredConcepts?: string[];
         missingConcepts?: string[];
+        recommendationVersion?: string;
       }>;
     }>('/api/ai/topic-resources', payload);
   },

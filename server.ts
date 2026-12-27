@@ -46,7 +46,10 @@ import { getTopicResponseSchema, withTopicSchema, parseTopicResponse, TopicConte
 import { SCHEMA_LIMITS } from './src/firebase/schemaConstants';
 import type { TopicContentContext } from './src/utils/topicContentQuality';
 import { directLectureUrl, isYouTubeUrl } from './src/utils/lectureLinks';
-import { discoverYouTubeResources } from './server/youtubeResourceDiscovery';
+import {
+  discoverYouTubeResources,
+  YouTubeDiscoveryUnavailableError,
+} from './server/youtubeResourceDiscovery';
 import { getPrebuiltSubtopicResources } from './src/data/prebuiltRoadmaps';
 import {
   describePrerequisiteIssue,
@@ -1126,16 +1129,22 @@ STRICT EXTRACTION RULES:
         ? coveredConcepts.map((item) => String(item).trim()).filter(Boolean).slice(0, 12)
         : [];
       const getVerifiedVideos = async (forceRefresh = false) => {
-        const discoveredVideos = await (dependencies.discoverVideos ?? discoverYouTubeResources)({
-          subjectOrSkill: String(subjectOrSkill || ''),
-          topicTitle,
-          subtopicTitle: cleanSubtopic,
-          learningObjectives: cleanObjectives,
-          coveredConcepts: cleanCoveredConcepts,
-          preferredLanguage: cleanPreferredLanguage,
-          skillLevel: cleanSkillLevel,
-          forceRefresh,
-        });
+        let discoveredVideos;
+        try {
+          discoveredVideos = await (dependencies.discoverVideos ?? discoverYouTubeResources)({
+            subjectOrSkill: String(subjectOrSkill || ''),
+            topicTitle,
+            subtopicTitle: cleanSubtopic,
+            learningObjectives: cleanObjectives,
+            coveredConcepts: cleanCoveredConcepts,
+            preferredLanguage: cleanPreferredLanguage,
+            skillLevel: cleanSkillLevel,
+            forceRefresh,
+          });
+        } catch (error) {
+          if (error instanceof YouTubeDiscoveryUnavailableError) return null;
+          throw error;
+        }
 
         const checkedVideos = await Promise.all(
           discoveredVideos.slice(0, 3).map(async (video) => {
@@ -1162,7 +1171,15 @@ STRICT EXTRACTION RULES:
       };
       // Backfill missing lectures without regenerating saved reading material.
       if (req.body.videosOnly === true) {
-        res.json({ resources: await getVerifiedVideos(req.body.forceRefresh === true) });
+        const videos = await getVerifiedVideos(req.body.forceRefresh === true);
+        if (videos === null) {
+          res.status(503).json({
+            error: 'YouTube recommendations are temporarily unavailable. Please retry.',
+            code: 'YOUTUBE_UNAVAILABLE',
+          });
+          return;
+        }
+        res.json({ resources: videos });
         return;
       }
       const scoreContext = typeof lastScore === 'number' ? `Latest assessment score: ${lastScore}%.` : '';
@@ -1340,7 +1357,7 @@ Never invent URLs or recommend broad homepages. Keep descriptions to 1 short sen
       );
       res.json({
         resources: [
-          ...await getVerifiedVideos(),
+          ...(await getVerifiedVideos() || []),
           ...checkedResources,
         ].slice(0, 6),
       });

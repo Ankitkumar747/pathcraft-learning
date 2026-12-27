@@ -7,6 +7,7 @@ import {
   getDoc,
   getDocs,
   query,
+  Timestamp,
   serverTimestamp,
   setDoc,
   type DocumentSnapshot,
@@ -22,6 +23,11 @@ import { generateSafeId, sanitizeString, SCHEMA_LIMITS } from '../firebase/schem
 import { TOPIC_CONTENT_VERSION } from '../constants/studyContent';
 import { deserializeTopicContentFromFirestore, serializeTopicContentForFirestore } from '../utils/topicContentSerialization';
 import { normalizeResourceUrl, resourceDocument } from './resourcePersistencePolicy';
+import {
+  YOUTUBE_API_DATA_EXPIRY_MS,
+  YOUTUBE_RECOMMENDATION_VERSION,
+} from '../constants/youtubeRecommendations';
+import { isCurrentYouTubeRecommendation } from '../utils/youtubeRecommendationPolicy';
 import { apiClient } from './apiClient';
 import {
   buildStarterSubtopicContent,
@@ -1049,9 +1055,28 @@ export async function getTopicResources(userId: string, topicId: string): Promis
   try {
     const q = query(collection(db, 'learningResources'), where('userId', '==', userId));
     const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => d.data() as LearningResource)
-      .filter((r) => r.topicId === topicId);
+    const resources = snap.docs.map((resourceDoc) => ({
+      ref: resourceDoc.ref,
+      resource: resourceDoc.data() as LearningResource,
+    }));
+    const expired = resources.filter(({ resource }) =>
+      !resource.isCatalogItem &&
+      resource.resourceType === 'youtube' &&
+      !isCurrentYouTubeRecommendation(resource),
+    );
+    for (let index = 0; index < expired.length; index += 450) {
+      const batch = writeBatch(db);
+      expired.slice(index, index + 450).forEach(({ ref: resourceRef }) => batch.delete(resourceRef));
+      await batch.commit();
+    }
+    return resources
+      .filter(({ resource }) =>
+        resource.topicId === topicId &&
+        (resource.isCatalogItem ||
+          resource.resourceType !== 'youtube' ||
+          isCurrentYouTubeRecommendation(resource)),
+      )
+      .map(({ resource }) => resource);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'learningResources');
   }
@@ -1081,6 +1106,7 @@ export async function saveTopicResources(params: {
     publishedAt?: string;
     coveredConcepts?: string[];
     missingConcepts?: string[];
+    recommendationVersion?: string;
   }>;
 }): Promise<LearningResource[]> {
   try {
@@ -1137,6 +1163,10 @@ export async function saveTopicResources(params: {
         description: sanitizeString(r.description || '', 600),
         verificationStatus: r.verificationStatus || 'ai_suggested',
         isCatalogItem: false,
+        ...(r.resourceType === 'youtube' ? {
+          recommendationVersion: r.recommendationVersion || YOUTUBE_RECOMMENDATION_VERSION,
+          youtubeDataExpiresAt: Timestamp.fromMillis(Date.now() + YOUTUBE_API_DATA_EXPIRY_MS),
+        } : {}),
         ...(r.verificationDetail ? { verificationDetail: r.verificationDetail } : {}),
         ...(r.thumbnailUrl ? { thumbnailUrl: sanitizeString(r.thumbnailUrl, 1000) } : {}),
         ...(r.channelTitle ? { channelTitle: sanitizeString(r.channelTitle, 200) } : {}),

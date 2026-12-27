@@ -234,6 +234,8 @@ export interface LearningResource {
   publishedAt?: string;
   coveredConcepts?: string[];
   missingConcepts?: string[];
+  recommendationVersion?: string;
+  youtubeDataExpiresAt?: unknown;
   isCatalogItem: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;

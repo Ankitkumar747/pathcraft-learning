@@ -1,7 +1,24 @@
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
 import { db } from '../firebase/firestore';
 import { deserializeTopicContentFromFirestore, serializeTopicContentForFirestore } from '../utils/topicContentSerialization';
 import { createCacheRequestDeduplicator } from './contentCachePolicy';
+import {
+  YOUTUBE_API_DATA_EXPIRY_MS,
+  YOUTUBE_API_DATA_RETENTION_MS,
+} from '../constants/youtubeRecommendations';
 
 export type GeneratedContentCacheKind = 'skill-roadmap' | 'topic-content' | 'syllabus-extraction' | 'topic-resources';
 export type GeneratedContentCacheScope = 'shared' | 'private';
@@ -13,6 +30,7 @@ interface GeneratedContentCacheOptions<T> {
   version: string;
   key: unknown;
   forceRegenerate?: boolean;
+  maxAgeMs?: number;
   isValidPayload: (value: unknown) => value is T;
   generate: () => Promise<T>;
 }
@@ -24,6 +42,10 @@ export interface GeneratedContentCacheResult<T> {
 }
 
 const cacheRequestDeduplicator = createCacheRequestDeduplicator();
+const expiredResourceCacheCleanupAt = new Map<string, number>();
+const expiredResourceCacheCleanupInProgress = new Map<string, Promise<void>>();
+const CACHE_CLEANUP_BATCH_SIZE = 450;
+const CACHE_CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 interface CacheEntry<T> {
   id: string;
@@ -31,6 +53,7 @@ interface CacheEntry<T> {
   scope: GeneratedContentCacheScope;
   version: string;
   createdBy?: string;
+  youtubeDataExpiresAt?: Timestamp;
   payload: T;
 }
 
@@ -49,6 +72,47 @@ function normalizeCacheKey(value: unknown): unknown {
     );
   }
   return value;
+}
+
+function timestampMillis(value: unknown): number | undefined {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value !== 'object' || value === null || !('toMillis' in value) ||
+      typeof value.toMillis !== 'function') return undefined;
+  const millis = value.toMillis();
+  return Number.isFinite(millis) ? millis : undefined;
+}
+
+async function cleanExpiredResourceCacheEntries(userId: string): Promise<void> {
+  const lastCleanup = expiredResourceCacheCleanupAt.get(userId) || 0;
+  if (Date.now() - lastCleanup < CACHE_CLEANUP_INTERVAL_MS) return;
+  const running = expiredResourceCacheCleanupInProgress.get(userId);
+  if (running) return running;
+
+  const cleanup = (async () => {
+    const cutoff = Timestamp.fromMillis(Date.now() - YOUTUBE_API_DATA_RETENTION_MS);
+    for (const scope of ['shared', 'private'] as const) {
+      for (;;) {
+        const constraints = [
+          where('kind', '==', 'topic-resources'),
+          where('scope', '==', scope),
+          where('createdAt', '<=', cutoff),
+          ...(scope === 'private' ? [where('createdBy', '==', userId)] : []),
+          limit(CACHE_CLEANUP_BATCH_SIZE),
+        ];
+        const stale = await getDocs(query(collection(db, 'generatedContentCache'), ...constraints));
+        if (stale.empty) break;
+
+        const batch = writeBatch(db);
+        stale.docs.forEach((cacheDoc) => batch.delete(cacheDoc.ref));
+        await batch.commit();
+        if (stale.size < CACHE_CLEANUP_BATCH_SIZE) break;
+      }
+    }
+    expiredResourceCacheCleanupAt.set(userId, Date.now());
+  })().finally(() => expiredResourceCacheCleanupInProgress.delete(userId));
+
+  expiredResourceCacheCleanupInProgress.set(userId, cleanup);
+  return cleanup;
 }
 
 async function createCacheId(options: GeneratedContentCacheOptions<unknown>): Promise<string> {
@@ -85,6 +149,11 @@ function readCacheEntry<T>(
   ) {
     return null;
   }
+  if (options.maxAgeMs !== undefined) {
+    const expiresAt = timestampMillis(value.youtubeDataExpiresAt);
+    if (expiresAt === undefined || expiresAt <= Date.now() ||
+        expiresAt - Date.now() > options.maxAgeMs) return null;
+  }
   return (
     options.kind === 'topic-content'
       ? deserializeTopicContentFromFirestore(value.payload)
@@ -95,6 +164,9 @@ function readCacheEntry<T>(
 export async function generateWithContentCache<T>(
   options: GeneratedContentCacheOptions<T>
 ): Promise<GeneratedContentCacheResult<T>> {
+  if (options.kind === 'topic-resources' && options.maxAgeMs !== undefined) {
+    await cleanExpiredResourceCacheEntries(options.userId);
+  }
   const id = await createCacheId(options);
   const cacheRef = doc(db, 'generatedContentCache', id);
   return cacheRequestDeduplicator.run(id, async (): Promise<GeneratedContentCacheResult<T>> => {
@@ -106,6 +178,16 @@ export async function generateWithContentCache<T>(
         if (snapshot.exists()) {
           const cached = readCacheEntry(snapshot.data(), options, id);
           if (cached !== null) return { value: cached, cacheHit: true };
+          const data = snapshot.data();
+          const expiresAt = timestampMillis(data.youtubeDataExpiresAt);
+          const createdAt = timestampMillis(data.createdAt);
+          const expired = options.maxAgeMs !== undefined &&
+            ((expiresAt !== undefined && expiresAt <= Date.now()) ||
+              (expiresAt === undefined && createdAt !== undefined &&
+                Date.now() - createdAt >= options.maxAgeMs));
+          if (options.kind === 'topic-resources' && expired) {
+            await deleteDoc(cacheRef);
+          }
           immutableLessonExists = options.kind === 'topic-content';
         }
       } catch (error) {
@@ -129,6 +211,9 @@ export async function generateWithContentCache<T>(
       kind: options.kind,
       scope: options.scope,
       version: options.version,
+      ...(options.maxAgeMs !== undefined
+        ? { youtubeDataExpiresAt: Timestamp.fromMillis(Date.now() + YOUTUBE_API_DATA_EXPIRY_MS) }
+        : {}),
       ...(options.scope === 'private' ? { createdBy: options.userId } : {}),
       payload: (
         options.kind === 'topic-content'

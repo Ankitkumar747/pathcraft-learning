@@ -5,6 +5,11 @@ import { verifiedLectureUrl, isYouTubeUrl } from '../utils/lectureLinks';
 import { createResourcePersistencePolicy, mergeResources, selectLessonResources } from './resourcePersistencePolicy';
 import { generateWithContentCache } from './generatedContentCache';
 import { getSharedResourceKey } from '../utils/sharedContentCacheKeys';
+import {
+  YOUTUBE_API_DATA_RETENTION_MS,
+  YOUTUBE_RECOMMENDATION_VERSION,
+} from '../constants/youtubeRecommendations';
+import { isCurrentYouTubeRecommendation } from '../utils/youtubeRecommendationPolicy';
 
 interface ResourceCacheOptions {
   userId: string;
@@ -50,6 +55,7 @@ interface GeneratedResourcePayload {
   publishedAt?: string;
   coveredConcepts?: string[];
   missingConcepts?: string[];
+  recommendationVersion?: string;
 }
 
 function getResourceCacheKey(options: ResourceGenerationOptions): string {
@@ -65,10 +71,26 @@ export async function getCachedResources(options: ResourceCacheOptions): Promise
   ];
 
   const snapshot = await getDocs(query(collection(db, 'learningResources'), ...constraints));
-  return snapshot.docs
-    .map((resourceDoc) => resourceDoc.data() as LearningResource)
+  const resources = snapshot.docs.map((resourceDoc) => ({
+    ref: resourceDoc.ref,
+    resource: resourceDoc.data() as LearningResource,
+  }));
+  const expired = resources.filter(({ resource }) =>
+    !resource.isCatalogItem &&
+    resource.resourceType === 'youtube' &&
+    !isCurrentYouTubeRecommendation(resource),
+  );
+  for (let index = 0; index < expired.length; index += 450) {
+    const batch = writeBatch(db);
+    expired.slice(index, index + 450).forEach(({ ref: resourceRef }) => batch.delete(resourceRef));
+    await batch.commit();
+  }
+
+  return resources
+    .map(({ resource }) => resource)
     .filter((resource) =>
       !resource.isCatalogItem &&
+      (resource.resourceType !== 'youtube' || isCurrentYouTubeRecommendation(resource)) &&
       (!options.subtopicId ||
         !resource.subtopicId ||
         resource.subtopicId === options.subtopicId)
@@ -84,15 +106,21 @@ export async function generateAndPersistResources(options: ResourceGenerationOpt
     userId: options.userId,
     kind: 'topic-resources',
     scope: shared.scope,
-    version: options.videosOnly ? 'topic-lectures-v3' : 'topic-resources-v2',
+    version: options.videosOnly
+      ? `topic-lectures-${YOUTUBE_RECOMMENDATION_VERSION}`
+      : `topic-resources-${YOUTUBE_RECOMMENDATION_VERSION}`,
     key: shared.key,
     forceRegenerate: options.forceRegenerate,
+    maxAgeMs: YOUTUBE_API_DATA_RETENTION_MS,
     isValidPayload: (value): value is GeneratedResourcePayload[] =>
       Array.isArray(value) && value.length > 0 && value.every((item) =>
         typeof item === 'object' && item !== null &&
         typeof (item as Record<string, unknown>).title === 'string' &&
         typeof item.url === 'string' &&
-        (item.resourceType === 'youtube' ? Boolean(verifiedLectureUrl(item)) : !isYouTubeUrl(item.url))
+        (item.resourceType === 'youtube'
+          ? Boolean(verifiedLectureUrl(item)) &&
+            item.recommendationVersion === YOUTUBE_RECOMMENDATION_VERSION
+          : !isYouTubeUrl(item.url))
       ),
     generate: async () => {
       const result = await apiClient.recommendTopicResources({
@@ -117,7 +145,7 @@ export async function generateAndPersistResources(options: ResourceGenerationOpt
     },
   });
 
-  if (!cached.value.length) return [];
+  if (!cached.value.length && !options.replaceVideos) return [];
 
   return saveTopicResources({
     userId: options.userId,
@@ -153,6 +181,7 @@ export async function refreshResources(options: ResourceGenerationOptions): Prom
       videosOnly: true,
     }),
     replaceVideoResources: true,
+    replaceVideoSubtopicId: options.subtopicId,
     persist: async (resources) => resources,
   });
 }
