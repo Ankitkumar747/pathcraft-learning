@@ -269,7 +269,7 @@ export function StudentDashboardPage() {
         getAllUserTopics(user.uid),
         getAllUserSubtopics(user.uid),
         getUserAttempts(user.uid),
-        getStudyPlannerData(user.uid),
+        getStudyPlannerData(user.uid).catch(() => null),
       ]);
       setRoadmaps(loadedRoadmaps);
       setTopics(loadedTopics);

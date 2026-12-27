@@ -661,10 +661,10 @@ service cloud.firestore {
     }
 
     match /studyPlanners/{userId} {
-      allow get: if isValidId(userId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isValidId(userId)
-        && isSignedIn()
+        && (isOwner(userId) || isAdmin())
         && isValidStudyPlannerData(incoming(), userId)
         && incoming().userId == userId
         && incoming().createdAt == request.time

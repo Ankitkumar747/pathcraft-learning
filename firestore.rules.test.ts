@@ -110,6 +110,40 @@ beforeEach(async () => {
   await (await testEnv).clearFirestore();
 });
 
+test('only owners and admins can read missing planners, create them and read saved planners', async () => {
+  const env = await testEnv;
+  const path = 'studyPlanners/newStudent';
+  const owner = env.authenticatedContext('newStudent').firestore().doc(path);
+  const other = env.authenticatedContext('student2').firestore().doc(path);
+  await env.withSecurityRulesDisabled(async context => {
+    await context.firestore().doc('admins/verifiedAdmin').set({ uid: 'verifiedAdmin' });
+  });
+  const admin = env.authenticatedContext('verifiedAdmin', { email_verified: true }).firestore();
+  const planner = {
+    userId: 'newStudent',
+    preferences: {
+      availableDays: [], studyHoursPerDay: 1, preferredTimeSlots: [], sessionDuration: 30,
+      roadmapPriorities: {}, breakDuration: 5, startDate: '2026-12-21', selectedRoadmaps: [],
+      timeSlotStarts: [], timeSlotEnds: [],
+    },
+    sessions: [],
+    weekStartDate: '2026-12-21',
+    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+  };
+
+  assert.equal((await assertSucceeds(owner.get())).exists, false);
+  await assertFails(other.get());
+  await assertFails(other.set(planner));
+  await assertFails(owner.set({ ...planner, userId: 'student2' }));
+  await assertSucceeds(owner.set(planner));
+  assert.equal((await assertSucceeds(owner.get())).data()?.userId, 'newStudent');
+  await assertFails(other.get());
+  await assertFails(env.unauthenticatedContext().firestore().doc(path).get());
+  await assertSucceeds(admin.doc(path).get());
+  await assertSucceeds(admin.doc('studyPlanners/student2').set({ ...planner, userId: 'student2' }));
+});
+
 test('topic lesson caches are private to the learner who created them', async () => {
   const env = await testEnv;
   const owner = env.authenticatedContext('student1').firestore();
