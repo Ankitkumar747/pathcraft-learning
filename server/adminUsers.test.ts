@@ -53,8 +53,27 @@ test('account storage cleanup only deletes files in the target user prefix', asy
   assert.equal(deleted, files.length);
 });
 
+test('account storage cleanup skips a missing bucket', async t => {
+  const warnings: string[] = [];
+  t.mock.method(console, 'warn', (message: string) => warnings.push(message));
+  const missingBucket = Object.assign(new Error('Bucket not found'), { code: 404 });
+  const cleanup = createAccountStorageCleanup(
+    () => 'configured-bucket',
+    () => ({
+      getFiles: async () => { throw missingBucket; },
+    }),
+  );
+
+  await cleanup('target-user');
+
+  assert.deepEqual(warnings.map(value => JSON.parse(value)), [{
+    event: 'account_storage_cleanup_skipped',
+    reason: 'bucket_not_found',
+  }]);
+});
+
 test('account storage cleanup propagates configured bucket failures', async () => {
-  const failure = new Error('Storage permission denied');
+  const failure = Object.assign(new Error('Storage permission denied'), { code: 403 });
   const cleanup = createAccountStorageCleanup(
     () => 'configured-bucket',
     () => ({

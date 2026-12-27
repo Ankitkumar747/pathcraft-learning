@@ -30,6 +30,22 @@ interface AccountStorageBucket {
   getFiles(options: { prefix: string }): Promise<[AccountStorageFile[], ...unknown[]]>;
 }
 
+function errorCode(error: unknown): number | string {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return 'unknown';
+  const code = error.code;
+  return typeof code === 'number' || typeof code === 'string' ? code : 'unknown';
+}
+
+function isMissingStorageBucket(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const details = error as { code?: unknown; statusCode?: unknown; errors?: unknown };
+  if (details.code === 404 || details.code === '404' || details.statusCode === 404) return true;
+  return Array.isArray(details.errors) && details.errors.some(
+    detail => typeof detail === 'object' && detail !== null &&
+      'reason' in detail && detail.reason === 'notFound',
+  );
+}
+
 export function createAccountStorageCleanup(
   getBucketName: () => string | undefined,
   getBucket: () => AccountStorageBucket,
@@ -43,11 +59,38 @@ export function createAccountStorageCleanup(
       return;
     }
 
-    const [files] = await getBucket().getFiles({ prefix: `syllabi/${uid}/` });
+    let files: AccountStorageFile[];
+    try {
+      [files] = await getBucket().getFiles({ prefix: `syllabi/${uid}/` });
+    } catch (error) {
+      if (isMissingStorageBucket(error)) {
+        console.warn(JSON.stringify({
+          event: 'account_storage_cleanup_skipped',
+          reason: 'bucket_not_found',
+        }));
+        return;
+      }
+      console.error(JSON.stringify({
+        event: 'account_storage_cleanup_failed',
+        operation: 'list_user_prefix',
+        errorCode: errorCode(error),
+      }));
+      throw error;
+    }
+
     for (let index = 0; index < files.length; index += 100) {
-      await Promise.all(
-        files.slice(index, index + 100).map(file => file.delete({ ignoreNotFound: true })),
-      );
+      try {
+        await Promise.all(
+          files.slice(index, index + 100).map(file => file.delete({ ignoreNotFound: true })),
+        );
+      } catch (error) {
+        console.error(JSON.stringify({
+          event: 'account_storage_cleanup_failed',
+          operation: 'delete_user_files',
+          errorCode: errorCode(error),
+        }));
+        throw error;
+      }
     }
   };
 }
@@ -207,13 +250,18 @@ export class AdminUsers {
       }
     });
     if (action === 'grant' || action === 'revoke') return;
+    let failureStage = 'auth_account_update';
     try {
       if (account) await this.auth.updateUser(uid, { disabled: action !== 'enable' });
       if (deleting) {
+        failureStage = 'firestore_private_cleanup';
         await deletePrivateRecords(this.db, uid);
+        failureStage = 'storage_private_cleanup';
         await this.deleteStorageFiles(uid);
+        failureStage = 'auth_account_delete';
         if (account) await this.auth.deleteUser(uid).catch(error => { if (!missing(error)) throw error; });
       }
+      failureStage = deleting ? 'deletion_finalization' : 'account_state_finalization';
       await this.db.runTransaction(async tx => {
         if ((await tx.get(lock)).get('operation') !== operation) throw new Error('Update superseded');
         if (deleting) {
@@ -226,10 +274,25 @@ export class AdminUsers {
           tx.set(lock, { state });
         }
       });
-    } catch {
-      await this.db.runTransaction(async tx => {
-        if ((await tx.get(lock)).get('operation') === operation) tx.update(lock, { busyUntil: 0 });
-      }).catch(() => {});
+    } catch (error) {
+      console.error(JSON.stringify({
+        event: 'admin_account_action_failed',
+        action,
+        operation,
+        stage: failureStage,
+        errorCode: errorCode(error),
+      }));
+      try {
+        await this.db.runTransaction(async tx => {
+          if ((await tx.get(lock)).get('operation') === operation) tx.update(lock, { busyUntil: 0 });
+        });
+      } catch (unlockError) {
+        console.error(JSON.stringify({
+          event: 'admin_account_retry_unlock_failed',
+          operation,
+          errorCode: errorCode(unlockError),
+        }));
+      }
       throw new AccountError(503, deleting
         ? 'Deletion incomplete. Access remains blocked. Retry deletion to finish cleanup.'
         : 'Account update incomplete. Refresh and retry the action.');
