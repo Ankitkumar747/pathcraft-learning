@@ -1,3 +1,10 @@
+import {
+  AdminUsers,
+  AccountError,
+  createAccountStorageCleanup,
+  type AccountAuth,
+  type AccountStorageCleanup,
+} from './server/adminUsers';
 import dotenv from 'dotenv';
 import express, { Request, Response, NextFunction } from 'express';
 import fs from 'fs';
@@ -97,6 +104,8 @@ type AssessmentApi = Pick<
 
 export interface ServerDependencies {
   firestore?: Firestore;
+  accountAuth?: AccountAuth;
+  deleteAccountStorage?: AccountStorageCleanup;
   assessmentService?: AssessmentApi;
   roadmapDeletionService?: Pick<RoadmapDeletionService, 'deleteRoadmap'>;
   aiAbuseService?: Pick<AiAbuseService, 'reserve'>;
@@ -112,6 +121,7 @@ export interface ServerDependencies {
 function createRequireAuth(
   verifyToken: TokenVerifier,
   allowAnonymousRequest: () => number | null,
+  db: Firestore | undefined,
 ) {
   const rejectAnonymous = (res: Response) => {
     const retryAfterSeconds = allowAnonymousRequest();
@@ -143,6 +153,10 @@ function createRequireAuth(
         return;
       }
       req.user = await verifyToken(idToken);
+      if (db && (await db.collection('accountLocks').doc(req.user.uid).get()).exists) {
+        res.status(403).json({ error: 'Account unavailable.', code: 'ACCOUNT_BLOCKED' });
+        return;
+      }
       next();
     } catch (err) {
       const errorCode =
@@ -519,7 +533,7 @@ export async function createApp(dependencies: ServerDependencies = {}) {
     securityConfig.unauthenticatedRequestsPerMinute,
     60 * 1000,
   );
-  const requireAuth = createRequireAuth(verifyToken, anonymousLimiter);
+  const requireAuth = createRequireAuth(verifyToken, anonymousLimiter, firestore);
   const reserveAi = (category: AiEndpointCategory) =>
     createAiReservationMiddleware(category, aiAbuseService);
   const assessmentService =
@@ -624,6 +638,26 @@ Include a balanced mix of multiple-choice conceptual, scenario-based, and practi
   app.use('/api', requireAuth);
   app.use('/api/ai/extract-syllabus', express.json({ limit: '15mb' }));
   app.use('/api', express.json({ limit: '1mb' }));
+
+  app.post(['/api/admin/users/list', '/api/admin/users/change'], async (req: AuthenticatedRequest, res) => {
+    try {
+      const users = new AdminUsers(
+        firestore!,
+        dependencies.accountAuth ?? getFirebaseAdminAuth(),
+        dependencies.deleteAccountStorage ??
+          createAccountStorageCleanup(getFirebaseAdminStorageBucketName, getFirebaseAdminStorageBucket),
+      );
+      if (req.path.endsWith('/list')) {
+        res.json(await users.list(req.user!));
+      } else {
+        await users.change(req.user!.uid, req.body ?? {});
+        res.json({ ok: true });
+      }
+    } catch (error) {
+      if (error instanceof AccountError) res.status(error.status).json({ error: error.message });
+      else res.status(503).json({ error: 'Account management unavailable. Refresh and try again.' });
+    }
+  });
 
   const roadmapDeletionService =
     dependencies.roadmapDeletionService ||

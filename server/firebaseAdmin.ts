@@ -20,7 +20,7 @@ function requireConfigValue(value: string | undefined, name: string): string {
 
 const projectId = requireConfigValue(firebaseConfig.projectId, 'project ID');
 const firestoreDatabaseId = requireConfigValue(firebaseConfig.firestoreDatabaseId, 'Firestore database ID');
-const storageBucketName = requireConfigValue(firebaseConfig.storageBucket, 'Storage bucket');
+const storageBucketName = firebaseConfig.storageBucket?.trim() || undefined;
 
 function getAdminApp() {
   const existing = getApps().find((app) => app.name === 'pathcraft-server');
@@ -29,7 +29,7 @@ function getAdminApp() {
     {
       credential: applicationDefault(),
       projectId,
-      storageBucket: storageBucketName,
+      ...(storageBucketName ? { storageBucket: storageBucketName } : {}),
     },
     'pathcraft-server',
   );
@@ -44,9 +44,10 @@ export function getFirebaseAdminFirestore() {
 }
 
 export function getFirebaseAdminStorageBucket() {
-  return getStorage(getAdminApp()).bucket();
+  if (!storageBucketName) throw new Error('Firebase Storage bucket is not configured.');
+  return getStorage(getAdminApp()).bucket(storageBucketName);
 }
 
-export function getFirebaseAdminStorageBucketName(): string {
+export function getFirebaseAdminStorageBucketName(): string | undefined {
   return storageBucketName;
 }

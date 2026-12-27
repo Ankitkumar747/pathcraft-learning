@@ -149,6 +149,7 @@ const fakeVerifier = new ResourceUrlVerifier(apiSecurityConfig, {
 
 async function clearCollections() {
   for (const collectionName of [
+    'admins', 'accountLocks', 'users', 'learningResources', 'generatedContentCache', 'studyPlanners',
     'aiUsageDaily',
     'aiConcurrencyLeases',
     'roadmaps',
@@ -222,8 +223,39 @@ function makeVerifier(
   };
 }
 
+const disabledAccounts = new Set<string>();
+const deletedAccounts = new Set<string>();
+let denyAuthLookup = false;
+let failDelete = false;
+let failAccountStorageDelete = false;
+let accountStorageDeletes: string[] = [];
+function account(uid: string) {
+  if (denyAuthLookup) throw Object.assign(new Error(), { code: 'auth/insufficient-permission' });
+  if (deletedAccounts.has(uid)) throw Object.assign(new Error(), { code: 'auth/user-not-found' });
+  return {
+    uid, email: uid === 'primary' ? 'emailankitkumar747@gmail.com' : uid + '@example.test',
+    emailVerified: uid !== 'pending', disabled: disabledAccounts.has(uid),
+  };
+}
+
 before(async () => {
   const app = await createApp({
+    accountAuth: {
+      getUser: async uid => account(uid),
+      listUsers: async () => ({ users: ['primary', 'manager', 'target'].filter(id => !deletedAccounts.has(id)).map(account) }),
+      updateUser: async (uid, changes) => {
+        if (changes.disabled) disabledAccounts.add(uid);
+        else disabledAccounts.delete(uid);
+      },
+      deleteUser: async uid => {
+        if (failDelete) throw new Error('simulated Auth failure');
+        deletedAccounts.add(uid);
+      },
+    },
+    deleteAccountStorage: async uid => {
+      accountStorageDeletes.push(uid);
+      if (failAccountStorageDelete) throw new Error('simulated Storage failure');
+    },
     firestore: db,
     assessmentService: fakeAssessmentService,
     roadmapDeletionService: fakeRoadmapDeletionService,
@@ -269,6 +301,12 @@ after(async () => {
 });
 
 beforeEach(async () => {
+  denyAuthLookup = false;
+  deletedAccounts.clear();
+  disabledAccounts.clear();
+  failDelete = false;
+  failAccountStorageDelete = false;
+  accountStorageDeletes = [];
   await clearCollections();
   providerCalls = 0;
   providerText = validRoadmapResponse;
@@ -299,7 +337,7 @@ test('public health is lightweight and protected AI routes reject unauthenticate
   assert.equal(reservationCalls.length, 0);
 });
 
-test('unverified learners can use authenticated APIs and delete roadmaps', async () => {
+test('unverified learners can use authenticated APIs but cannot administer accounts', async () => {
   const response = await requestApi('/api/ai/skill-roadmap', 'pending', { skill: 'TypeScript' });
   assert.equal(response.status, 200);
   assert.equal(providerCalls, 1);
@@ -308,6 +346,130 @@ test('unverified learners can use authenticated APIs and delete roadmaps', async
   const deletion = await requestApi('/api/roadmaps/roadmap1', 'pending', undefined, 'DELETE');
   assert.equal(deletion.status, 200);
   assert.deepEqual(deletionCalls, [{ uid: 'pending', roadmapId: 'roadmap1' }]);
+
+  await db.doc('admins/pending').set({ uid: 'pending' });
+  assert.equal((await requestApi('/api/admin/users/list', 'pending', {})).status, 403);
+});
+
+const manage = (actor: string, uid: string, action: string, confirmUid?: string) =>
+  requestApi('/api/admin/users/change', actor, { uid, action, confirmUid });
+
+test('account actions require verified admins and protect primary, self and confirmation', async () => {
+  await db.doc('admins/manager').set({ uid: 'manager' });
+  assert.equal((await requestApi('/api/admin/users/list', 'target', {})).status, 403);
+  assert.equal((await manage('pending', 'target', 'grant')).status, 403);
+  assert.equal((await manage('target', 'manager', 'disable')).status, 403);
+  assert.equal((await manage('manager', 'target', 'delete')).status, 400);
+  assert.equal((await manage('manager', 'target', 'delete', 'other')).status, 400);
+  assert.equal((await manage('manager', 'pending', 'grant')).status, 409);
+  assert.equal((await manage('manager', 'bad/path', 'disable')).status, 400);
+  for (const uid of ['manager', 'primary']) {
+    for (const action of ['revoke', 'disable', 'delete']) {
+      assert.equal((await manage('manager', uid, action, uid)).status, 403);
+    }
+  }
+  assert.equal(disabledAccounts.size + deletedAccounts.size, 0);
+});
+
+test('Auth permission errors allow only verified admins to view Firestore profiles read-only', async () => {
+  denyAuthLookup = true;
+  await db.doc('admins/manager').set({ uid: 'manager' });
+  await db.doc('users/target').set({ uid: 'target', email: 'target@example.test' });
+  const list = (token: string) => requestApi('/api/admin/users/list', token, {});
+  assert.equal((await list('pending')).status, 403);
+  assert.equal((await list('target')).status, 403);
+  const result = await (await list('manager')).json();
+  assert.equal(result.readOnly, true);
+  assert.equal(result.users[0].uid, 'target');
+  assert.equal(result.users[0].missing, false);
+  assert.equal((await manage('manager', 'target', 'delete', 'target')).status, 503);
+  assert.ok((await db.doc('users/target').get()).exists);
+});
+
+test('grant, disable, enable and revoke affect existing sessions', async () => {
+  const list = () => requestApi('/api/admin/users/list', 'target', {});
+  assert.equal((await manage('primary', 'target', 'grant')).status, 200);
+  assert.equal((await list()).status, 200);
+  assert.equal((await manage('primary', 'target', 'disable')).status, 200);
+  assert.ok(disabledAccounts.has('target'));
+  assert.equal((await list()).status, 403);
+  assert.equal((await requestApi('/api/roadmaps/test', 'target', undefined, 'DELETE')).status, 403);
+  assert.equal((await manage('primary', 'target', 'enable')).status, 200);
+  assert.equal(disabledAccounts.has('target'), false);
+  assert.equal((await list()).status, 200);
+  assert.equal((await manage('primary', 'target', 'revoke')).status, 200);
+  assert.equal((await list()).status, 403);
+});
+
+test('reciprocal admin removals leave an active administrator', async () => {
+  for (const uid of ['manager', 'target']) await db.doc('admins/' + uid).set({ uid });
+  const responses = await Promise.all([
+    manage('manager', 'target', 'disable'), manage('target', 'manager', 'revoke'),
+  ]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 403]);
+});
+
+test('cleanup can finish after Auth deletion even if the profile commit failed', async () => {
+  deletedAccounts.add('target');
+  await db.doc('accountLocks/target').set({ state: 'deleting' });
+  await db.doc('users/target').set({ uid: 'target' });
+  const users = await requestApi('/api/admin/users/list', 'primary', {});
+  assert.ok((await users.json()).users.some((row: { deleting: boolean }) => row.deleting));
+  assert.equal((await manage('primary', 'target', 'delete', 'target')).status, 200);
+  assert.equal((await db.doc('users/target').get()).exists, false);
+  assert.equal((await requestApi('/api/roadmaps/test', 'target', undefined, 'DELETE')).status, 403);
+});
+
+test('failed Auth deletion stays blocked and retry preserves shared and other user data', async () => {
+  const owned = { userId: 'target' };
+  const hash = createHash('sha256').update('target').digest('hex');
+  const usage = db.doc('aiUsageDaily/user_2026-01-01_' + hash);
+  await usage.set({ units: 10 });
+  await db.doc('aiUsageDaily/global_2026-01-01').set({ units: 10 });
+  await db.doc('users/target').set({ uid: 'target' });
+  await db.doc('admins/target').set({ uid: 'target' });
+  await db.doc('roadmaps/private').set(owned);
+  await db.doc('studyPlanners/target').set(owned);
+  await db.doc('roadmaps/other').set({ userId: 'other' });
+  await db.doc('learningResources/catalog').set({ ...owned, isCatalogItem: true });
+  await db.doc('learningResources/private').set({ ...owned, isCatalogItem: false });
+  for (const scope of ['private', 'shared']) await db.doc('generatedContentCache/' + scope).set({ scope, createdBy: 'target' });
+  failDelete = true;
+  const remove = () => manage('primary', 'target', 'delete', 'target');
+  assert.equal((await remove()).status, 503);
+  assert.ok((await db.doc('users/target').get()).exists);
+  assert.ok(disabledAccounts.has('target'));
+  assert.equal((await manage('primary', 'target', 'enable')).status, 409);
+  assert.equal((await manage('primary', 'target', 'grant')).status, 409);
+  failDelete = false;
+  assert.equal((await remove()).status, 200);
+  assert.ok(deletedAccounts.has('target'));
+  assert.deepEqual(accountStorageDeletes, ['target', 'target']);
+  assert.equal((await usage.get()).exists, false);
+  assert.ok((await db.doc('aiUsageDaily/global_2026-01-01').get()).exists);
+  for (const path of ['users/target', 'admins/target', 'studyPlanners/target', 'roadmaps/private',
+    'learningResources/private', 'generatedContentCache/private']) assert.equal((await db.doc(path).get()).exists, false);
+  for (const path of ['roadmaps/other', 'learningResources/catalog', 'generatedContentCache/shared']) {
+    assert.ok((await db.doc(path).get()).exists);
+  }
+});
+
+test('storage cleanup failure keeps deletion blocked and can safely resume', async () => {
+  await db.doc('users/target').set({ uid: 'target' });
+  await db.doc('roadmaps/target-roadmap').set({ userId: 'target' });
+  failAccountStorageDelete = true;
+
+  const remove = () => manage('primary', 'target', 'delete', 'target');
+  assert.equal((await remove()).status, 503);
+  assert.equal(deletedAccounts.has('target'), false);
+  assert.equal((await db.doc('accountLocks/target').get()).get('state'), 'deleting');
+  assert.equal((await db.doc('roadmaps/target-roadmap').get()).exists, false);
+  assert.equal((await requestApi('/api/roadmaps/test', 'target', undefined, 'DELETE')).status, 403);
+
+  failAccountStorageDelete = false;
+  assert.equal((await remove()).status, 200);
+  assert.ok(deletedAccounts.has('target'));
+  assert.deepEqual(accountStorageDeletes, ['target', 'target']);
 });
 
 test('invalid Firebase credentials are rejected before reserving quota or invoking Gemini', async () => {

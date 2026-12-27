@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Shield, ShieldOff } from 'lucide-react';
 import { AdminLayout } from '../../layouts/AdminLayout';
 import { Button, PageHeader, StatusMessage } from '../../components/PagePrimitives';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -13,19 +12,21 @@ import {
   type AdminTableColumn,
 } from '../../components/admin/AdminPrimitives';
 import { useAuth } from '../../context/AuthContext';
-import {
-  adminGetAdmins,
-  adminGetAllUsers,
-  adminSetUserAdminStatus,
-} from '../../services/firestoreService';
-import { BOOTSTRAPPED_ADMIN_EMAIL } from '../../constants/admin';
-import type { UserProfile } from '../../types/models';
+import { apiClient, ApiRequestError, type AccountAction, type ManagedAccount } from '../../services/apiClient';
 import { formatDate } from '../../utils/cn';
 import { formatFriendlyError } from '../../utils/errorFormat';
 
 type RoleFilter = 'all' | 'admin' | 'learner';
 
-function UserAvatar({ profile }: { profile: UserProfile }) {
+const labels = {
+  grant: 'Grant admin access',
+  revoke: 'Revoke admin access',
+  disable: 'Disable account',
+  enable: 'Enable account',
+  delete: 'Delete account',
+} satisfies Record<AccountAction, string>;
+
+function UserAvatar({ profile }: { profile: ManagedAccount }) {
   const name = profile.displayName || 'Learner';
   const initials = name
     .split(' ')
@@ -53,15 +54,16 @@ function UserAvatar({ profile }: { profile: UserProfile }) {
 
 export function AdminUsersPage() {
   const { user } = useAuth();
-  const [users, setUsers] = useState<UserProfile[]>([]);
-  const [adminUids, setAdminUids] = useState<Set<string>>(new Set());
+  const [users, setUsers] = useState<ManagedAccount[]>([]);
+  const [readOnly, setReadOnly] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [updatingUid, setUpdatingUid] = useState<string | null>(null);
   const [pendingChange, setPendingChange] = useState<{
-    target: UserProfile;
-    makeAdmin: boolean;
+    target: ManagedAccount;
+    action: AccountAction;
   } | null>(null);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
@@ -70,12 +72,11 @@ export function AdminUsersPage() {
     setLoading(true);
     setError(null);
     try {
-      const [allUsers, admins] = await Promise.all([adminGetAllUsers(), adminGetAdmins()]);
-      setUsers(allUsers);
-      setAdminUids(new Set(admins.map((admin) => admin.uid)));
+      const result = await apiClient.listAccounts();
+      setUsers(result.users);
+      setReadOnly(result.readOnly);
     } catch (err) {
       setUsers([]);
-      setAdminUids(new Set());
       setError(formatFriendlyError(err, 'Unable to load registered users.'));
     } finally {
       setLoading(false);
@@ -90,7 +91,7 @@ export function AdminUsersPage() {
     const query = search.trim().toLocaleLowerCase();
     return users
       .filter((profile) => {
-        const isAdmin = profile.email === BOOTSTRAPPED_ADMIN_EMAIL || adminUids.has(profile.uid);
+        const isAdmin = profile.admin;
         const matchesRole =
           roleFilter === 'all' ||
           (roleFilter === 'admin' && isAdmin) ||
@@ -101,40 +102,29 @@ export function AdminUsersPage() {
         return matchesRole && matchesSearch;
       })
       .sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
-  }, [users, adminUids, search, roleFilter]);
+  }, [users, search, roleFilter]);
 
   const pagination = useAdminPagination(filteredUsers, 25);
 
-  const handleRoleChange = async (target: UserProfile, makeAdmin: boolean) => {
-    if (!user) {
-      setError('Your administrator session is unavailable. Sign in again before changing access.');
-      return;
-    }
+  const handleChange = async () => {
+    if (readOnly || !pendingChange || updatingUid) return;
+    const { target, action } = pendingChange;
     setUpdatingUid(target.uid);
-    setError(null);
+    setActionError(null);
     setSuccess(null);
     try {
-      await adminSetUserAdminStatus({
-        targetUid: target.uid,
-        targetEmail: target.email,
-        grantedByUid: user.uid,
-        makeAdmin,
-      });
-      setPendingChange(null);
-      setSuccess(
-        makeAdmin
-          ? `Administrator access granted to ${target.displayName || target.email}.`
-          : `Administrator access revoked for ${target.displayName || target.email}.`
-      );
-      await loadUsers();
+      await apiClient.changeAccount(target.uid, action, action === 'delete' ? target.uid : undefined);
+      setSuccess(labels[action] + ' completed for ' + (target.email || target.uid) + '.');
     } catch (err) {
-      setError(formatFriendlyError(err, 'Unable to update administrator access.'));
+      setActionError(err instanceof ApiRequestError ? err.message : 'Unable to confirm the change. Check account status before retrying.');
     } finally {
+      setPendingChange(null);
+      await loadUsers();
       setUpdatingUid(null);
     }
   };
 
-  const columns: AdminTableColumn<UserProfile>[] = [
+  const columns: AdminTableColumn<ManagedAccount>[] = [
     {
       key: 'name',
       header: 'User',
@@ -154,8 +144,7 @@ export function AdminUsersPage() {
       key: 'role',
       header: 'Access',
       render: (profile) => {
-        const hasAdminAccess =
-          profile.email === BOOTSTRAPPED_ADMIN_EMAIL || adminUids.has(profile.uid);
+        const hasAdminAccess = profile.admin;
         return (
           <span
             className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${
@@ -165,6 +154,7 @@ export function AdminUsersPage() {
             }`}
           >
             {hasAdminAccess ? 'Admin + learner' : 'Learner'}
+            {profile.deleting ? ' / Deletion pending' : profile.missing ? ' / Auth missing' : profile.disabled ? ' / Disabled' : ''}
           </span>
         );
       },
@@ -173,35 +163,41 @@ export function AdminUsersPage() {
       key: 'joined',
       header: 'Joined',
       className: 'whitespace-nowrap text-xs text-zinc-500 dark:text-zinc-400',
-      render: (profile) => profile.createdAt ? formatDate(profile.createdAt) : '—',
+      render: (profile) => profile.createdAt ? formatDate(new Date(profile.createdAt)) : '—',
     },
     {
       key: 'actions',
-      header: 'Admin access',
+      header: 'Actions',
       headerClassName: 'text-right',
       className: 'text-right',
       render: (profile) => {
-        const isBootstrapped = profile.email === BOOTSTRAPPED_ADMIN_EMAIL;
-        const hasAdminDoc = adminUids.has(profile.uid);
-        if (isBootstrapped) {
-          return <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Primary admin</span>;
+        if (profile.primary || profile.uid === user?.uid || (profile.missing && !profile.deleting)) {
+          return (
+            <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              {profile.primary ? 'Primary admin' : profile.missing ? 'Unavailable' : 'Your account'}
+            </span>
+          );
         }
+        if (readOnly) return <span className="text-xs text-zinc-500 dark:text-zinc-400">Read only</span>;
+        const role = profile.admin ? 'revoke' : 'grant';
+        const status = profile.disabled ? 'enable' : 'disable';
         return (
-          <Button
-            size="sm"
-            variant={hasAdminDoc ? 'danger' : 'secondary'}
+          <select
+            aria-label={'Actions for ' + (profile.email || profile.uid)}
+            className={adminInputClass + ' w-28 text-sm'}
+            value=""
             disabled={updatingUid !== null}
-            onClick={() => setPendingChange({ target: profile, makeAdmin: !hasAdminDoc })}
-            leadingIcon={
-              hasAdminDoc ? (
-                <ShieldOff aria-hidden="true" className="h-3.5 w-3.5" />
-              ) : (
-                <Shield aria-hidden="true" className="h-3.5 w-3.5" />
-              )
-            }
+            onChange={event => setPendingChange({ target: profile, action: event.target.value as AccountAction })}
           >
-            {hasAdminDoc ? 'Revoke' : 'Grant'}
-          </Button>
+            <option value="" disabled>Actions</option>
+            {!profile.deleting && (
+              <option value={role} disabled={!profile.admin && (!profile.verified || profile.disabled)}>
+                {labels[role]}
+              </option>
+            )}
+            {!profile.deleting && <option value={status}>{labels[status]}</option>}
+            <option value="delete">{profile.deleting ? 'Retry deletion' : labels.delete}</option>
+          </select>
         );
       },
     },
@@ -218,6 +214,13 @@ export function AdminUsersPage() {
       <div className="space-y-5">
         <PageHeader title="Users" description={summary} />
 
+        {readOnly && (
+          <StatusMessage tone="warning">
+            Showing Firestore profiles only. The server lacks Firebase Authentication permissions.
+            Account actions are unavailable.
+          </StatusMessage>
+        )}
+        {actionError && <StatusMessage tone="error">{actionError}</StatusMessage>}
         {success && <StatusMessage tone="success">{success}</StatusMessage>}
         {error && <StatusMessage tone="error">{error}</StatusMessage>}
 
@@ -285,20 +288,22 @@ export function AdminUsersPage() {
 
         <ConfirmDialog
           open={pendingChange !== null}
-          title={pendingChange?.makeAdmin ? 'Grant administrator access?' : 'Revoke administrator access?'}
-          description={
-            pendingChange
-              ? pendingChange.makeAdmin
-                ? `Grant admin workspace access to ${pendingChange.target.displayName || 'this user'} (${pendingChange.target.email})? Their learner access remains unchanged.`
-                : `Remove admin workspace access from ${pendingChange.target.displayName || 'this user'} (${pendingChange.target.email})? The current service does not prevent self-revocation or removing the final non-primary administrator; verify another admin will remain available.`
-              : ''
-          }
-          confirmLabel={pendingChange?.makeAdmin ? 'Grant access' : 'Revoke access'}
-          destructive={pendingChange?.makeAdmin === false}
-          loading={pendingChange ? updatingUid === pendingChange.target.uid : false}
-          onConfirm={() => {
-            if (pendingChange) void handleRoleChange(pendingChange.target, pendingChange.makeAdmin);
-          }}
+          title={pendingChange ? labels[pendingChange.action] + '?' : ''}
+          description={pendingChange
+            ? (pendingChange.target.email || pendingChange.target.uid) + ' (' + pendingChange.target.uid + '). ' +
+              (pendingChange.action === 'delete'
+                ? 'This permanently deletes the sign-in account and private learning data. Shared content stays available. This cannot be undone.'
+                : {
+                    grant: 'This user will be able to manage users and shared content.',
+                    revoke: 'This removes admin privileges and keeps learner data.',
+                    disable: 'This blocks access while keeping the account and its data.',
+                    enable: 'This restores sign-in with the existing account permissions.',
+                  }[pendingChange.action])
+            : ''}
+          confirmLabel={pendingChange?.action === 'delete' ? 'Permanently delete' : pendingChange ? labels[pendingChange.action] : ''}
+          destructive={!!pendingChange && ['delete', 'disable', 'revoke'].includes(pendingChange.action)}
+          loading={updatingUid !== null}
+          onConfirm={() => void handleChange()}
           onCancel={() => {
             if (!updatingUid) setPendingChange(null);
           }}

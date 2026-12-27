@@ -718,6 +718,7 @@ test('verified admin documents grant privileges but unverified records do not', 
     await db.doc('admins/verifiedAdmin').set({ uid: 'verifiedAdmin' });
     await db.doc('admins/unverifiedAdmin').set({ uid: 'unverifiedAdmin' });
     await db.doc('users/student1').set(validUserProfile());
+    await db.doc('users/unverifiedAdmin').set(validUserProfile('unverifiedAdmin'));
   });
 
   const verifiedAdmin = env.authenticatedContext('verifiedAdmin', {
@@ -730,6 +731,19 @@ test('verified admin documents grant privileges but unverified records do not', 
   }).firestore();
 
   await assertSucceeds(verifiedAdmin.doc('users/student1').get());
+  await assertFails(verifiedAdmin.doc('admins/verifiedAdmin').delete());
+  await assertFails(verifiedAdmin.doc('admins/student1').set({
+    uid: 'student1', email: 'student1@example.test', grantedBy: 'verifiedAdmin',
+    grantedAt: firebase.firestore.FieldValue.serverTimestamp(),
+  }));
+  await assertFails(verifiedAdmin.doc('users/student1').delete());
+  await env.withSecurityRulesDisabled(async context => {
+    await context.firestore().doc('accountLocks/verifiedAdmin').set({ state: 'disabled' });
+  });
+  await assertFails(verifiedAdmin.doc('accountLocks/verifiedAdmin').delete());
+  await assertFails(verifiedAdmin.doc('users/student1').get());
+  await assertFails(verifiedAdmin.doc('studyPlanners/verifiedAdmin').get());
+  await assertSucceeds(unverifiedAdmin.doc('users/unverifiedAdmin').get());
   await assertFails(unverifiedAdmin.doc('admins/unverifiedAdmin').get());
   await assertFails(unverifiedAdmin.doc('users/student1').get());
 });

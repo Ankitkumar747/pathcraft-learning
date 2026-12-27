@@ -6,7 +6,7 @@ import {
 } from '../utils/topicContentQuality';
 import { normalizeRoadmapPrerequisites } from '../utils/roadmapPrerequisites';
 import { SCHEMA_LIMITS } from '../firebase/schemaConstants';
-import type { AssessmentQuestion, GradedQuestionResult, TopicContent } from '../types/models';
+import type { AssessmentQuestion, GradedQuestionResult, TopicContent, UserProfile } from '../types/models';
 import {
   generateWithContentCache,
   type GeneratedContentCacheResult,
@@ -234,7 +234,26 @@ function isExtractedSyllabus(value: unknown): value is ExtractedSyllabusResponse
   );
 }
 
+export type AccountAction = 'grant' | 'revoke' | 'enable' | 'disable' | 'delete';
+export interface ManagedAccount extends UserProfile {
+  admin: boolean;
+  primary: boolean;
+  disabled: boolean;
+  verified: boolean;
+  deleting: boolean;
+  missing: boolean;
+  createdAt: number | null;
+}
+
 export const apiClient = {
+  listAccounts() {
+    return postJson<{ users: ManagedAccount[]; readOnly: boolean }>('/api/admin/users/list', {});
+  },
+
+  changeAccount(uid: string, action: AccountAction, confirmUid?: string) {
+    return postJson<{ ok: true }>('/api/admin/users/change', { uid, action, confirmUid });
+  },
+
   deleteRoadmap(roadmapId: string): Promise<{ ok: boolean }> {
     return deleteJson(`/api/roadmaps/${encodeURIComponent(roadmapId)}`);
   },

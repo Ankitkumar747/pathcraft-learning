@@ -1315,15 +1315,6 @@ export async function submitResourceReport(params: {
 
 // --- Admin Operations ---
 
-export async function adminGetAllUsers(): Promise<UserProfile[]> {
-  try {
-    const snap = await getDocs(collection(db, 'users'));
-    return snap.docs.map((d) => d.data() as UserProfile);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, 'users');
-  }
-}
-
 export async function adminGetStats(): Promise<{
   totalUsers: number;
   totalRoadmaps: number;
@@ -1367,37 +1358,6 @@ export async function adminGetStats(): Promise<{
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'adminStats');
-  }
-}
-
-export async function adminGetAdmins(): Promise<Array<{ uid: string; email: string }>> {
-  try {
-    const snap = await getDocs(collection(db, 'admins'));
-    return snap.docs.map((d) => d.data() as { uid: string; email: string });
-  } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, 'admins');
-  }
-}
-
-export async function adminSetUserAdminStatus(params: {
-  targetUid: string;
-  targetEmail: string;
-  grantedByUid: string;
-  makeAdmin: boolean;
-}): Promise<void> {
-  try {
-    if (params.makeAdmin) {
-      await setDoc(doc(db, 'admins', params.targetUid), {
-        uid: params.targetUid,
-        email: params.targetEmail,
-        grantedAt: serverTimestamp(),
-        grantedBy: params.grantedByUid,
-      });
-    } else {
-      await deleteDoc(doc(db, 'admins', params.targetUid));
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `admins/${params.targetUid}`);
   }
 }
 
