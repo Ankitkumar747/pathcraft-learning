@@ -350,6 +350,7 @@ export const apiClient = {
 
   recommendTopicResources(payload: {
     videosOnly?: boolean;
+    forceRefresh?: boolean;
     subjectOrSkill: string;
     topicTitle: string;
     subtopicTitle?: string;

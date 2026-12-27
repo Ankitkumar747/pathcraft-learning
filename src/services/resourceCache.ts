@@ -27,6 +27,8 @@ interface ResourceGenerationOptions extends ResourceCacheOptions {
   learningObjectives?: string[];
   coveredConcepts?: string[];
   forceRegenerate?: boolean;
+  forceRefresh?: boolean;
+  replaceVideos?: boolean;
   videosOnly?: boolean;
 }
 
@@ -82,7 +84,7 @@ export async function generateAndPersistResources(options: ResourceGenerationOpt
     userId: options.userId,
     kind: 'topic-resources',
     scope: shared.scope,
-    version: options.videosOnly ? 'topic-lectures-v2' : 'topic-resources-v2',
+    version: options.videosOnly ? 'topic-lectures-v3' : 'topic-resources-v2',
     key: shared.key,
     forceRegenerate: options.forceRegenerate,
     isValidPayload: (value): value is GeneratedResourcePayload[] =>
@@ -98,6 +100,7 @@ export async function generateAndPersistResources(options: ResourceGenerationOpt
         subjectOrSkill: options.subjectOrSkill,
         topicTitle: options.topicTitle,
         subtopicTitle: options.subtopicTitle,
+        forceRefresh: options.forceRefresh,
         subtopics: options.subtopics,
         weakConcepts: options.weakConcepts,
         feedbackNote: options.feedbackNote,
@@ -121,6 +124,7 @@ export async function generateAndPersistResources(options: ResourceGenerationOpt
     roadmapId: options.roadmapId,
     topicId: options.topicId,
     subtopicId: options.subtopicId,
+    replaceVideos: options.replaceVideos,
     resources: cached.value,
   });
 }
@@ -141,7 +145,14 @@ export async function refreshResources(options: ResourceGenerationOptions): Prom
   return resourcePersistencePolicy.findNew({
     key: getResourceCacheKey(options),
     lookup: () => getCachedResources(options),
-    generate: () => generateAndPersistResources({ ...options, forceRegenerate: true }),
+    generate: () => generateAndPersistResources({
+      ...options,
+      forceRegenerate: true,
+      forceRefresh: true,
+      replaceVideos: true,
+      videosOnly: true,
+    }),
+    replaceVideoResources: true,
     persist: async (resources) => resources,
   });
 }

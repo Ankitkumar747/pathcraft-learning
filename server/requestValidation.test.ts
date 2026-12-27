@@ -93,9 +93,15 @@ test('topic-resources accepts bounded learning context fields', () => {
     preferredLanguage: 'English',
     learningObjectives: ['Explain safe calls'],
     coveredConcepts: ['Nullable types'],
+    videosOnly: true,
+    forceRefresh: true,
   };
 
   assert.equal(getRequestValidationFailure('/api/ai/topic-resources', payload), null);
+  assert.equal(
+    getRequestValidationFailure('/api/ai/topic-resources', { ...payload, forceRefresh: 'yes' })?.code,
+    'INVALID_INPUT',
+  );
 });
 
 test('extract-syllabus validates a maximum-size PDF without regex stack overflow', () => {

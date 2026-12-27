@@ -20,34 +20,128 @@ test('search uses the parent, subtopic and language, batches unique IDs and cach
   process.env.YOUTUBE_DATA_API_KEY = 'mock-key';
   const input = { subjectOrSkill: '.NET', topicTitle: 'C# Variables', subtopicTitle: 'Scope', preferredLanguage: 'Hindi' };
   const calls: URL[] = [];
-  const video = (id: string, title: string, defaultAudioLanguage = 'hi-IN') => ({
-    id, snippet: { title, defaultAudioLanguage, defaultLanguage: 'en' },
+  const video = (
+    id: string,
+    title: string,
+    defaultAudioLanguage = 'hi-IN',
+    duration = 'PT12M',
+    channelTitle = 'Neso Academy',
+    description = '',
+  ) => ({
+    id,
+    snippet: { title, defaultAudioLanguage, defaultLanguage: 'en', channelTitle, description },
+    contentDetails: { duration },
+    statistics: { viewCount: '1000', likeCount: '100' },
     status: { privacyStatus: 'public', embeddable: true, uploadStatus: 'processed' },
   });
   const good = video('AbCd1234567', 'C# variable scope');
   const items = [good, good,
     { ...video('longcourse1', 'C# Scope full course'), contentDetails: { duration: 'PT3H20M' } },
     { ...video('longcourse2', 'C# variable scope'), contentDetails: { duration: 'PT2H' } }, video('other111111', 'C# variable scope', 'en'),
-    video('other222222', 'Python variable scope'), video('other333333', 'C# loops'),
-    { ...video('other444444', 'C# scope'), status: { privacyStatus: 'private' } }];
+    video('other222222', 'Python variable scope'),
+    video('other333333', 'C# loops'),
+    { ...video('other444444', 'C# scope'), status: { privacyStatus: 'private' } },
+    video('short000001', 'C# variable scope #Shorts', 'hi-IN', 'PT1M'),
+    video('pay00000001', 'C# scope salary tutorial'),
+    video('career00001', 'Career advice for C# developers'),
+    video('unrel000001', 'SQL scope tutorial', 'hi-IN', 'PT12M', 'Neso Academy', 'Database tutorial.')];
+  let responseItems = items;
   t.mock.method(globalThis, 'fetch', async (url: URL) => {
     calls.push(url);
     return Response.json({ items: url.pathname.endsWith('/search')
-      ? items.map(({ id }) => ({ id: { videoId: id } })) : items });
+      ? responseItems.map(({ id }) => ({ id: { videoId: id } })) : responseItems });
   });
   const [first, second] = await Promise.all([discoverYouTubeResources(input), discoverYouTubeResources(input)]);
   assert.deepEqual(first, second);
   assert.deepEqual(first.map((v) => v.title), ['C# variable scope']);
   assert.equal(calls[0].searchParams.get('relevanceLanguage'), 'hi');
-  assert.match(calls[0].searchParams.get('q')!, /Scope C# Variables .*Hindi/);
+  const searchQuery = calls[0].searchParams.get('q')!;
+  assert.ok(searchQuery.indexOf('".NET"') < searchQuery.indexOf('"C# Variables"'));
+  assert.ok(searchQuery.indexOf('"C# Variables"') < searchQuery.indexOf('"Scope"'));
+  assert.match(searchQuery, /-shorts.*-salary.*-career/);
+  assert.equal(calls[0].searchParams.get('maxResults'), '20');
+  assert.equal(calls[0].searchParams.get('order'), 'relevance');
   assert.equal(calls[0].searchParams.has('key'), false);
-  assert.equal(calls[1].searchParams.get('id')!.split(',').length, 7);
+  assert.equal(calls[1].searchParams.get('id')!.split(',').length, 11);
   const again = await discoverYouTubeResources({ ...input, coveredConcepts: ['Scope'] });
   assert.deepEqual(again[0].coveredConcepts, ['Scope']);
   assert.equal(calls.length, 2);
   const english = await discoverYouTubeResources({ ...input, preferredLanguage: 'English' });
   assert.deepEqual(english.map((v) => v.url), ['https://www.youtube.com/watch?v=other111111']);
   assert.equal(calls.length, 4);
+  responseItems = [video('fresh000001', 'C# variable scope tutorial')];
+  const refreshed = await discoverYouTubeResources({ ...input, forceRefresh: true });
+  assert.deepEqual(refreshed.map((v) => v.url), ['https://www.youtube.com/watch?v=fresh000001']);
+  assert.equal(calls.length, 6);
+  await discoverYouTubeResources(input);
+  assert.equal(calls.length, 6);
+});
+
+test('ranks relevant teaching videos above weaker channels and excludes career and Shorts results', async (t) => {
+  const original = process.env.YOUTUBE_DATA_API_KEY;
+  t.after(() => {
+    if (original === undefined) delete process.env.YOUTUBE_DATA_API_KEY;
+    else process.env.YOUTUBE_DATA_API_KEY = original;
+  });
+  process.env.YOUTUBE_DATA_API_KEY = 'mock-key';
+  const items = [
+    {
+      id: 'a1b2c3d4e5f',
+      snippet: {
+        title: "Newton's Laws of Motion - Step by Step Tutorial",
+        description: 'Physics tutorial on classical mechanics with worked examples.',
+        channelTitle: 'MIT OpenCourseWare',
+        defaultAudioLanguage: 'en',
+      },
+      contentDetails: { duration: 'PT35M' },
+      statistics: { viewCount: '10000', likeCount: '900' },
+      status: { privacyStatus: 'public', embeddable: true, uploadStatus: 'processed' },
+    },
+    {
+      id: 'a2b2c3d4e5f',
+      snippet: {
+        title: "Newton's Laws Explained",
+        description: 'Physics and classical mechanics.',
+        channelTitle: 'Unknown Channel',
+        defaultAudioLanguage: 'en',
+      },
+      contentDetails: { duration: 'PT8M' },
+      status: { privacyStatus: 'public', embeddable: true, uploadStatus: 'processed' },
+    },
+    {
+      id: 'a3b2c3d4e5f',
+      snippet: {
+        title: "Newton's Laws Salary and Career Advice",
+        description: 'Physics and classical mechanics.',
+        defaultAudioLanguage: 'en',
+      },
+      contentDetails: { duration: 'PT9M' },
+      status: { privacyStatus: 'public', embeddable: true, uploadStatus: 'processed' },
+    },
+    {
+      id: 'a4b2c3d4e5f',
+      snippet: {
+        title: "Newton's Laws #Shorts",
+        description: 'Physics and classical mechanics.',
+        defaultAudioLanguage: 'en',
+      },
+      contentDetails: { duration: 'PT5M' },
+      status: { privacyStatus: 'public', embeddable: true, uploadStatus: 'processed' },
+    },
+  ];
+  t.mock.method(globalThis, 'fetch', async (url: URL) =>
+    Response.json({ items: url.pathname.endsWith('/search')
+      ? items.map(({ id }) => ({ id: { videoId: id } })) : items }));
+
+  const results = await discoverYouTubeResources({
+    subjectOrSkill: 'Physics',
+    topicTitle: 'Classical Mechanics',
+    subtopicTitle: "Newton's Laws",
+    preferredLanguage: 'English',
+  });
+
+  assert.equal(results.length, 2);
+  assert.equal(results[0].title, "Newton's Laws of Motion - Step by Step Tutorial");
 });
 
 test('missing credentials, network failures and quota exhaustion do not cause retries', async (t) => {

@@ -604,10 +604,7 @@ export function TopicLearningPage() {
         ],
       });
       if (generated.length > 0) {
-        setResources((previous) => {
-          const urls = new Set(previous.map((resource) => resource.url));
-          return [...generated.filter((resource) => !urls.has(resource.url)), ...previous];
-        });
+        setResources(generated);
       }
     } catch {
       setResourceError('REFRESH_FAILED');

@@ -1125,7 +1125,7 @@ STRICT EXTRACTION RULES:
       const cleanCoveredConcepts = Array.isArray(coveredConcepts)
         ? coveredConcepts.map((item) => String(item).trim()).filter(Boolean).slice(0, 12)
         : [];
-      const getVerifiedVideos = async () => {
+      const getVerifiedVideos = async (forceRefresh = false) => {
         const discoveredVideos = await (dependencies.discoverVideos ?? discoverYouTubeResources)({
           subjectOrSkill: String(subjectOrSkill || ''),
           topicTitle,
@@ -1134,6 +1134,7 @@ STRICT EXTRACTION RULES:
           coveredConcepts: cleanCoveredConcepts,
           preferredLanguage: cleanPreferredLanguage,
           skillLevel: cleanSkillLevel,
+          forceRefresh,
         });
 
         const checkedVideos = await Promise.all(
@@ -1161,7 +1162,7 @@ STRICT EXTRACTION RULES:
       };
       // Backfill missing lectures without regenerating saved reading material.
       if (req.body.videosOnly === true) {
-        res.json({ resources: await getVerifiedVideos() });
+        res.json({ resources: await getVerifiedVideos(req.body.forceRefresh === true) });
         return;
       }
       const scoreContext = typeof lastScore === 'number' ? `Latest assessment score: ${lastScore}%.` : '';

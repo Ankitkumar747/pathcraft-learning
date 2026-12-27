@@ -1062,6 +1062,7 @@ export async function saveTopicResources(params: {
   roadmapId: string;
   topicId: string;
   subtopicId?: string;
+  replaceVideos?: boolean;
   resources: Array<{
     title: string;
     resourceType: 'youtube' | 'documentation' | 'article' | 'tutorial' | 'reference';
@@ -1098,6 +1099,13 @@ export async function saveTopicResources(params: {
       if (params.subtopicId &&
           existing.subtopicId &&
           existing.subtopicId !== params.subtopicId) continue;
+      if (params.replaceVideos &&
+          params.subtopicId &&
+          existing.subtopicId === params.subtopicId &&
+          existing.resourceType === 'youtube') {
+        batch.delete(snapshot.ref);
+        continue;
+      }
       if (replacingSearch && params.subtopicId && isYouTubeUrl(existing.url) &&
           new URL(existing.url).pathname === '/results') {
         // Remove only this learner's stale search rows in the same atomic write.

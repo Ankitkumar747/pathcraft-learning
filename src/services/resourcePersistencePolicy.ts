@@ -56,6 +56,7 @@ export interface ResourcePersistencePolicyOptions {
   generate: (videosOnly?: boolean) => Promise<LearningResource[]>;
   persist: (resources: LearningResource[]) => Promise<LearningResource[]>;
   key: string;
+  replaceVideoResources?: boolean;
 }
 
 export function createResourcePersistencePolicy() {
@@ -117,7 +118,17 @@ export function createResourcePersistencePolicy() {
         if (generated.length === 0) return existing;
         const persisted = await options.persist(generated);
         failedAutomaticLoads.delete(options.key);
-        return mergeResources(existing, mergeResources(generated, persisted));
+        const replacedSubtopicIds = new Set(generated
+          .filter((resource) => resource.resourceType === 'youtube' && resource.subtopicId)
+          .map((resource) => resource.subtopicId));
+        const retained = options.replaceVideoResources &&
+          replacedSubtopicIds.size > 0
+          ? existing.filter((resource) =>
+            resource.resourceType !== 'youtube' ||
+            !resource.subtopicId ||
+            !replacedSubtopicIds.has(resource.subtopicId))
+          : existing;
+        return mergeResources(retained, mergeResources(generated, persisted));
       })();
 
       loadInProgress.set(options.key, request);
