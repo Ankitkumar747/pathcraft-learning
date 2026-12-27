@@ -164,7 +164,11 @@ export function getYouTubeLanguageCode(language: string | undefined): string | u
     Object.values(languages).includes(code) ? code : undefined;
 }
 
-const stopWords = new Set(['a', 'an', 'and', 'are', 'as', 'at', 'by', 'for', 'from', 'how', 'in', 'into', 'of', 'on', 'or', 'the', 'to', 'using', 'with']);
+const stopWords = new Set([
+  'a', 'an', 'and', 'are', 'as', 'at', 'basic', 'basics', 'by', 'for', 'from',
+  'fundamentals', 'how', 'in', 'introduction', 'intro', 'into', 'of', 'on',
+  'or', 'overview', 'principles', 'the', 'to', 'using', 'with',
+]);
 
 function getKeywords(value: string): string[] {
   return normalizeText(value).split(' ').filter((word) => word.length >= 2 && !stopWords.has(word));
@@ -336,7 +340,7 @@ interface YouTubeDiscoveryInput {
 
 async function discoverYouTubeResourcesInternal(
   input: YouTubeDiscoveryInput,
-  includeKeyConcept: boolean,
+  searchStrategy: 'precise' | 'focused',
 ): Promise<DiscoveredYouTubeResource[]> {
   const apiKey = process.env.YOUTUBE_DATA_API_KEY?.trim();
   if (!apiKey) throw new YouTubeDiscoveryUnavailableError();
@@ -350,14 +354,14 @@ async function discoverYouTubeResourcesInternal(
     ...((input.coveredConcepts || []).filter((item) => item.trim())),
     ...((input.learningObjectives || []).filter((item) => item.trim())),
   ])).slice(0, 12);
-  const queryConcept = includeKeyConcept
+  const queryConcept = searchStrategy === 'precise'
     ? Array.from(new Set((input.coveredConcepts || []).filter((item) => item.trim())))[0]
     : undefined;
-  const searchPhrases = [
-    ...[subject, topic, subtopic]
+  const searchPhrases = searchStrategy === 'precise'
+    ? [subject, topic, subtopic]
       .filter((value): value is string => Boolean(value?.trim()))
-      .map((value) => quoteSearchPhrase(value, 70)),
-  ];
+      .map((value) => quoteSearchPhrase(value, 70))
+    : [...new Set(getKeywords(subtopic || topic))].slice(0, 8);
   if (queryConcept) searchPhrases.push(quoteSearchPhrase(queryConcept, 50));
   const queryParts = [...new Set(searchPhrases)];
   queryParts.push('tutorial');
@@ -426,8 +430,8 @@ async function discoverYouTubeResourcesInternal(
       const subjectCoverage = keywordCoverage(subjectWords, metadataTokens);
       const topicRelevance = Math.round(
         (subtopic
-          ? targetCoverage * 60 + topicCoverage * 40
-          : targetCoverage * 80 + subjectCoverage * 20),
+          ? targetCoverage * 75 + Math.max(topicCoverage, subjectCoverage) * 25
+          : targetCoverage * 75 + subjectCoverage * 25),
       );
       relevanceScores.push(topicRelevance);
       const audio = item.snippet?.defaultAudioLanguage?.toLowerCase().split('-')[0];
@@ -560,21 +564,21 @@ async function discoverYouTubeResourcesInternal(
     qualifiedCandidateCount: candidates.length,
     selectedCount: recommendations.length,
   }));
-  if (recommendations.length === 0 && queryConcept) {
+  if (recommendations.length === 0 && searchStrategy === 'precise') {
     console.info(JSON.stringify({
       event: 'youtube_search_retry',
-      strategy: 'without_key_concept_terms',
+      strategy: 'focused_subtopic_terms',
       relevanceLanguage: relevanceLanguage || null,
     }));
-    return discoverYouTubeResourcesInternal(input, false);
+    return discoverYouTubeResourcesInternal(input, 'focused');
   }
-  if (recommendations.length === 0 && prefersHindiLanguage) {
+  if (recommendations.length === 0 && prefersHindiLanguage && searchStrategy === 'focused') {
     console.info(JSON.stringify({
       event: 'youtube_search_retry',
       strategy: 'english_language_fallback',
       relevanceLanguage: relevanceLanguage || null,
     }));
-    return discoverYouTubeResourcesInternal({ ...input, preferredLanguage: 'English' }, false);
+    return discoverYouTubeResourcesInternal({ ...input, preferredLanguage: 'English' }, 'focused');
   }
   return recommendations;
 }
@@ -582,5 +586,5 @@ async function discoverYouTubeResourcesInternal(
 export function discoverYouTubeResources(
   input: YouTubeDiscoveryInput,
 ): Promise<DiscoveredYouTubeResource[]> {
-  return discoverYouTubeResourcesInternal(input, true);
+  return discoverYouTubeResourcesInternal(input, 'precise');
 }

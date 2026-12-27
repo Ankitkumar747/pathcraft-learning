@@ -245,7 +245,7 @@ test('accepts a focused lesson when its title uses common wording for the subtop
   assert.equal(results[0].title, 'Data Structures Intro');
 });
 
-test('retries without key-concept terms when a precise query has no qualifying videos', async (t) => {
+test('retries with focused subtopic terms when a precise query has no qualifying videos', async (t) => {
   const original = process.env.YOUTUBE_DATA_API_KEY;
   t.after(() => {
     if (original === undefined) delete process.env.YOUTUBE_DATA_API_KEY;
@@ -298,7 +298,55 @@ test('retries without key-concept terms when a precise query has no qualifying v
   assert.equal(results[0].title, relevant.snippet.title);
   assert.equal(queries.length, 2);
   assert.ok(queries[0].includes('"modulus operator"'));
+  assert.match(queries[1], /arithmetic logical operators tutorial/);
   assert.equal(queries[1].includes('modulus operator'), false);
+});
+
+test('focused search finds relevant lessons despite broad parent titles', async (t) => {
+  const original = process.env.YOUTUBE_DATA_API_KEY;
+  t.after(() => {
+    if (original === undefined) delete process.env.YOUTUBE_DATA_API_KEY;
+    else process.env.YOUTUBE_DATA_API_KEY = original;
+  });
+  process.env.YOUTUBE_DATA_API_KEY = 'mock-key';
+  const video = {
+    id: 'e1b2c3d4e5f',
+    snippet: {
+      title: 'Event Driven Programming Explained',
+      description: 'A detailed lesson about event-driven programming and the event loop.',
+      channelTitle: 'Neso Academy',
+      defaultAudioLanguage: 'en',
+    },
+    contentDetails: { duration: 'PT25M' },
+    status: { privacyStatus: 'public', embeddable: true, uploadStatus: 'processed' },
+  };
+  const queries: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    if (url.pathname.endsWith('/search')) {
+      const query = url.searchParams.get('q') || '';
+      queries.push(query);
+      return Response.json({
+        items: query.includes('"Wireless & Mobile Computing"')
+          ? []
+          : [{ id: { videoId: video.id } }],
+      });
+    }
+    return Response.json({ items: [video] });
+  });
+
+  const results = await discoverYouTubeResources({
+    subjectOrSkill: 'Wireless & Mobile Computing',
+    topicTitle: 'Basic Programming and Software Development Principles',
+    subtopicTitle: 'Introduction to event-driven programming',
+    coveredConcepts: ['Event Queue', 'Callback', 'Main Loop'],
+    preferredLanguage: 'English',
+  });
+
+  assert.equal(results.length, 1);
+  assert.equal(results[0].title, video.snippet.title);
+  assert.equal(queries.length, 2);
+  assert.match(queries[0], /"Wireless & Mobile Computing".*"Event Queue"/);
+  assert.equal(queries[1], 'event driven programming tutorial -shorts -salary -career');
 });
 
 test('falls back to relevant English videos when Hindi results do not qualify and reuses cached responses', async (t) => {
@@ -348,13 +396,13 @@ test('falls back to relevant English videos when Hindi results do not qualify an
   assert.deepEqual(results.map((item) => item.url), [
     'https://www.youtube.com/watch?v=envid000002',
   ]);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 6);
   assert.equal(calls[0].searchParams.get('relevanceLanguage'), 'hi');
-  assert.equal(calls[2].searchParams.get('relevanceLanguage'), 'en');
-  assert.ok(!calls[2].searchParams.get('q')?.includes('"Hindi"'));
+  assert.equal(calls[4].searchParams.get('relevanceLanguage'), 'en');
+  assert.ok(!calls[4].searchParams.get('q')?.includes('"Hindi"'));
 
   await discoverYouTubeResources(input);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 6);
 });
 
 test('missing credentials, network failures and quota exhaustion do not cause retries', async (t) => {
