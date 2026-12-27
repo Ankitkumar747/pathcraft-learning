@@ -9,6 +9,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  type DocumentSnapshot,
   updateDoc,
   where,
   writeBatch,
@@ -396,7 +397,19 @@ export async function createRoadmapWithTopics(params: {
 
   try {
     const roadmapRef = doc(db, 'roadmaps', roadmapId);
-    const existingRoadmap = params.preserveTopicIds ? await getDoc(roadmapRef) : null;
+    let existingRoadmap: DocumentSnapshot | null = null;
+    if (params.preserveTopicIds) {
+      try {
+        await setDoc(roadmapRef, roadmapPayload);
+      } catch (createError) {
+        const existing = await getDoc(roadmapRef);
+        if (!existing.exists()) throw createError;
+        existingRoadmap = existing;
+      }
+    } else {
+      await setDoc(roadmapRef, roadmapPayload);
+    }
+
     if (existingRoadmap?.exists()) {
       const existingData = existingRoadmap.data() as Roadmap;
       if (
@@ -410,8 +423,6 @@ export async function createRoadmapWithTopics(params: {
       ) {
         throw new Error('This roadmap ID is already in use and cannot be safely retried.');
       }
-    } else {
-      await setDoc(roadmapRef, roadmapPayload);
     }
 
     const topicWrites: Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [];

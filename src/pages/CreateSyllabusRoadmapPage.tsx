@@ -22,17 +22,11 @@ import {
   useRoadmapCreationDrafts,
 } from '../context/RoadmapCreationDraftContext';
 import { apiClient } from '../services/apiClient';
-import {
-  createRoadmapWithTopics,
-  deleteSyllabusFile,
-  getSyllabusStoragePath,
-  uploadSyllabusFile,
-} from '../services/firestoreService';
+import { createRoadmapWithTopics } from '../services/firestoreService';
 import { generateSafeId } from '../firebase/schemaConstants';
 import type { ExtractedSyllabus } from '../types/models';
 import { formatFriendlyError } from '../utils/errorFormat';
 import { mapAcademicTemplateToSyllabus } from '../utils/roadmapTemplates';
-import { saveReviewedSyllabus } from '../utils/syllabusSave';
 import {
   describePrerequisiteIssue,
   normalizeRoadmapPrerequisites,
@@ -108,7 +102,7 @@ export function CreateSyllabusRoadmapPage() {
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saveIssue, setSaveIssue] = useState<'upload' | 'cleanup' | 'save' | null>(null);
+  const [saveIssue, setSaveIssue] = useState<'save' | null>(null);
   const [expandedUnitIds, setExpandedUnitIds] = useState<Set<string>>(new Set());
 
   const {
@@ -488,9 +482,7 @@ export function CreateSyllabusRoadmapPage() {
     });
   };
 
-  const handleConfirmAndCreate = async (
-    includePdf = inputMode === 'pdf' && Boolean(pdfFile)
-  ) => {
+  const handleConfirmAndCreate = async () => {
     if (!user || !reviewed || saving) return;
     const validUnits = reviewed.units.filter(
       (unit) => unit.title.trim() && unit.topics.length > 0
@@ -577,48 +569,22 @@ export function CreateSyllabusRoadmapPage() {
         return;
       }
 
-      const storagePath = getSyllabusStoragePath(user.uid, roadmapId);
-      const result = await saveReviewedSyllabus({
-        includePdf,
-        file: includePdf ? pdfFile : null,
-        storagePath,
-        upload: (file) => uploadSyllabusFile(user.uid, roadmapId, file),
-        remove: (path) => deleteSyllabusFile(user.uid, path),
-        save: (syllabusStoragePath) =>
-          createRoadmapWithTopics({
-            userId: user.uid,
-            roadmapId,
-            preserveTopicIds: true,
-            title: `${reviewed.subjectName} — Academic Syllabus`,
-            mode: 'academic',
-            subjectOrSkill: reviewed.subjectName,
-            skillLevel: 'Academic',
-            syllabusFileName: includePdf ? pdfFile?.name : undefined,
-            syllabusStoragePath,
-            stagesOrUnits: prerequisiteNormalization.stages,
-          }),
+      const savedRoadmapId = await createRoadmapWithTopics({
+        userId: user.uid,
+        roadmapId,
+        preserveTopicIds: true,
+        title: `${reviewed.subjectName} — Academic Syllabus`,
+        mode: 'academic',
+        subjectOrSkill: reviewed.subjectName,
+        skillLevel: 'Academic',
+        stagesOrUnits: prerequisiteNormalization.stages,
       });
-
-      if (result.status !== 'saved') {
-        const messages = {
-          'upload-failed': 'The syllabus PDF could not be uploaded. Retry, or continue without the PDF.',
-          'cleanup-failed': 'The staged syllabus PDF could not be removed. Retry before continuing without it.',
-          'save-failed': 'The roadmap could not be saved. Your review is preserved; retry the save.',
-        } as const;
-        const issueByStatus = {
-          'upload-failed': 'upload',
-          'cleanup-failed': 'cleanup',
-          'save-failed': 'save',
-        } as const;
-        setSaveIssue(issueByStatus[result.status]);
-        setError(formatFriendlyError(result.error, messages[result.status]));
-        return;
-      }
 
       setSyllabusDraft(createInitialSyllabusRoadmapDraft());
       roadmapIdRef.current = null;
-      navigate(`/roadmaps/${result.roadmapId}`, { state: { from: '/create-roadmap/syllabus' } });
+      navigate(`/roadmaps/${savedRoadmapId}`, { state: { from: '/create-roadmap/syllabus' } });
     } catch (cause) {
+      setSaveIssue('save');
       setError(formatFriendlyError(cause, 'Unable to save academic roadmap.'));
     } finally {
       setSaving(false);
@@ -627,10 +593,6 @@ export function CreateSyllabusRoadmapPage() {
 
   const topicCount = reviewed ? getTopicCount(reviewed) : 0;
   const subtopicCount = reviewed ? getSubtopicCount(reviewed) : 0;
-  const canContinueWithoutPdf =
-    saveIssue === 'upload' ||
-    saveIssue === 'cleanup' ||
-    (saveIssue === 'save' && inputMode === 'pdf' && Boolean(pdfFile));
   const prerequisiteIssues = reviewed
     ? normalizeRoadmapPrerequisites([{ topics: getOrderedSyllabusTopics(reviewed) }]).issues
     : [];
@@ -954,23 +916,11 @@ export function CreateSyllabusRoadmapPage() {
                 Review the original units and optional prerequisite bridge before saving.
               </p>
               <div className="flex flex-wrap items-center gap-2">
-                {canContinueWithoutPdf && (
-                  <Button
-                    size="md"
-                    variant="secondary"
-                    disabled={saving || extracting}
-                    onClick={() => void handleConfirmAndCreate(false)}
-                  >
-                    Continue without PDF
-                  </Button>
-                )}
                 <Button
                   size="md"
                   variant="primary"
                   disabled={saving || extracting || prerequisiteIssues.length > 0}
-                  onClick={() =>
-                    void handleConfirmAndCreate(saveIssue === 'cleanup' ? false : undefined)
-                  }
+                  onClick={() => void handleConfirmAndCreate()}
                   leadingIcon={
                     saving ? (
                       <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -979,15 +929,7 @@ export function CreateSyllabusRoadmapPage() {
                     )
                   }
                 >
-                  {saving
-                    ? 'Saving roadmap…'
-                    : saveIssue === 'upload'
-                      ? 'Retry PDF upload & save'
-                      : saveIssue === 'cleanup'
-                        ? 'Retry cleanup'
-                        : saveIssue === 'save'
-                          ? 'Retry save'
-                          : 'Save & start learning'}
+                  {saving ? 'Saving roadmap…' : saveIssue === 'save' ? 'Retry save' : 'Save & start learning'}
                 </Button>
               </div>
             </div>
