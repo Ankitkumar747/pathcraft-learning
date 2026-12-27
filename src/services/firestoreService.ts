@@ -830,24 +830,28 @@ export async function standardizeExistingUserRoadmaps(userId: string): Promise<{
 }
 
 export async function getRoadmapWithTopics(roadmapId: string): Promise<{ roadmap: Roadmap | null; topics: Topic[] }> {
-  try {
-    const rmSnap = await getDoc(doc(db, 'roadmaps', roadmapId));
-    if (!rmSnap.exists()) {
-      return { roadmap: null, topics: [] };
-    }
-    const roadmap = { ...rmSnap.data(), id: rmSnap.id } as Roadmap;
-    const topicsSnap = await getDocs(
-      query(collection(db, 'topics'), where('userId', '==', roadmap.userId))
-    );
-    const topics = topicsSnap.docs
-      .map((d) => deserializeTopicRecordContent({ ...(d.data() as Topic), id: d.id }))
-      .filter((t) => t.roadmapId === roadmapId)
-      .sort((a, b) => a.orderIndex - b.orderIndex);
-    const legacyResolution = resolveLegacyRoadmapPrerequisites(topics);
-    return { roadmap, topics: legacyResolution.topics };
-  } catch (err) {
+  const rmSnap = await getDoc(doc(db, 'roadmaps', roadmapId)).catch((err) => {
     handleFirestoreError(err, OperationType.GET, `roadmaps/${roadmapId}`);
+  });
+  if (!rmSnap.exists()) {
+    return { roadmap: null, topics: [] };
   }
+
+  const roadmap = { ...rmSnap.data(), id: rmSnap.id } as Roadmap;
+  const topicsSnap = await getDocs(
+    query(
+      collection(db, 'topics'),
+      where('userId', '==', roadmap.userId),
+      where('roadmapId', '==', roadmapId)
+    )
+  ).catch((err) => {
+    handleFirestoreError(err, OperationType.LIST, `topics for roadmap ${roadmapId}`);
+  });
+  const topics = topicsSnap.docs
+    .map((d) => deserializeTopicRecordContent({ ...(d.data() as Topic), id: d.id }))
+    .sort((a, b) => a.orderIndex - b.orderIndex);
+  const legacyResolution = resolveLegacyRoadmapPrerequisites(topics);
+  return { roadmap, topics: legacyResolution.topics };
 }
 
 export async function getTopicById(topicId: string): Promise<Topic | null> {
@@ -884,71 +888,79 @@ export async function ensureTopicSubtopics(params: {
   topic: Topic;
 }): Promise<Subtopic[]> {
   const { userId, topic } = params;
-  try {
-    const snap = await getDocs(query(collection(db, 'subtopics'), where('userId', '==', userId)));
-    const existing = snap.docs
-      .map((d) => deserializeTopicRecordContent(d.data() as Subtopic))
-      .filter((s) => s.topicId === topic.id)
-      .sort((a, b) => a.orderIndex - b.orderIndex);
+  const snap = await getDocs(
+    query(
+      collection(db, 'subtopics'),
+      where('userId', '==', userId),
+      where('roadmapId', '==', topic.roadmapId),
+      where('topicId', '==', topic.id)
+    )
+  ).catch((err) => {
+    handleFirestoreError(err, OperationType.LIST, `subtopics for topic ${topic.id}`);
+  });
+  const existing = snap.docs
+    .map((d) => deserializeTopicRecordContent({ ...(d.data() as Subtopic), id: d.id }))
+    .sort((a, b) => a.orderIndex - b.orderIndex);
 
-    if (existing.length > 0) {
-      // Ensure unlocked topics always have a clear 'current' subtopic if any are still pending
-      if (topic.status !== 'completed') {
-        const hasCurrent = existing.some((s) => s.status === 'current');
-        const firstPending = existing.find((s) => s.status === 'pending');
-        if (!hasCurrent && firstPending) {
-          await updateDoc(doc(db, 'subtopics', firstPending.id), {
-            status: 'current',
-            updatedAt: serverTimestamp(),
-          });
-          return existing.map((s) => (s.id === firstPending.id ? { ...s, status: 'current' } : s));
-        }
+  if (existing.length > 0) {
+    // Ensure unlocked topics always have a clear 'current' subtopic if any are still pending
+    if (topic.status !== 'completed') {
+      const hasCurrent = existing.some((s) => s.status === 'current');
+      const firstPending = existing.find((s) => s.status === 'pending');
+      if (!hasCurrent && firstPending) {
+        await updateDoc(doc(db, 'subtopics', firstPending.id), {
+          status: 'current',
+          updatedAt: serverTimestamp(),
+        }).catch((err) => {
+          handleFirestoreError(err, OperationType.UPDATE, `subtopics/${firstPending.id}`);
+        });
+        return existing.map((s) => (s.id === firstPending.id ? { ...s, status: 'current' } : s));
       }
-      return existing;
     }
-
-    // Backfill / lazy migrate legacy topics into stable /subtopics/{topicId}_sub_{idx} records
-    const titles =
-      topic.subtopics && topic.subtopics.length > 0
-        ? topic.subtopics.slice(0, SCHEMA_LIMITS.MAX_SUBTOPICS)
-        : [topic.title];
-    const batch = writeBatch(db);
-    const created: Subtopic[] = [];
-
-    titles.forEach((rawTitle, idx) => {
-      const subId = `${topic.id}_sub_${idx}`.slice(0, SCHEMA_LIMITS.MAX_ID_LENGTH);
-      const status: Subtopic['status'] =
-        topic.status === 'completed' ? 'completed' : idx === 0 ? 'current' : 'pending';
-      const payload = {
-        id: subId,
-        userId,
-        roadmapId: topic.roadmapId,
-        topicId: topic.id,
-        orderIndex: idx,
-        title: sanitizeString(rawTitle, SCHEMA_LIMITS.MAX_TOPIC_TITLE) || topic.title,
-        status,
-        contentCached: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-      batch.set(doc(db, 'subtopics', subId), payload);
-      created.push({
-        id: subId,
-        userId,
-        roadmapId: topic.roadmapId,
-        topicId: topic.id,
-        orderIndex: idx,
-        title: payload.title,
-        status,
-        contentCached: false,
-      });
-    });
-
-    await batch.commit();
-    return created;
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `subtopics/${topic.id}`);
+    return existing;
   }
+
+  // Backfill / lazy migrate legacy topics into stable /subtopics/{topicId}_sub_{idx} records
+  const titles =
+    topic.subtopics && topic.subtopics.length > 0
+      ? topic.subtopics.slice(0, SCHEMA_LIMITS.MAX_SUBTOPICS)
+      : [topic.title];
+  const batch = writeBatch(db);
+  const created: Subtopic[] = [];
+
+  titles.forEach((rawTitle, idx) => {
+    const subId = `${topic.id}_sub_${idx}`.slice(0, SCHEMA_LIMITS.MAX_ID_LENGTH);
+    const status: Subtopic['status'] =
+      topic.status === 'completed' ? 'completed' : idx === 0 ? 'current' : 'pending';
+    const payload = {
+      id: subId,
+      userId,
+      roadmapId: topic.roadmapId,
+      topicId: topic.id,
+      orderIndex: idx,
+      title: sanitizeString(rawTitle, SCHEMA_LIMITS.MAX_TOPIC_TITLE) || topic.title,
+      status,
+      contentCached: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    batch.set(doc(db, 'subtopics', subId), payload);
+    created.push({
+      id: subId,
+      userId,
+      roadmapId: topic.roadmapId,
+      topicId: topic.id,
+      orderIndex: idx,
+      title: payload.title,
+      status,
+      contentCached: false,
+    });
+  });
+
+  await batch.commit().catch((err) => {
+    handleFirestoreError(err, OperationType.WRITE, `subtopics for topic ${topic.id}`);
+  });
+  return created;
 }
 
 export async function saveSubtopicContent(subtopicId: string, content: TopicContent): Promise<void> {
