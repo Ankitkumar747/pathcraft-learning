@@ -258,6 +258,16 @@ export const apiClient = {
     return deleteJson(`/api/roadmaps/${encodeURIComponent(roadmapId)}`);
   },
 
+  skipPrerequisiteTopics(
+    roadmapId: string,
+    options: { topicId: string } | { skipAll: true },
+  ) {
+    return postJson<{ skippedTopicIds: string[]; unlockedTopicIds: string[] }>(
+      `/api/roadmaps/${encodeURIComponent(roadmapId)}/prerequisites/skip`,
+      options,
+    );
+  },
+
   generateSkillRoadmap(payload: {
     skill: string;
     skillLevel: string;

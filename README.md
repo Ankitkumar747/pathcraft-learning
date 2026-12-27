@@ -17,6 +17,7 @@ PathCraft Learning is a personalized learning platform for skill roadmaps and ac
 - Topic and subtopic lessons with resources and exercises.
 - Server-authoritative assessments, attempt history, results, weak concepts, and revision resources.
 - Sequential topic unlocking and roadmap completion.
+- Optional skipping of prerequisite topics, with skipped status kept separate from completion and assessment scores.
 - Context-aware AI Tutor conversations.
 - Learner profile, roadmap deletion, and syllabus PDF handling.
 - Verified-administrator overview and catalog management.

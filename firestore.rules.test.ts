@@ -61,7 +61,7 @@ function validUserProfile(uid = 'student1') {
   };
 }
 
-function validTopic(status: 'locked' | 'unlocked' | 'completed' = 'unlocked') {
+function validTopic(status: 'locked' | 'unlocked' | 'completed' | 'skipped' = 'unlocked') {
   return {
     id: 'topic1',
     userId: 'student1',
@@ -505,6 +505,12 @@ test('learners cannot create completed topics or change authoritative progressio
     }),
   );
   await assertFails(
+    db.doc('topics/topic1').update({
+      status: 'skipped',
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+  await assertFails(
     db.doc('topics/topic2').set({
       ...validTopic('completed'),
       id: 'topic2',
@@ -525,6 +531,30 @@ test('learners cannot create completed topics or change authoritative progressio
     db.doc('roadmaps/roadmap1').update({
       completedTopics: 1,
       progressPercent: 100,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+});
+
+test('owners can read skipped topics without gaining client-side status write access', async () => {
+  const env = await testEnv;
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc('roadmaps/roadmap1').set(validRoadmap());
+    await context.firestore().doc('topics/topic1').set(validTopic('skipped'));
+  });
+
+  const owner = env.authenticatedContext('student1', { email_verified: true }).firestore();
+  await assertSucceeds(owner.doc('topics/topic1').get());
+  await assertSucceeds(
+    owner.doc('topics/topic1').update({
+      content: { overview: { introduction: 'Review this topic later.' } },
+      contentCached: true,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    owner.doc('topics/topic1').update({
+      status: 'unlocked',
       updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
     }),
   );

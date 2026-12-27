@@ -55,16 +55,19 @@ async function clearTestCollections(): Promise<void> {
 async function seedRoadmap(
   topics: Array<{
     id: string;
-    status: 'locked' | 'unlocked' | 'completed';
+    status: 'locked' | 'unlocked' | 'completed' | 'skipped';
     prerequisites?: string[];
     subtopics?: string[];
+    isPrerequisiteBridge?: boolean;
   }>,
+  mode: 'skill' | 'academic' = 'skill',
 ): Promise<void> {
   const timestamp = Timestamp.now();
   await db.collection('roadmaps').doc('roadmap1').set({
     id: 'roadmap1',
     userId: 'student1',
     title: 'Test Roadmap',
+    mode,
     totalTopics: topics.length,
     completedTopics: 0,
     progressPercent: 0,
@@ -84,7 +87,7 @@ async function seedRoadmap(
       title: item.id,
       subtopics: item.subtopics ?? (item.id === 'topic1' ? ['Lesson 1'] : []),
       prerequisites: item.prerequisites ?? [],
-      isPrerequisiteBridge: false,
+      isPrerequisiteBridge: item.isPrerequisiteBridge ?? false,
       learningObjectives: ['Understand the test'],
       status: item.status,
       passingScore: item.id === 'topic1' ? 80 : 70,
@@ -263,6 +266,83 @@ test('rejects cyclic prerequisites even when the requested topic is unlocked', a
     (error: unknown) => error instanceof AssessmentServiceError && error.status === 409,
   );
   assert.equal(generationCalls, 0);
+});
+
+test('skipping a Skill prerequisite unlocks dependents without adding assessment credit', async () => {
+  await seedRoadmap([
+    { id: 'topic1', status: 'unlocked' },
+    { id: 'topic2', status: 'locked', prerequisites: ['topic1'] },
+    { id: 'topic3', status: 'locked', prerequisites: ['topic2'] },
+  ]);
+
+  const result = await service.skipPrerequisiteTopics('student1', 'roadmap1', 'topic1');
+  assert.deepEqual(result, { skippedTopicIds: ['topic1'], unlockedTopicIds: ['topic2'] });
+
+  const [skipped, unlocked, stillLocked, attempts, roadmap] = await Promise.all([
+    db.collection('topics').doc('topic1').get(),
+    db.collection('topics').doc('topic2').get(),
+    db.collection('topics').doc('topic3').get(),
+    db.collection('assessmentAttempts').get(),
+    db.collection('roadmaps').doc('roadmap1').get(),
+  ]);
+  assert.equal(skipped.data()?.status, 'skipped');
+  assert.equal(skipped.data()?.bestScore, 0);
+  assert.equal(skipped.data()?.attemptsCount, 0);
+  assert.equal(unlocked.data()?.status, 'unlocked');
+  assert.equal(stillLocked.data()?.status, 'locked');
+  assert.equal(attempts.size, 0);
+  assert.equal(roadmap.data()?.completedTopics, 0);
+  assert.equal(roadmap.data()?.progressPercent, 0);
+
+  await assert.rejects(
+    service.startAssessment('student1', 'topic1'),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 409,
+  );
+  await service.startAssessment('student1', 'topic2');
+  assert.equal(generationCalls, 1);
+});
+
+test('bulk skipping targets Academic bridge topics only and preserves ownership', async () => {
+  await seedRoadmap([
+    { id: 'bridge1', status: 'unlocked', isPrerequisiteBridge: true },
+    { id: 'bridge2', status: 'locked', prerequisites: ['bridge1'], isPrerequisiteBridge: true },
+    { id: 'core1', status: 'locked', prerequisites: ['bridge2'] },
+  ], 'academic');
+
+  await assert.rejects(
+    service.skipPrerequisiteTopics('another-student', 'roadmap1'),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 403,
+  );
+  await assert.rejects(
+    service.skipPrerequisiteTopics('student1', 'roadmap1', 'core1'),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 409,
+  );
+
+  const result = await service.skipPrerequisiteTopics('student1', 'roadmap1');
+  assert.deepEqual(result, {
+    skippedTopicIds: ['bridge1', 'bridge2'],
+    unlockedTopicIds: ['core1'],
+  });
+});
+
+test('does not skip a topic with an active assessment session', async () => {
+  await seedRoadmap([
+    { id: 'topic1', status: 'unlocked' },
+    { id: 'topic2', status: 'locked', prerequisites: ['topic1'] },
+  ]);
+  await db.collection('assessmentSessions').doc('active_session').set({
+    userId: 'student1',
+    roadmapId: 'roadmap1',
+    topicId: 'topic1',
+    status: 'active',
+    expiresAt: Timestamp.fromMillis(Date.now() + 60_000),
+  });
+
+  await assert.rejects(
+    service.skipPrerequisiteTopics('student1', 'roadmap1', 'topic1'),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 409,
+  );
+  assert.equal((await db.collection('topics').doc('topic1').get()).data()?.status, 'unlocked');
 });
 
 test('concurrent duplicate grading submissions create only one attempt and progression update', async () => {

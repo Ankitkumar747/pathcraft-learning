@@ -321,7 +321,7 @@ export function TopicAssessmentPage() {
       }
     : undefined;
 
-  const assessmentLocked = Boolean(topic && topic.status === 'locked');
+  const assessmentLocked = Boolean(topic && (topic.status === 'locked' || topic.status === 'skipped'));
   const lessonsIncomplete =
     Boolean(topic && topic.status !== 'completed') &&
     subtopics.some((item) => item.status !== 'completed');
@@ -454,9 +454,13 @@ export function TopicAssessmentPage() {
         <div className="learning-article-container py-7">
           <div className="mx-auto max-w-xl space-y-4 rounded-xl border border-zinc-200 bg-white p-6 text-center dark:border-zinc-800 dark:bg-zinc-900">
             <Lock className="mx-auto h-10 w-10 text-zinc-400" />
-            <h1 className="text-xl font-bold">Assessment Locked</h1>
+            <h1 className="text-xl font-bold">
+              {topic.status === 'skipped' ? 'Assessment Unavailable' : 'Assessment Locked'}
+            </h1>
             <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
-              Complete the prerequisite topic assessments before taking the assessment for &ldquo;{topic.title}&rdquo;.
+              {topic.status === 'skipped'
+                ? 'Skipped topics do not receive assessment scores. You can still revisit this topic’s lessons anytime.'
+                : `Complete the prerequisite topic assessments before taking the assessment for “${topic.title}”.`}
             </p>
             <Link to={`/roadmaps/${roadmap.id}/topics/${topic.id}`} className="inline-flex items-center gap-2 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium dark:border-zinc-700">
               <ArrowLeft className="h-4 w-4" /> Back to Topic

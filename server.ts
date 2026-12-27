@@ -103,7 +103,7 @@ type TokenVerifier = (token: string) => Promise<AuthenticatedUser>;
 type AssessmentApi = Pick<
   AssessmentService,
   'startAssessment' | 'restoreAssessment' | 'saveProgress' | 'gradeAssessment'
->;
+> & Partial<Pick<AssessmentService, 'skipPrerequisiteTopics'>>;
 
 export interface ServerDependencies {
   firestore?: Firestore;
@@ -1007,6 +1007,42 @@ STRICT EXTRACTION RULES:
       sendGeminiError(err, res);
     }
   });
+
+  app.post(
+    '/api/roadmaps/:roadmapId/prerequisites/skip',
+    async (req: AuthenticatedRequest, res: Response) => {
+      if (!assessmentService.skipPrerequisiteTopics) {
+        res.status(503).json({ error: 'Prerequisite skipping is temporarily unavailable.' });
+        return;
+      }
+      const body = isRecord(req.body) ? req.body : {};
+      const bodyKeys = Object.keys(body);
+      const topicId = typeof body.topicId === 'string' ? body.topicId : undefined;
+      const validKeys = bodyKeys.every((key) => ['topicId', 'skipAll'].includes(key));
+      const isSingleSkip =
+        topicId !== undefined &&
+        body.skipAll === undefined &&
+        bodyKeys.length === 1;
+      const isBulkSkip =
+        body.skipAll === true &&
+        body.topicId === undefined &&
+        bodyKeys.length === 1;
+      if (!validKeys || (!isSingleSkip && !isBulkSkip)) {
+        res.status(400).json({ error: 'Choose one prerequisite topic or confirm a bulk skip.' });
+        return;
+      }
+
+      try {
+        res.json(await assessmentService.skipPrerequisiteTopics(
+          req.user!.uid,
+          req.params.roadmapId,
+          isSingleSkip ? topicId : undefined,
+        ));
+      } catch (err) {
+        respondAssessmentError(err, res);
+      }
+    },
+  );
 
   // 3. Topic / Subtopic Learning Content Generation
   app.post(

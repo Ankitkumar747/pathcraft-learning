@@ -113,7 +113,7 @@ service cloud.firestore {
         && data.learningObjectives is list && data.learningObjectives.size() <= 15 && (data.learningObjectives.size() == 0 || data.learningObjectives[0] is string)
         && (!('practicalTasks' in data) || (data.practicalTasks is list && data.practicalTasks.size() <= 10 && (data.practicalTasks.size() == 0 || data.practicalTasks[0] is string)))
         && (!('suggestedProjects' in data) || (data.suggestedProjects is list && data.suggestedProjects.size() <= 10 && (data.suggestedProjects.size() == 0 || data.suggestedProjects[0] is string)))
-        && data.status in ['locked', 'unlocked', 'completed']
+        && data.status in ['locked', 'unlocked', 'completed', 'skipped']
         && data.passingScore is int && data.passingScore >= 50 && data.passingScore <= 100
         && data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 100
         && data.attemptsCount is int && data.attemptsCount >= 0 && data.attemptsCount <= 500

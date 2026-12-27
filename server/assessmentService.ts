@@ -10,6 +10,10 @@ import {
   type Transaction,
 } from 'firebase-admin/firestore';
 import { resolveLegacyRoadmapPrerequisites } from '../src/utils/roadmapPrerequisites';
+import {
+  getSkippablePrerequisiteTopicIds,
+  resolvePrerequisiteSkipUpdates,
+} from '../src/utils/prerequisiteSkipping';
 
 export interface AssessmentQuestion {
   id: string;
@@ -30,10 +34,11 @@ interface TopicDocument extends DocumentData {
   roadmapId: string;
   title: string;
   orderIndex: number;
-  status: 'locked' | 'unlocked' | 'completed';
+  status: 'locked' | 'unlocked' | 'completed' | 'skipped';
   subtopics: string[];
   prerequisites: string[];
   prerequisiteTitles?: string[];
+  isPrerequisiteBridge?: boolean;
   learningObjectives: string[];
   passingScore: number;
   bestScore: number;
@@ -46,6 +51,7 @@ interface RoadmapDocument extends DocumentData {
   totalTopics: number;
   completedTopics: number;
   progressPercent: number;
+  mode?: 'skill' | 'academic';
   deletionStatus?: 'deleting' | 'cleanup_pending';
 }
 
@@ -262,6 +268,110 @@ export class AssessmentService {
     private readonly generateQuestions: (input: AssessmentGenerationInput) => Promise<GenerateQuestionsResult>,
   ) {}
 
+  async skipPrerequisiteTopics(
+    userId: string,
+    roadmapId: string,
+    topicId?: string,
+  ): Promise<{ skippedTopicIds: string[]; unlockedTopicIds: string[] }> {
+    if (!isValidDocumentId(roadmapId) || (topicId !== undefined && !isValidDocumentId(topicId))) {
+      throw new AssessmentServiceError('A valid roadmap and topic ID are required.', 400);
+    }
+
+    return this.db.runTransaction(async (transaction) => {
+      const roadmapRef = this.db.collection('roadmaps').doc(roadmapId);
+      const topicsQuery = this.db.collection('topics').where('roadmapId', '==', roadmapId) as Query<TopicDocument>;
+      const [roadmapSnapshot, topicsSnapshot] = await Promise.all([
+        transaction.get(roadmapRef),
+        transaction.get(topicsQuery),
+      ]);
+
+      if (!roadmapSnapshot.exists) {
+        throw new AssessmentServiceError('Roadmap not found.', 404);
+      }
+      const roadmap = roadmapSnapshot.data() as RoadmapDocument;
+      if (roadmap.userId !== userId) {
+        throw new AssessmentServiceError('You do not have access to this roadmap.', 403);
+      }
+      if (roadmap.id !== roadmapId) {
+        throw new AssessmentServiceError('This roadmap has invalid identity data.', 409);
+      }
+      if (roadmap.deletionStatus) {
+        throw new AssessmentServiceError('This roadmap is being deleted. Progress actions are unavailable.', 409);
+      }
+      if (roadmap.mode !== 'skill' && roadmap.mode !== 'academic') {
+        throw new AssessmentServiceError('This roadmap has an unsupported mode.', 409);
+      }
+
+      const topics = topicsSnapshot.docs.map((document) => document.data() as TopicDocument);
+      const activeSessionsSnapshot = await transaction.get(
+        this.db.collection('assessmentSessions').where('roadmapId', '==', roadmapId),
+      );
+      if (
+        topicsSnapshot.docs.some(
+          (document) =>
+            document.id !== document.data().id ||
+            document.data().userId !== userId ||
+            document.data().roadmapId !== roadmapId,
+        )
+      ) {
+        throw new AssessmentServiceError('This roadmap contains invalid topic ownership data.', 409);
+      }
+      assertAcyclicTopicGraph(topics);
+
+      const skippableTopicIds = getSkippablePrerequisiteTopicIds(roadmap.mode, topics);
+      const requestedTopicIds = topicId === undefined
+        ? topics
+          .filter((topic) =>
+            skippableTopicIds.has(topic.id) &&
+            topic.status !== 'completed' &&
+            topic.status !== 'skipped',
+          )
+          .map((topic) => topic.id)
+        : [topicId];
+      if (topicId !== undefined && !topics.some((topic) => topic.id === topicId)) {
+        throw new AssessmentServiceError('Prerequisite topic not found.', 404);
+      }
+      if (topicId !== undefined && !skippableTopicIds.has(topicId)) {
+        throw new AssessmentServiceError('Only prerequisite topics can be skipped.', 409);
+      }
+      if (
+        topicId !== undefined &&
+        topics.find((topic) => topic.id === topicId)?.status === 'completed'
+      ) {
+        throw new AssessmentServiceError('Completed topics cannot be skipped.', 409);
+      }
+      const requestedTopicIdSet = new Set(requestedTopicIds);
+      if (
+        activeSessionsSnapshot.docs.some((document) => {
+          const session = document.data();
+          return (
+            session.userId === userId &&
+            session.status === 'active' &&
+            requestedTopicIdSet.has(String(session.topicId)) &&
+            toMillis(session.expiresAt) > Date.now()
+          );
+        })
+      ) {
+        throw new AssessmentServiceError('Finish or let the active assessment expire before skipping this topic.', 409);
+      }
+
+      const updates = resolvePrerequisiteSkipUpdates(topics, requestedTopicIds);
+      for (const id of updates.skippedTopicIds) {
+        transaction.update(this.db.collection('topics').doc(id), {
+          status: 'skipped',
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+      for (const id of updates.unlockedTopicIds) {
+        transaction.update(this.db.collection('topics').doc(id), {
+          status: 'unlocked',
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+      return updates;
+    });
+  }
+
   private async readEligibleTopic(
     transaction: Transaction,
     userId: string,
@@ -310,6 +420,9 @@ export class AssessmentService {
     assertAcyclicTopicGraph(topics);
 
     const currentTopic = topics.find((item) => item.id === topicId);
+    if (currentTopic?.status === 'skipped') {
+      throw new AssessmentServiceError('Skipped topics cannot receive assessment scores.', 409);
+    }
     if (!currentTopic || !['unlocked', 'completed'].includes(currentTopic.status)) {
       throw new AssessmentServiceError('Complete the prerequisite topics before taking this assessment.', 409);
     }
@@ -317,7 +430,12 @@ export class AssessmentService {
       throw new AssessmentServiceError('This topic has invalid subtopic data and cannot be assessed.', 409);
     }
     const topicById = new Map(topics.map((item) => [item.id, item]));
-    if (currentTopic.prerequisites.some((id) => topicById.get(id)?.status !== 'completed')) {
+    if (
+      currentTopic.prerequisites.some((id) => {
+        const status = topicById.get(id)?.status;
+        return status !== 'completed' && status !== 'skipped';
+      })
+    ) {
       throw new AssessmentServiceError('Complete every prerequisite topic before taking this assessment.', 409);
     }
 
@@ -589,17 +707,25 @@ export class AssessmentService {
         throw new AssessmentServiceError('The maximum number of topic attempts has been reached.', 409);
       }
 
+      const satisfiedPrerequisiteIds = new Set(
+        topics
+          .filter((candidate) => candidate.status === 'completed' || candidate.status === 'skipped')
+          .map((candidate) => candidate.id),
+      );
       const completedTopicIds = new Set(
         topics.filter((candidate) => candidate.status === 'completed').map((candidate) => candidate.id),
       );
       const newlyCompleted = passed && topic.status !== 'completed';
-      if (newlyCompleted) completedTopicIds.add(topic.id);
+      if (newlyCompleted) {
+        satisfiedPrerequisiteIds.add(topic.id);
+        completedTopicIds.add(topic.id);
+      }
       const unlockedTopicTitles: string[] = [];
       if (newlyCompleted) {
         for (const candidate of topics) {
           if (
             candidate.status === 'locked' &&
-            candidate.prerequisites.every((prerequisiteId) => completedTopicIds.has(prerequisiteId))
+            candidate.prerequisites.every((prerequisiteId) => satisfiedPrerequisiteIds.has(prerequisiteId))
           ) {
             transaction.update(this.db.collection('topics').doc(candidate.id), {
               status: 'unlocked',

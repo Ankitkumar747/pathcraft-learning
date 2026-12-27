@@ -1,6 +1,6 @@
 export type RoadmapMode = 'skill' | 'academic';
 export type SkillLevel = 'Beginner' | 'Intermediate' | 'Advanced' | 'Academic';
-export type TopicStatus = 'locked' | 'unlocked' | 'completed';
+export type TopicStatus = 'locked' | 'unlocked' | 'completed' | 'skipped';
 export type SubtopicStatus = 'pending' | 'current' | 'completed';
 export type ResourceType = 'youtube' | 'documentation' | 'article' | 'tutorial' | 'reference';
 export type VerificationStatus = 'verified' | 'ai_suggested' | 'unable_to_verify';

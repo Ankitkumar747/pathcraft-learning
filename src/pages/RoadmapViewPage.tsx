@@ -11,15 +11,20 @@ import {
   GitBranch,
   Lock,
   MessageSquare,
+  SkipForward,
 } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
+import { apiClient } from '../services/apiClient';
 import { getRoadmapSubtopics, getRoadmapWithTopics } from '../services/firestoreService';
 import type { Roadmap, Subtopic, Topic } from '../types/models';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { formatFriendlyError } from '../utils/errorFormat';
+import { getSkippablePrerequisiteTopicIds } from '../utils/prerequisiteSkipping';
 
-type TopicFilter = 'all' | 'unlocked' | 'completed';
+type TopicFilter = 'all' | 'unlocked' | 'completed' | 'skipped';
+type SkipConfirmation = { kind: 'single'; topic: Topic } | { kind: 'all' };
 
 const PREREQUISITE_BRIDGE_ID = '__prerequisite_bridge__';
 
@@ -35,6 +40,9 @@ export function RoadmapViewPage() {
   const [expandedTopics, setExpandedTopics] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState<TopicFilter>('all');
   const [lockedNotice, setLockedNotice] = useState<string | null>(null);
+  const [skipConfirmation, setSkipConfirmation] = useState<SkipConfirmation | null>(null);
+  const [skipping, setSkipping] = useState(false);
+  const [skipError, setSkipError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!roadmapId || !user) return;
@@ -93,6 +101,17 @@ export function RoadmapViewPage() {
     return map;
   }, [topics]);
 
+  const skippableTopicIds = useMemo(
+    () => roadmap ? getSkippablePrerequisiteTopicIds(roadmap.mode, topics) : new Set<string>(),
+    [roadmap, topics]
+  );
+  const availableSkipCount = topics.filter(
+    (topic) =>
+      skippableTopicIds.has(topic.id) &&
+      topic.status !== 'completed' &&
+      topic.status !== 'skipped'
+  ).length;
+
   const subtopicsByTopicId = useMemo(() => {
     const map = new Map<string, Subtopic[]>();
     for (const subtopic of subtopics) {
@@ -113,6 +132,7 @@ export function RoadmapViewPage() {
       if (topic.isPrerequisiteBridge) continue;
       if (filter === 'unlocked' && topic.status !== 'unlocked') continue;
       if (filter === 'completed' && topic.status !== 'completed') continue;
+      if (filter === 'skipped' && topic.status !== 'skipped') continue;
       const list = byStage.get(topic.stageOrUnitId) || [];
       list.push(topic);
       byStage.set(topic.stageOrUnitId, list);
@@ -134,7 +154,8 @@ export function RoadmapViewPage() {
             topic.isPrerequisiteBridge &&
             (filter === 'all' ||
               (filter === 'unlocked' && topic.status === 'unlocked') ||
-              (filter === 'completed' && topic.status === 'completed'))
+              (filter === 'completed' && topic.status === 'completed') ||
+              (filter === 'skipped' && topic.status === 'skipped'))
         )
         .sort((a, b) => a.orderIndex - b.orderIndex),
     [topics, filter]
@@ -179,6 +200,52 @@ export function RoadmapViewPage() {
     setExpandedTopics({});
   };
 
+  const confirmSkip = async () => {
+    if (!roadmap || !skipConfirmation || skipping) return;
+    setSkipping(true);
+    setSkipError(null);
+    try {
+      const result = await apiClient.skipPrerequisiteTopics(
+        roadmap.id,
+        skipConfirmation.kind === 'single'
+          ? { topicId: skipConfirmation.topic.id }
+          : { skipAll: true }
+      );
+      const skippedIds = new Set(result.skippedTopicIds);
+      const unlockedIds = new Set(result.unlockedTopicIds);
+      const newlyUnlockedTopics = topics.filter((topic) => unlockedIds.has(topic.id));
+      setTopics((current) =>
+        current.map((topic) => ({
+          ...topic,
+          status: skippedIds.has(topic.id)
+            ? 'skipped'
+            : unlockedIds.has(topic.id)
+              ? 'unlocked'
+              : topic.status,
+        }))
+      );
+      if (newlyUnlockedTopics.length > 0) {
+        setCollapsedStages((current) => {
+          const next = { ...current };
+          newlyUnlockedTopics.forEach((topic) => {
+            next[topic.isPrerequisiteBridge ? PREREQUISITE_BRIDGE_ID : topic.stageOrUnitId] = false;
+          });
+          return next;
+        });
+        setExpandedTopics((current) => ({
+          ...current,
+          ...Object.fromEntries(newlyUnlockedTopics.map((topic) => [topic.id, true])),
+        }));
+      }
+      setSkipConfirmation(null);
+    } catch (err) {
+      setSkipError(formatFriendlyError(err, 'Unable to skip prerequisite topics.'));
+      setSkipConfirmation(null);
+    } finally {
+      setSkipping(false);
+    }
+  };
+
   const renderTopicRow = (topic: Topic) => {
     const prereqNames = (topic.prerequisites || [])
       .map((id) => topicById.get(id)?.title)
@@ -194,6 +261,8 @@ export function RoadmapViewPage() {
     );
     const isLocked = topic.status === 'locked';
     const isCompleted = topic.status === 'completed';
+    const isSkipped = topic.status === 'skipped';
+    const canSkip = skippableTopicIds.has(topic.id) && !isCompleted && !isSkipped;
     const isExpanded = Boolean(expandedTopics[topic.id]);
     const storedSubs = subtopicsByTopicId.get(topic.id) || [];
     const displaySubs =
@@ -210,7 +279,7 @@ export function RoadmapViewPage() {
     const lockedMessage = `Locked: Pass the quiz for ${
       prereqNames.length > 0 ? `"${prereqNames.join(', ')}"` : 'the previous topic'
     } first to unlock "${topic.title}".`;
-    const actionLabel = isCompleted ? 'Review' : completedSubCount > 0 ? 'Continue' : 'Start';
+    const actionLabel = isCompleted || isSkipped ? 'Review' : completedSubCount > 0 ? 'Continue' : 'Start';
 
     return (
       <article key={topic.id} className="border-b border-zinc-100 last:border-b-0 dark:border-zinc-800">
@@ -218,7 +287,9 @@ export function RoadmapViewPage() {
           className={`flex flex-col gap-2 border-l-2 py-3 pl-3 pr-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pl-4 ${
             isCompleted
               ? 'border-emerald-500'
-              : isLocked
+              : isSkipped
+                ? 'border-amber-500'
+                : isLocked
                 ? 'border-transparent'
                 : 'border-blue-500 bg-blue-50/60 dark:bg-blue-950/20'
           }`}
@@ -232,6 +303,8 @@ export function RoadmapViewPage() {
             <span className="mt-0.5 shrink-0">
               {isCompleted ? (
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              ) : isSkipped ? (
+                <SkipForward className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
               ) : isLocked ? (
                 <Lock className="h-4 w-4 text-zinc-400" aria-hidden="true" />
               ) : (
@@ -243,7 +316,7 @@ export function RoadmapViewPage() {
                 {topic.title}
               </span>
               <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
-                <span>{isCompleted ? 'Completed' : isLocked ? 'Locked' : 'Available'}</span>
+                <span>{isCompleted ? 'Completed' : isSkipped ? 'Skipped' : isLocked ? 'Locked' : 'Available'}</span>
                 {displaySubs.length > 0 && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -252,7 +325,7 @@ export function RoadmapViewPage() {
                     </span>
                   </>
                 )}
-                {(isCompleted || topic.attemptsCount > 0) && (
+                {!isSkipped && (isCompleted || topic.attemptsCount > 0) && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span className="tabular-nums">Best score {topic.bestScore}%</span>
@@ -275,7 +348,7 @@ export function RoadmapViewPage() {
             )}
           </button>
 
-          <div className="flex shrink-0 items-center gap-2 pl-7 sm:pl-0">
+          <div className="flex flex-wrap items-center gap-2 pl-7 sm:pl-0">
             {isLocked ? (
               <button
                 type="button"
@@ -298,6 +371,19 @@ export function RoadmapViewPage() {
                 {actionLabel}
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
+            )}
+            {canSkip && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSkipError(null);
+                  setSkipConfirmation({ kind: 'single', topic });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950/30"
+              >
+                <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+                I Already Know This
+              </button>
             )}
           </div>
         </div>
@@ -417,6 +503,14 @@ export function RoadmapViewPage() {
                   Final Topic Quiz
                 </span>
                 <span>Locked</span>
+              </div>
+            ) : isSkipped ? (
+              <div className="flex items-center justify-between gap-3 border-t border-dashed border-amber-200 pt-3 text-xs text-amber-800 dark:border-amber-900 dark:text-amber-300">
+                <span className="inline-flex items-center gap-2">
+                  <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+                  Skipped topics do not receive assessment scores
+                </span>
+                <span>Review lessons anytime</span>
               </div>
             ) : isCompleted || allSubsDone ? (
               <Link
@@ -550,6 +644,7 @@ export function RoadmapViewPage() {
                   { key: 'all', label: 'All Topics' },
                   { key: 'unlocked', label: 'Current' },
                   { key: 'completed', label: 'Completed' },
+                  { key: 'skipped', label: 'Skipped' },
                 ] as const
               ).map((tab) => (
                 <button
@@ -567,7 +662,19 @@ export function RoadmapViewPage() {
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center justify-end gap-1">
+              {availableSkipCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSkipError(null);
+                    setSkipConfirmation({ kind: 'all' });
+                  }}
+                  className="rounded-md px-2.5 py-1.5 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/30"
+                >
+                  Skip all prerequisites ({availableSkipCount})
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleExpandAll}
@@ -601,6 +708,14 @@ export function RoadmapViewPage() {
               >
                 Dismiss
               </button>
+            </div>
+          )}
+          {skipError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
+            >
+              {skipError}
             </div>
           )}
 
@@ -750,6 +865,25 @@ export function RoadmapViewPage() {
           </section>
         </div>
       )}
+      <ConfirmDialog
+        open={skipConfirmation !== null}
+        title={
+          skipConfirmation?.kind === 'single'
+            ? 'Skip this prerequisite?'
+            : 'Skip all available prerequisites?'
+        }
+        description={
+          skipConfirmation?.kind === 'single'
+            ? `Mark "${skipConfirmation.topic.title}" as skipped? It will not count as completed and will not receive an assessment score. You can revisit its lessons anytime.`
+            : `Mark ${availableSkipCount} available prerequisite topic${availableSkipCount === 1 ? '' : 's'} as skipped? Skipped topics do not count as completed or receive assessment scores. You can revisit their lessons anytime.`
+        }
+        confirmLabel={skipConfirmation?.kind === 'single' ? 'Skip topic' : 'Skip prerequisites'}
+        loading={skipping}
+        onConfirm={() => void confirmSkip()}
+        onCancel={() => {
+          if (!skipping) setSkipConfirmation(null);
+        }}
+      />
     </DashboardLayout>
   );
 }

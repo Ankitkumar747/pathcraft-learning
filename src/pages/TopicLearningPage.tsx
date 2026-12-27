@@ -395,7 +395,10 @@ export function TopicLearningPage() {
   );
 
   const assessmentUnlocked = Boolean(
-    topic && topic.status !== 'locked' && (topic.status === 'completed' || allSubtopicsCompleted)
+    topic &&
+    topic.status !== 'locked' &&
+    topic.status !== 'skipped' &&
+    (topic.status === 'completed' || allSubtopicsCompleted)
   );
 
   // Extract values for useEffect dependency arrays (avoid optional chaining in arrays)
@@ -1798,7 +1801,11 @@ export function TopicLearningPage() {
               <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
                 Topic assessment
               </h2>
-              {assessmentUnlocked ? (
+              {topic.status === 'skipped' ? (
+                <p className="mt-1 text-sm text-amber-700 dark:text-amber-300">
+                  This topic is skipped, so it cannot receive an assessment score. You can revisit its lessons anytime.
+                </p>
+              ) : assessmentUnlocked ? (
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                   All subtopics are complete. Score {topic.passingScore}% or higher to finish this topic and unlock the next one.
                 </p>
