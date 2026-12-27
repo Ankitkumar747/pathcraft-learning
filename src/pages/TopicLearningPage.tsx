@@ -172,18 +172,26 @@ export function TopicLearningPage() {
       setRoadmap(null);
       setTopic(null);
       setSubtopics([]);
+      setResources([]);
+      setResourceError(null);
       try {
-        const [{ roadmap: rm, topics }, savedRes, attempts] = await Promise.all([
+        const [roadmapResult, resourcesResult, attemptsResult] = await Promise.allSettled([
           getRoadmapWithTopics(roadmapId),
           getTopicResources(user.uid, topicId),
           getTopicAttempts(user.uid, topicId),
         ]);
         if (cancelled) return;
+        if (roadmapResult.status === 'rejected') throw roadmapResult.reason;
+        if (attemptsResult.status === 'rejected') throw attemptsResult.reason;
 
+        const { roadmap: rm, topics } = roadmapResult.value;
+        const attempts = attemptsResult.value;
+        const savedRes = resourcesResult.status === 'fulfilled' ? resourcesResult.value : [];
         const currentTopic = topics.find((t) => t.id === topicId) || null;
         setRoadmap(rm);
         setTopic(currentTopic);
         setResources(savedRes);
+        if (resourcesResult.status === 'rejected') setResourceError('CACHE_READ_FAILED');
 
         const latestAttempt = attempts[0];
         const latestWeak =
@@ -1564,6 +1572,11 @@ export function TopicLearningPage() {
                   </div>
                 </div>
 
+                {resourceError === 'CACHE_READ_FAILED' && (
+                  <p role="status" className="mt-3 text-sm text-amber-700 dark:text-amber-300">
+                    Saved resources are temporarily unavailable. You can continue with this lesson.
+                  </p>
+                )}
                 {!isLoadingResources && !isRefreshingResources && youtubeResources.length === 0 && (
                   <p role="status" className="mt-3 text-sm text-slate-500 dark:text-slate-400">
                     No verified lecture is available for this lesson in your preferred language right now.

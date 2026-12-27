@@ -789,6 +789,47 @@ test('lesson persistence succeeds for the owner after an immutable cache write f
   });
 });
 
+test('learners can list owned and shared learning resources without crossing ownership', async () => {
+  const env = await testEnv;
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const base = {
+      title: 'Resource',
+      resourceType: 'article',
+      platform: 'Docs',
+      url: 'https://example.test/resource',
+      relevantTopic: 'Topic',
+      description: '',
+      verificationStatus: 'verified',
+      createdAt: testTimestamp,
+      updatedAt: testTimestamp,
+    };
+    await db.doc('learningResources/owned').set({
+      ...base, id: 'owned', userId: 'student1', topicId: 'topic1', isCatalogItem: false,
+    });
+    await db.doc('learningResources/legacy-owned').set({
+      ...base, id: 'legacy-owned', userId: 'student1', topicId: 'topic1',
+    });
+    await db.doc('learningResources/shared').set({
+      ...base, id: 'shared', userId: 'admin1', topicId: 'topic1', isCatalogItem: true,
+    });
+    await db.doc('learningResources/other-user').set({
+      ...base, id: 'other-user', userId: 'student2', topicId: 'topic1', isCatalogItem: false,
+    });
+  });
+
+  const learner = env.authenticatedContext('student1', { email_verified: false }).firestore();
+  await assertSucceeds(
+    learner.collection('learningResources').where('userId', '==', 'student1').get(),
+  );
+  await assertSucceeds(
+    learner.collection('learningResources').where('isCatalogItem', '==', true).get(),
+  );
+  await assertFails(
+    learner.collection('learningResources').where('userId', '==', 'student2').get(),
+  );
+});
+
 test('YouTube metadata stays out of restricted learning resource documents', async () => {
   const env = await testEnv;
   await env.withSecurityRulesDisabled(async (ctx) => {

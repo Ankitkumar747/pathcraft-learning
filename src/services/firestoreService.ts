@@ -1066,34 +1066,50 @@ export async function markSubtopicCompleted(
 }
 
 export async function getTopicResources(userId: string, topicId: string): Promise<LearningResource[]> {
-  try {
-    const q = query(collection(db, 'learningResources'), where('userId', '==', userId));
-    const snap = await getDocs(q);
-    const resources = snap.docs.map((resourceDoc) => ({
-      ref: resourceDoc.ref,
-      resource: resourceDoc.data() as LearningResource,
-    }));
-    const expired = resources.filter(({ resource }) =>
-      !resource.isCatalogItem &&
-      resource.resourceType === 'youtube' &&
-      !isCurrentYouTubeRecommendation(resource),
-    );
-    for (let index = 0; index < expired.length; index += 450) {
-      const batch = writeBatch(db);
-      expired.slice(index, index + 450).forEach(({ ref: resourceRef }) => batch.delete(resourceRef));
-      await batch.commit();
-    }
-    return resources
-      .filter(({ resource }) =>
-        resource.topicId === topicId &&
-        (resource.isCatalogItem ||
-          resource.resourceType !== 'youtube' ||
-          isCurrentYouTubeRecommendation(resource)),
+  const [ownedSnap, catalogSnap] = await Promise.all([
+    getDocs(
+      query(
+        collection(db, 'learningResources'),
+        where('userId', '==', userId),
+        where('topicId', '==', topicId)
       )
-      .map(({ resource }) => resource);
-  } catch (err) {
+    ),
+    getDocs(
+      query(
+        collection(db, 'learningResources'),
+        where('isCatalogItem', '==', true),
+        where('topicId', '==', topicId)
+      )
+    ),
+  ]).catch((err) => {
     handleFirestoreError(err, OperationType.LIST, 'learningResources');
+  });
+  const resources = Array.from(new Map(
+    [...ownedSnap.docs, ...catalogSnap.docs].map((resourceDoc) => [resourceDoc.id, resourceDoc])
+  ).values()).map((resourceDoc) => ({
+    ref: resourceDoc.ref,
+    resource: resourceDoc.data() as LearningResource,
+  }));
+  const expired = resources.filter(({ resource }) =>
+    resource.isCatalogItem === false &&
+    resource.resourceType === 'youtube' &&
+    !isCurrentYouTubeRecommendation(resource),
+  );
+  for (let index = 0; index < expired.length; index += 450) {
+    const batch = writeBatch(db);
+    expired.slice(index, index + 450).forEach(({ ref: resourceRef }) => batch.delete(resourceRef));
+    await batch.commit().catch((err) => {
+      handleFirestoreError(err, OperationType.DELETE, 'learningResources');
+    });
   }
+  return resources
+    .filter(({ resource }) =>
+      resource.topicId === topicId &&
+      (resource.isCatalogItem ||
+        resource.resourceType !== 'youtube' ||
+        isCurrentYouTubeRecommendation(resource)),
+    )
+    .map(({ resource }) => resource);
 }
 
 export async function saveTopicResources(params: {
