@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getRequestValidationFailure } from './requestValidation';
+import { MAX_SYLLABUS_PDF_BYTES } from './aiSecurityConfig';
 import { SCHEMA_LIMITS } from '../src/firebase/schemaConstants';
 
 test('topic-content accepts the roadmap schema boundaries', () => {
@@ -95,4 +96,18 @@ test('topic-resources accepts bounded learning context fields', () => {
   };
 
   assert.equal(getRequestValidationFailure('/api/ai/topic-resources', payload), null);
+});
+
+test('extract-syllabus validates a maximum-size PDF without regex stack overflow', () => {
+  const pdf = Buffer.alloc(MAX_SYLLABUS_PDF_BYTES);
+  pdf.write('%PDF-');
+
+  assert.equal(
+    getRequestValidationFailure('/api/ai/extract-syllabus', {
+      subjectName: 'Mathematics',
+      pdfMimeType: 'application/pdf',
+      pdfBase64: pdf.toString('base64'),
+    }),
+    null,
+  );
 });

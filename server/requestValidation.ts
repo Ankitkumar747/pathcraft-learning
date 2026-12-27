@@ -30,8 +30,6 @@ const routeSchemas: Record<string, RouteSchema> = {
   '/api/assessments/grade': 'assessment-grade',
 };
 
-const PDF_BASE64_PATTERN =
-  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const DOCUMENT_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 const ANSWER_ID_PATTERN = /^q_(?:[1-9]|10)$/;
 
@@ -111,7 +109,7 @@ function validatePdfBase64(body: Record<string, unknown>): RequestValidationFail
   if (encoded.length > maxEncodedLength) {
     return invalidPdf('PDF size must be 10 MB or less.', 413);
   }
-  if (encoded.length % 4 !== 0 || !PDF_BASE64_PATTERN.test(encoded)) {
+  if (encoded.length % 4 !== 0) {
     return invalidPdf('The PDF payload is malformed.');
   }
 
