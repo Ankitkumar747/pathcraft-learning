@@ -242,7 +242,7 @@ test('falls back to relevant English videos when Hindi results do not qualify an
   });
 
   const input = {
-    subjectOrSkill: '.NET',
+    subjectOrSkill: 'Computer Science',
     topicTitle: 'C# Variables',
     subtopicTitle: 'Scope',
     preferredLanguage: 'Hindi',
