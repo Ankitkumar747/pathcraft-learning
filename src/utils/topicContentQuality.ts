@@ -108,13 +108,21 @@ export function getTopicLessonDomain(context: TopicContentContext): TopicLessonD
   return 'theory';
 }
 
+export function isEnglishLanguage(language: string | undefined): boolean {
+  const normalized = (language || 'English').trim().toLocaleLowerCase();
+  return /^(?:english|en)(?:\b|[-_])/.test(normalized);
+}
+
+export function requiresRunnableCode(context: TopicContentContext): boolean {
+  const domain = getTopicLessonDomain(context);
+  return ['programming', 'data-structures'].includes(domain) &&
+    getExplicitCodeLanguage(context) !== null;
+}
+
 export function getExpectedCodeLanguage(context: TopicContentContext): string | null {
   const explicitLanguage = getExplicitCodeLanguage(context);
   if (explicitLanguage) return explicitLanguage;
   if (getTopicLessonDomain(context) === 'dbms') return 'SQL';
-  if (['programming', 'data-structures'].includes(getTopicLessonDomain(context))) {
-    return 'Pseudocode';
-  }
   return null;
 }
 
@@ -404,6 +412,81 @@ function hasNoRepeatedExplanations(content: Record<string, unknown>): boolean {
   return new Set(sentences).size === sentences.length;
 }
 
+function getEnglishLessonProse(value: Record<string, unknown>): string[] {
+  const lesson = isRecord(value.lesson) ? value.lesson : {};
+  const overview = isRecord(value.overview) ? value.overview : {};
+  const whyLearn = isRecord(value.whyLearn) ? value.whyLearn : {};
+  const applications = isRecord(value.realLifeApplications) ? value.realLifeApplications : {};
+  const practicalExamples = isRecord(value.practicalExamples) ? value.practicalExamples : {};
+  const studyMaterials = isRecord(value.studyMaterials) ? value.studyMaterials : {};
+  const sections = Array.isArray(lesson.sections)
+    ? lesson.sections.filter(isRecord).flatMap((section) => [section.title, section.explanation, section.steps])
+    : [];
+  const mistakes = Array.isArray(lesson.commonMistakes)
+    ? lesson.commonMistakes.filter(isRecord).map((item) => [item.mistake, item.correction, item.explanation])
+    : [];
+  const examples = Array.isArray(practicalExamples.examples)
+    ? practicalExamples.examples
+      .filter(isRecord)
+      .map((item) => [
+        item.title, item.explanation, item.codeExplanation, item.scenarioContext, item.workedSteps,
+      ])
+    : [];
+  const exercises = Array.isArray(value.practiceExercises)
+    ? value.practiceExercises.filter(isRecord)
+      .map((item) => [item.title, item.prompt, item.hint, item.sampleSolution])
+    : [];
+
+  return collectText([
+    lesson.title, lesson.description, lesson.learningObjectives, lesson.prerequisites,
+    sections, mistakes,
+    overview.curiosityHook, overview.introduction, overview.detailedExplanation,
+    overview.importantConcepts,
+    whyLearn.importance, whyLearn.knowledgeProvided, whyLearn.goalContribution,
+    whyLearn.dependentFutureTopics, whyLearn.problemItSolves, whyLearn.whyItWasNeeded,
+    whyLearn.whatIfMissing,
+    applications.useCases, applications.industryApplications, applications.projectExamples,
+    examples,
+    studyMaterials.topicNotes, studyMaterials.revisionPoints,
+    exercises,
+  ]);
+}
+
+function getEnglishReadabilityFailure(
+  value: Record<string, unknown>,
+  context: TopicContentContext,
+): QualityFailureDetails | null {
+  if (!isEnglishLanguage(context.preferredLanguage)) return null;
+
+  const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
+  const words = new Intl.Segmenter('en', { granularity: 'word' });
+  const sentenceWordCounts = getEnglishLessonProse(value)
+    .flatMap((part) => Array.from(sentences.segment(part), (item) => item.segment))
+    .map((sentence) => Array.from(words.segment(sentence)).filter((item) => item.isWordLike).length)
+    .filter((count) => count >= 5);
+  const longSentenceIndex = sentenceWordCounts.findIndex((count) => count > 28);
+  if (longSentenceIndex >= 0) {
+    return {
+      reason: 'sentence_too_long',
+      maximumCount: 28,
+      actualCount: sentenceWordCounts[longSentenceIndex],
+      itemIndex: longSentenceIndex,
+    };
+  }
+
+  if (sentenceWordCounts.length === 0) return null;
+  const averageSentenceLength =
+    sentenceWordCounts.reduce((total, count) => total + count, 0) / sentenceWordCounts.length;
+  if (averageSentenceLength > 22) {
+    return {
+      reason: 'average_sentence_too_long',
+      maximumCount: 22,
+      actualCount: Math.round(averageSentenceLength),
+    };
+  }
+  return null;
+}
+
 export function isQualityTopicContent(
   value: unknown,
   context: TopicContentContext,
@@ -549,7 +632,7 @@ export function getTopicContentQualityFailure(
     }
     hasCode = true;
   }
-  if (domain === 'programming' || domain === 'data-structures') {
+  if (requiresRunnableCode(context)) {
     if (!practicalExamples.isProgramming) return 'practicalExamples.isProgramming';
     if (!hasCode) return 'practicalExamples.programming';
   }
@@ -558,6 +641,9 @@ export function getTopicContentQualityFailure(
     if (!hasWorkedSteps) return 'practicalExamples.workedSteps';
   }
   if (!hasFocusedTopicCoverage(value, context)) return 'lesson.topicFocus';
+  if (hasCode && !practicalExamples.isProgramming && options.strictGenerated) {
+    return 'practicalExamples.isProgramming';
+  }
   if (!isMeaningfulText(studyMaterials.topicNotes, 45)) return 'studyMaterials.topicNotes';
   const revisionPointsFailure = getListFailure(studyMaterials.revisionPoints, 2, 6, 12);
   if (revisionPointsFailure) {
@@ -586,6 +672,11 @@ export function getTopicContentQualityFailure(
       return 'studyMaterials.revisionPoints.concise';
     }
     if (examples.length > 2) return 'practicalExamples.examples.concise';
+    const readabilityFailure = getEnglishReadabilityFailure(value, context);
+    if (readabilityFailure) {
+      options.onFailureDetails?.(readabilityFailure);
+      return 'lesson.readability';
+    }
     const complexDomain =
       ['mathematics', 'networks', 'dbms', 'operating-systems', 'data-structures', 'system-design']
         .includes(getTopicLessonDomain(context));

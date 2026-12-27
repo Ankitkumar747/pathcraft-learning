@@ -1,6 +1,11 @@
 import { deserializeTopicContentFromFirestore } from '../src/utils/topicContentSerialization';
 import { Type } from '@google/genai';
-import { getTopicLessonDomain, getTopicContentQualityFailure, type QualityFailureDetails, type TopicContentContext } from '../src/utils/topicContentQuality';
+import {
+  getTopicContentQualityFailure,
+  requiresRunnableCode,
+  type QualityFailureDetails,
+  type TopicContentContext,
+} from '../src/utils/topicContentQuality';
 
 export const TOPIC_CONTENT_SCHEMA = {
   type: Type.OBJECT,
@@ -156,8 +161,7 @@ export const TOPIC_CONTENT_SCHEMA = {
 };
 
 export function getTopicResponseSchema(context: TopicContentContext) {
-  const domain = getTopicLessonDomain(context);
-  if (domain !== 'programming' && domain !== 'data-structures') return TOPIC_CONTENT_SCHEMA;
+  if (!requiresRunnableCode(context)) return TOPIC_CONTENT_SCHEMA;
 
   // Keep concurrent academic requests independent of programming requirements.
   const schema = structuredClone(TOPIC_CONTENT_SCHEMA);

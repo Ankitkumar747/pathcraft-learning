@@ -225,6 +225,50 @@ test('accepts an academic theory lesson without invented programming examples', 
   assert.equal(isQualityTopicContent(content, context), true);
 });
 
+test('keeps code optional for theory-first data structures without a named language', () => {
+  const context: TopicContentContext = {
+    roadmapTitle: 'Computer Science',
+    roadmapMode: 'academic',
+    subjectOrSkill: 'Computer Science',
+    preferredLanguage: 'English',
+    topicTitle: 'Data Structures',
+    subtopicTitle: 'Binary Search Trees',
+  };
+  const content = makeContent('Computer Science', 'Binary Search Trees');
+  content.practicalExamples.examples[0].scenarioContext =
+    'A library can use a tree to find a book by checking one branch at a time.';
+  const schema = getTopicResponseSchema(context);
+
+  assert.equal(getTopicLessonDomain(context), 'data-structures');
+  assert.equal(getExpectedCodeLanguage(context), null);
+  assert.equal(isQualityTopicContent(content, context), true);
+  assert.deepEqual(schema.properties.practicalExamples.properties.examples.items.required, ['title', 'explanation']);
+
+  const codedContext = { ...context, subjectOrSkill: 'C++' };
+  assert.equal(getExpectedCodeLanguage(codedContext), 'C++');
+  assert.deepEqual(getTopicResponseSchema(codedContext).properties.practicalExamples.properties.examples.items.required, [
+    'title', 'explanation', 'codeLanguage', 'codeSnippet', 'codeExplanation', 'expectedOutput',
+  ]);
+});
+
+test('does not force code or pseudocode for theory-first programming topics', () => {
+  const context: TopicContentContext = {
+    roadmapMode: 'academic',
+    subjectOrSkill: 'Wireless & Mobile Computing',
+    preferredLanguage: 'English',
+    topicTitle: 'Basic Programming and Software Development Principles',
+    subtopicTitle: 'Introduction to event-driven programming',
+  };
+  const content = makeContent('Wireless & Mobile Computing', 'Event-Driven Programming');
+  const schema = getTopicResponseSchema(context);
+
+  assert.equal(getTopicLessonDomain(context), 'programming');
+  assert.equal(getExpectedCodeLanguage(context), null);
+  assert.equal(getTopicContentQualityFailure(content, context), null);
+  assert.deepEqual(schema.properties.practicalExamples.properties.examples.items.required, ['title', 'explanation']);
+  assert.match(buildTopicContentPrompt(context), /Runnable code required: No/);
+});
+
 test('classifies SQL examples as DBMS content instead of generic programming', () => {
   const context: TopicContentContext = {
     roadmapTitle: 'Database Systems',
@@ -327,6 +371,39 @@ test('builds a lesson prompt from roadmap level, goal, language, and subtopic co
   assert.match(prompt, /PRACTICE: Include exactly 2 focused exercises/);
   assert.match(prompt, /2–4 short revision points/);
   assert.doesNotMatch(prompt, /Roadmap:|Other subtopics/);
+});
+
+test('requests beginner-friendly English for both skill and academic lessons', () => {
+  for (const roadmapMode of ['skill', 'academic']) {
+    const prompt = buildTopicContentPrompt({
+      ...kotlinContext,
+      roadmapMode,
+      preferredLanguage: 'English',
+    });
+
+    assert.match(prompt, /CEFR A2-B1/);
+    assert.match(prompt, /common words and short sentences/);
+    assert.match(prompt, /meeting this concept for the first time/);
+    assert.match(prompt, /explain it in simple words/);
+    assert.match(prompt, /WHAT the concept is, WHY it exists, HOW it works, WHERE it is used, then PRACTICE/);
+    assert.match(prompt, /250–450 words/);
+  }
+});
+
+test('rejects long sentences in new English lessons but preserves saved lessons', () => {
+  const context: TopicContentContext = {
+    roadmapMode: 'academic',
+    subjectOrSkill: 'Software Development',
+    preferredLanguage: 'English',
+    topicTitle: 'Event-Driven Programming',
+    subtopicTitle: 'The Event Loop',
+  };
+  const content = makeContent('Software Development', 'The Event Loop');
+  content.overview.detailedExplanation =
+    'An event-driven program can wait for a button press, send the event to a listener, let the listener choose the right handler, update the screen, return to the main loop, and keep the app ready for other work without freezing while it waits for the next action.';
+
+  assert.equal(isQualityTopicContent(content, context), true);
+  assert.equal(getTopicContentQualityFailure(content, context, { strictGenerated: true }), 'lesson.readability');
 });
 
 test('strict generated content applies concise lesson limits without invalidating cache validation', () => {
