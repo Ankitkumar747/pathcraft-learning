@@ -80,6 +80,28 @@ test('Gemini 503 falls back to Groq', async () => {
   assert.equal(result.provider, 'groq');
 });
 
+test('retries transient Gemini failures only up to the configured bound', async () => {
+  let geminiCalls = 0;
+  const service = new AiProviderService({
+    groqApiKey: 'test-key',
+    groqClient: groqMock('{"answer":"groq"}'),
+    timeoutMs: 1000,
+  });
+  const result = await service.execute(
+    async () => {
+      geminiCalls += 1;
+      if (geminiCalls === 1) throw providerError(502);
+      return { answer: 'gemini' };
+    },
+    fallback,
+    1,
+  );
+
+  assert.equal(geminiCalls, 2);
+  assert.equal(result.provider, 'gemini');
+  assert.equal(result.value.answer, 'gemini');
+});
+
 test('Gemini timeout falls back to Groq', async () => {
   const timeoutError = Object.assign(new Error('request timed out'), { name: 'TimeoutError' });
   const service = new AiProviderService({

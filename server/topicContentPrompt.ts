@@ -41,7 +41,7 @@ export function buildTopicContentPrompt(context: TopicContentContext): string {
   const subtopic = clean(context.subtopicTitle, 180);
   const learningLanguage = clean(context.preferredLanguage, 80) || 'English';
   const simpleLanguageGuidance = isEnglishLanguage(learningLanguage)
-    ? 'Use clear, beginner-friendly English at CEFR A2-B1. Prefer common words and short sentences, usually 8-18 words and never over 28 words. Assume the learner is meeting this concept for the first time. Keep each correct technical term, then explain it in simple words the first time it appears. Use a familiar real-life example when it helps. Avoid textbook-style wording, complex vocabulary, needless jargon, filler, and repeated explanations.'
+    ? 'Use clear, beginner-friendly English at CEFR A2-B1. Prefer common words and short sentences, usually 8-18 words, while allowing longer sentences when needed for technical accuracy. Assume the learner is meeting this concept for the first time. Keep each correct technical term, then explain it in simple words the first time it appears. Use a familiar real-life example when it helps. Avoid textbook-style wording, complex vocabulary, needless jargon, filler, and repeated explanations.'
     : `Use clear, beginner-friendly ${learningLanguage} with common words and short sentences. Assume the learner is meeting this concept for the first time. Keep each correct technical term, then explain it in simple words the first time it appears. Use a familiar real-life example when it helps. Avoid textbook-style wording, needless jargon, filler, and repeated explanations.`;
   const level = clean(context.skillLevel, 40) || 'beginner';
   const goal = clean(context.learningGoal, 240) || 'Build a sound understanding of the subject';
@@ -77,7 +77,7 @@ Lesson requirements:
 - WHY: Give each whyLearn field a distinct purpose without repeating sentences.
 - HOW: Teach essential concepts and mechanisms in one concise explanation per concept. Use only relevant examples and material common mistakes.
 - WHERE: Include at most 2–3 relevant applications; distinguish use cases, industry practice and a project.
-- PRACTICE: Include exactly 2 focused exercises that test only concepts taught here. Give a useful hint and a correct explained solution for each.
+- PRACTICE: Include exactly 2 focused exercises that test only concepts taught here. Give a useful hint and a correct explained solution of at least 20 characters for each; do not use only a short code token as the solution.
 - Key takeaways: End with 2–4 short revision points. Keep revision notes concise.
 - Avoid unnecessary headings, repeated explanations, background filler, unsupported history, and extra theory that does not help this lesson.
 - Give a precise title, a useful description, 2–4 measurable objectives for this lesson, and only relevant prerequisites.

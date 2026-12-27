@@ -13,6 +13,7 @@ import {
   getTopicLessonDomain,
   getTopicContentQualityFailure,
   isQualityTopicContent,
+  type QualityFailureDetails,
   type TopicContentContext,
 } from './topicContentQuality';
 
@@ -390,20 +391,80 @@ test('requests beginner-friendly English for both skill and academic lessons', (
   }
 });
 
-test('rejects long sentences in new English lessons but preserves saved lessons', () => {
+test('keeps English readability as generation guidance for theoretical lessons', () => {
   const context: TopicContentContext = {
     roadmapMode: 'academic',
-    subjectOrSkill: 'Software Development',
+    subjectOrSkill: 'Computer Networks',
     preferredLanguage: 'English',
-    topicTitle: 'Event-Driven Programming',
-    subtopicTitle: 'The Event Loop',
+    topicTitle: 'Computer Networks',
+    subtopicTitle: 'Packet Switching',
   };
-  const content = makeContent('Software Development', 'The Event Loop');
+  const content = makeContent('Computer Networks', 'Packet Switching');
   content.overview.detailedExplanation =
-    'An event-driven program can wait for a button press, send the event to a listener, let the listener choose the right handler, update the screen, return to the main loop, and keep the app ready for other work without freezing while it waits for the next action.';
+    'A packet-switched network divides a message into smaller packets, gives each packet routing information, sends them through available paths, and joins them in order at the destination to rebuild the original message when packets arrive at different times.';
 
   assert.equal(isQualityTopicContent(content, context), true);
-  assert.equal(getTopicContentQualityFailure(content, context, { strictGenerated: true }), 'lesson.readability');
+  assert.equal(getTopicContentQualityFailure(content, context, { strictGenerated: true }), null);
+  assert.doesNotThrow(() => parseTopicResponse({ raw: JSON.stringify(content) }, 'gemini', context));
+});
+
+test('keeps C++ code checks while allowing technically needed long explanations', () => {
+  const context: TopicContentContext = {
+    roadmapTitle: 'Advanced C++ Programming',
+    roadmapMode: 'skill',
+    subjectOrSkill: 'C++ Programming',
+    preferredLanguage: 'English',
+    topicTitle: 'Variadic Templates and Folding Expressions',
+    subtopicTitle: 'Parameter pack expansion patterns',
+  };
+  const content = makeContent('C++ Programming', 'Parameter pack expansion patterns', true);
+  content.overview.detailedExplanation =
+    'A parameter pack expansion applies a pattern to every item in a template parameter pack, which lets one function process several values while preserving each value type and the order needed by the caller.';
+  content.practicalExamples.examples[0] = {
+    ...content.practicalExamples.examples[0],
+    codeLanguage: 'C++',
+    codeSnippet: `#include <iostream>
+template <typename... Ts>
+void print(Ts... values) { (std::cout << ... << values) << '\\n'; }
+int main() { print(1, 2, 3); }`,
+    codeExplanation: 'The fold expression applies the stream insertion operator to each value in the pack.',
+    expectedOutput: '123',
+  };
+
+  assert.equal(getTopicContentQualityFailure(content, context, { strictGenerated: true }), null);
+  assert.doesNotThrow(() => parseTopicResponse({ raw: JSON.stringify(content) }, 'gemini', context));
+  content.practicalExamples.examples[0].codeSnippet = 'fun print(values: Int) { println(values) }';
+  assert.equal(
+    getTopicContentQualityFailure(content, context, { strictGenerated: true }),
+    'practicalExamples.examples.codeSyntax',
+  );
+});
+
+test('reports safe sample-solution length details without weakening required content', () => {
+  const context: TopicContentContext = {
+    roadmapMode: 'academic',
+    subjectOrSkill: 'Computer Networks',
+    preferredLanguage: 'English',
+    topicTitle: 'Computer Networks',
+    subtopicTitle: 'Routing Basics',
+  };
+  const content = makeContent('Computer Networks', 'Routing Basics');
+  content.practiceExercises[0].sampleSolution = 'Use a safe call.';
+  let details: QualityFailureDetails | undefined;
+
+  assert.equal(
+    getTopicContentQualityFailure(content, context, {
+      strictGenerated: true,
+      onFailureDetails: (failure) => { details = failure; },
+    }),
+    'practiceExercises.sampleSolution',
+  );
+  assert.deepEqual(details, {
+    reason: 'too_short',
+    minimumLength: 20,
+    actualLength: 16,
+    itemIndex: 0,
+  });
 });
 
 test('strict generated content applies concise lesson limits without invalidating cache validation', () => {
