@@ -1146,27 +1146,26 @@ STRICT EXTRACTION RULES:
           throw error;
         }
 
-        const checkedVideos = await Promise.all(
-          discoveredVideos.slice(0, 3).map(async (video) => {
-            const url = directLectureUrl(video.url);
-            if (!url) return null;
-            const verification = await resourceUrlVerifier.verify(url, {
-              checkReachability: true,
-            });
-            if (verification.detail !== 'reachable') {
-              return null;
-            }
-            return {
-              ...video,
-              url,
-              verificationStatus: 'verified' as const,
-              verificationDetail: 'reachable' as const,
-            };
-          }),
-        );
-        const verifiedVideos = checkedVideos.filter(
-          (video): video is NonNullable<typeof video> => video !== null,
-        );
+        let invalidDirectUrlCount = 0;
+        const verifiedVideos = discoveredVideos.slice(0, 3).flatMap((video) => {
+          const url = directLectureUrl(video.url);
+          if (!url) {
+            invalidDirectUrlCount += 1;
+            return [];
+          }
+          return [{
+            ...video,
+            url,
+            verificationStatus: 'verified' as const,
+            verificationDetail: 'metadata_matched' as const,
+          }];
+        });
+        console.info(JSON.stringify({
+          event: 'youtube_recommendations_verified',
+          discoveredCount: discoveredVideos.length,
+          returnedCount: verifiedVideos.length,
+          invalidDirectUrlCount,
+        }));
         return verifiedVideos;
       };
       // Backfill missing lectures without regenerating saved reading material.

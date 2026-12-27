@@ -188,16 +188,25 @@ const searches = new Map<string, { expires: number; videos: YouTubeVideoItem[] |
 const pending = new Map<string, Promise<YouTubeVideoItem[] | null>>();
 let cooldownUntil = 0;
 
-async function failed(response: Response): Promise<null> {
+async function failed(response: Response, stage: 'search' | 'videos', query: string): Promise<null> {
   const body = await response.json().catch(() => null);
+  const reason = body?.error?.errors?.[0]?.reason;
   const quota = response.status === 429 ||
-    ['quotaExceeded', 'dailyLimitExceeded', 'rateLimitExceeded'].includes(body?.error?.errors?.[0]?.reason);
+    ['quotaExceeded', 'dailyLimitExceeded', 'rateLimitExceeded'].includes(reason);
   if (quota) cooldownUntil = Date.now() + 300_000;
-  console.warn(JSON.stringify({ event: 'youtube_api_failed', status: response.status, quota }));
+  console.warn(JSON.stringify({
+    event: 'youtube_api_failed',
+    stage,
+    query,
+    status: response.status,
+    reason: typeof reason === 'string' ? reason : undefined,
+    quota,
+  }));
   return null;
 }
 
 async function fetchVideos(query: string, relevanceLanguage: string | undefined, apiKey: string) {
+  let stage: 'search' | 'videos' = 'search';
   try {
     const searchUrl = new URL('https://www.googleapis.com/youtube/v3/search');
     searchUrl.searchParams.set('part', 'snippet');
@@ -215,13 +224,22 @@ async function fetchVideos(query: string, relevanceLanguage: string | undefined,
       redirect: 'error',
       signal: AbortSignal.timeout(10000),
     });
-    if (!searchResponse.ok) return failed(searchResponse);
+    if (!searchResponse.ok) return failed(searchResponse, stage, query);
     const searchJson = readJson<{ items?: YouTubeSearchItem[] }>(await searchResponse.json());
-    const videoIds = [...new Set((searchJson?.items || [])
+    const searchItems = searchJson?.items || [];
+    const videoIds = [...new Set(searchItems
       .map((item) => item?.id?.videoId)
       .filter((id): id is string => typeof id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(id)))];
+    console.info(JSON.stringify({
+      event: 'youtube_search_response',
+      query,
+      relevanceLanguage: relevanceLanguage || null,
+      searchResultCount: searchItems.length,
+      validVideoIdCount: videoIds.length,
+    }));
     if (videoIds.length === 0) return [];
 
+    stage = 'videos';
     const videosUrl = new URL('https://www.googleapis.com/youtube/v3/videos');
     videosUrl.searchParams.set('part', 'snippet,contentDetails,statistics,status');
     videosUrl.searchParams.set('id', videoIds.join(','));
@@ -230,11 +248,12 @@ async function fetchVideos(query: string, relevanceLanguage: string | undefined,
       redirect: 'error',
       signal: AbortSignal.timeout(10000),
     });
-    if (!videosResponse.ok) return failed(videosResponse);
+    if (!videosResponse.ok) return failed(videosResponse, stage, query);
     const videosJson = readJson<{ items?: YouTubeVideoItem[] }>(await videosResponse.json());
 
     const seen = new Set<string>();
-    return (videosJson?.items || []).filter((item) => {
+    const responseItems = videosJson?.items || [];
+    const videos = responseItems.filter((item) => {
       const id = item?.id;
       const snippet = item?.snippet;
       if (!snippet || typeof snippet.title !== 'string' ||
@@ -244,8 +263,16 @@ async function fetchVideos(query: string, relevanceLanguage: string | undefined,
       seen.add(id);
       return true;
     });
+    console.info(JSON.stringify({
+      event: 'youtube_videos_response',
+      query,
+      requestedVideoCount: videoIds.length,
+      returnedVideoCount: responseItems.length,
+      validMetadataCount: videos.length,
+    }));
+    return videos;
   } catch {
-    console.warn(JSON.stringify({ event: 'youtube_discovery_unavailable' }));
+    console.warn(JSON.stringify({ event: 'youtube_discovery_unavailable', stage, query }));
     return null;
   }
 }
@@ -259,11 +286,29 @@ async function cachedVideos(
   const id = JSON.stringify([normalizeText(query), language]);
   const cached = searches.get(id);
   const running = pending.get(id);
-  if (running) return running;
-  if (Date.now() < cooldownUntil) {
-    return cached && cached.expires > Date.now() ? cached.videos : null;
+  if (running) {
+    console.info(JSON.stringify({ event: 'youtube_search_cache', source: 'in_flight', query }));
+    return running;
   }
-  if (!forceRefresh && cached && cached.expires > Date.now()) return cached.videos;
+  if (Date.now() < cooldownUntil) {
+    const usable = cached && cached.expires > Date.now() ? cached.videos : null;
+    console.info(JSON.stringify({
+      event: 'youtube_search_cache',
+      source: 'quota_cooldown',
+      query,
+      cachedVideoCount: usable?.length ?? null,
+    }));
+    return usable;
+  }
+  if (!forceRefresh && cached && cached.expires > Date.now()) {
+    console.info(JSON.stringify({
+      event: 'youtube_search_cache',
+      source: 'hit',
+      query,
+      cachedVideoCount: cached.videos?.length ?? null,
+    }));
+    return cached.videos;
+  }
   const request = fetchVideos(query, language, key).then((videos) => {
     if (videos !== null) {
       if (searches.size >= 100) searches.delete(searches.keys().next().value!);
@@ -300,11 +345,14 @@ export async function discoverYouTubeResources(input: {
     ...((input.coveredConcepts || []).filter((item) => item.trim())),
     ...((input.learningObjectives || []).filter((item) => item.trim())),
   ])).slice(0, 12);
+  const queryConcepts = Array.from(new Set(
+    (input.coveredConcepts || []).filter((item) => item.trim()),
+  )).slice(0, 1);
   const searchPhrases = [
     ...[subject, topic, subtopic]
       .filter((value): value is string => Boolean(value?.trim()))
       .map((value) => quoteSearchPhrase(value, 70)),
-    ...concepts.slice(0, 3).map((concept) => quoteSearchPhrase(concept, 50)),
+    ...queryConcepts.map((concept) => quoteSearchPhrase(concept, 50)),
   ];
   const queryParts = [...new Set(searchPhrases), 'tutorial'];
   if (language && language.toLocaleLowerCase() !== 'english') {
@@ -327,25 +375,47 @@ export async function discoverYouTubeResources(input: {
   const programmingLanguage = normalizeText(topic + ' ' + subject).split(' ')
     .find((word) => ['csharp', 'cpp', 'java', 'javascript', 'python', 'kotlin', 'rust', 'typescript'].includes(word));
 
+  const rejectionCounts = {
+    unavailableOrUnembeddable: 0,
+    excludedContent: 0,
+    conflictingProgrammingLanguage: 0,
+    belowTopicRelevance: 0,
+    languageMismatch: 0,
+  };
+  const relevanceScores: number[] = [];
   const candidates = videos
-    .filter((item): item is YouTubeVideoItem & { id: string } =>
-      typeof item.id === 'string' &&
-      item.status?.privacyStatus === 'public' && item.status.embeddable === true &&
-      item.status.uploadStatus === 'processed' &&
-      typeof item.snippet?.title === 'string' &&
-      !isExcludedVideo(item.snippet.title, item.snippet.description || '', item.contentDetails?.duration),
-    )
+    .filter((item): item is YouTubeVideoItem & {
+      id: string;
+      snippet: NonNullable<YouTubeVideoItem['snippet']> & { title: string };
+    } => {
+      const snippet = item.snippet;
+      const available = typeof item.id === 'string' &&
+        item.status?.privacyStatus === 'public' && item.status.embeddable === true &&
+        item.status.uploadStatus === 'processed' &&
+        snippet !== undefined && typeof snippet.title === 'string';
+      if (!available) rejectionCounts.unavailableOrUnembeddable += 1;
+      return available;
+    })
+    .filter((item) => {
+      const excluded = isExcludedVideo(
+        item.snippet.title,
+        item.snippet.description || '',
+        item.contentDetails?.duration,
+      );
+      if (excluded) rejectionCounts.excludedContent += 1;
+      return !excluded;
+    })
     .map((item) => {
       const title = item.snippet?.title?.trim() || '';
       const description = item.snippet?.description?.trim() || '';
       const metadataText = `${title}\n${description}`;
       const normalizedMetadata = normalizeText(metadataText);
       const normalizedTitle = normalizeText(title);
+      const titleTokens = new Set(normalizedTitle.split(' '));
       const covered = matchConcepts(concepts, metadataText);
       const missing = concepts.filter((concept) => !covered.includes(concept));
-      const titleTokens = new Set(normalizedTitle.split(' '));
       const metadataTokens = new Set(normalizedMetadata.split(' '));
-      const targetCoverage = keywordCoverage(targetWords, titleTokens);
+      const targetCoverage = keywordCoverage(targetWords, metadataTokens);
       const topicCoverage = keywordCoverage(topicWords, metadataTokens);
       const subjectCoverage = keywordCoverage(subjectWords, metadataTokens);
       const topicRelevance = Math.round(
@@ -353,6 +423,7 @@ export async function discoverYouTubeResources(input: {
           ? targetCoverage * 50 + topicCoverage * 30 + subjectCoverage * 20
           : targetCoverage * 80 + subjectCoverage * 20),
       );
+      relevanceScores.push(topicRelevance);
       const audio = item.snippet?.defaultAudioLanguage?.toLowerCase().split('-')[0];
       const declared = audio && audio !== 'und' ? audio : undefined;
       const metadataLanguage = item.snippet?.defaultLanguage?.toLowerCase().split('-')[0];
@@ -390,14 +461,13 @@ export async function discoverYouTubeResources(input: {
         Boolean(languageKey && (normalizedMetadata.includes(languageKey) ||
           (relevanceLanguage && metadataLanguage === relevanceLanguage)));
       const conflictingLanguage = programmingLanguage &&
-        !metadataTokens.has(programmingLanguage) &&
+        !titleTokens.has(programmingLanguage) &&
         /\b(csharp|cpp|java|javascript|python|kotlin|rust|typescript)\b/.test(normalizedTitle);
       const knownLanguage = declared || titleLanguage;
       const languageAllowed = acceptedLanguages.length === 0 || (knownLanguage
         ? acceptedLanguages.includes(knownLanguage)
         : acceptedLanguages.includes(metadataLanguage || '') || normalizedMetadata.includes(languageKey));
       const conceptCoverage = concepts.length ? covered.length / concepts.length * 100 : 0;
-      const focused = !conflictingLanguage && topicRelevance >= 80 && languageAllowed;
       return {
         item,
         title,
@@ -411,10 +481,16 @@ export async function discoverYouTubeResources(input: {
         viewCount,
         likeCount,
         commentCount,
-        focused,
+        conflictingLanguage,
+        languageAllowed,
       };
     })
-    .filter((entry) => entry.title && entry.focused);
+    .filter((entry) => {
+      if (entry.conflictingLanguage) rejectionCounts.conflictingProgrammingLanguage += 1;
+      if (entry.topicRelevance < 80) rejectionCounts.belowTopicRelevance += 1;
+      if (!entry.languageAllowed) rejectionCounts.languageMismatch += 1;
+      return !entry.conflictingLanguage && entry.topicRelevance >= 80 && entry.languageAllowed;
+    });
 
   const selected: typeof candidates = [];
   const uncoveredConcepts = new Set(concepts);
@@ -466,6 +542,17 @@ export async function discoverYouTubeResources(input: {
     coveredConcepts: covered,
     missingConcepts: missing,
     recommendationVersion: YOUTUBE_RECOMMENDATION_VERSION,
+  }));
+  console.info(JSON.stringify({
+    event: 'youtube_candidate_evaluation',
+    query,
+    relevanceLanguage: relevanceLanguage || null,
+    apiCandidateCount: videos.length,
+    scoredCandidateCount: relevanceScores.length,
+    topicRelevanceScores: relevanceScores,
+    rejectionCounts,
+    qualifiedCandidateCount: candidates.length,
+    selectedCount: recommendations.length,
   }));
   if (recommendations.length === 0 && prefersHindiLanguage) {
     return discoverYouTubeResources({ ...input, preferredLanguage: 'English' });

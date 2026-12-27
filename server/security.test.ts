@@ -725,7 +725,8 @@ test('resource recommendation API exposes safe verification detail without direc
   assert.equal(data.resources[0].verificationStatus, 'verified');
   assert.equal(data.resources[0].verificationDetail, 'reachable');
   assert.equal(data.resources[1].verificationStatus, 'verified');
-  assert.equal(verifierCalls, 2);
+  assert.equal(data.resources[1].verificationDetail, 'metadata_matched');
+  assert.equal(verifierCalls, 1);
 });
 
 test('lecture backfill validates input and uses the protected resource route without AI generation', async () => {
@@ -739,7 +740,8 @@ test('lecture backfill validates input and uses the protected resource route wit
   assert.equal(resources.length, 1);
   assert.equal(resources[0].url, 'https://www.youtube.com/watch?v=AbCd1234567');
   assert.equal(resources[0].verificationStatus, 'verified');
-  assert.equal(verifierCalls, 1);
+  assert.equal(resources[0].verificationDetail, 'metadata_matched');
+  assert.equal(verifierCalls, 0);
   assert.equal(providerCalls, 0);
   assert.deepEqual(reservationCalls, [{ userId: 'alice', category: 'topic-resources' }]);
 });

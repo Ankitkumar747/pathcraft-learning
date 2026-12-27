@@ -24,6 +24,7 @@ test('search uses the parent, subtopic and language, batches unique IDs and cach
     subtopicTitle: 'Scope',
     preferredLanguage: 'Hindi',
     coveredConcepts: ['Scope'],
+    learningObjectives: ['Explain lexical scope in nested functions'],
   };
   const calls: URL[] = [];
   const video = (
@@ -67,6 +68,7 @@ test('search uses the parent, subtopic and language, batches unique IDs and cach
   const searchQuery = calls[0].searchParams.get('q')!;
   assert.ok(searchQuery.indexOf('".NET"') < searchQuery.indexOf('"C# Variables"'));
   assert.ok(searchQuery.indexOf('"C# Variables"') < searchQuery.indexOf('"Scope"'));
+  assert.equal(searchQuery.includes('"Explain lexical scope in nested functions"'), false);
   assert.match(searchQuery, /-shorts.*-salary.*-career/);
   assert.equal(calls[0].searchParams.get('maxResults'), '30');
   assert.equal(calls[0].searchParams.get('order'), 'relevance');
@@ -164,8 +166,8 @@ test('accepts partial objective coverage but rejects candidates below the releva
     {
       id: 'b1b2c3d4e5f',
       snippet: {
-        title: 'Binary Tree Traversal Explained',
-        description: 'Computer science lesson on data structures and inorder traversal.',
+        title: 'Tree Traversal Explained',
+        description: 'Computer science lesson on binary tree traversal, data structures and inorder traversal.',
         channelTitle: 'Unknown Channel',
         defaultAudioLanguage: 'en',
       },
@@ -193,12 +195,16 @@ test('accepts partial objective coverage but rejects candidates below the releva
     topicTitle: 'Data Structures',
     subtopicTitle: 'Binary Tree Traversal',
     coveredConcepts: ['inorder traversal', 'tree recursion', 'preorder traversal'],
+    learningObjectives: ['understand binary trees', 'compare traversal orders'],
     preferredLanguage: 'English',
   });
 
   assert.equal(results.length, 1);
   assert.deepEqual(results[0].coveredConcepts, ['inorder traversal']);
-  assert.deepEqual(results[0].missingConcepts, ['tree recursion', 'preorder traversal']);
+  assert.ok(results[0].missingConcepts?.includes('tree recursion'));
+  assert.ok(results[0].missingConcepts?.includes('preorder traversal'));
+  assert.ok(results[0].missingConcepts?.includes('understand binary trees'));
+  assert.ok(results[0].missingConcepts?.includes('compare traversal orders'));
   assert.equal(results[0].viewCount, undefined);
   assert.equal(results[0].likeCount, undefined);
   assert.equal(results[0].commentCount, undefined);
