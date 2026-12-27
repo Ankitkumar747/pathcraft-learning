@@ -59,7 +59,10 @@ test('search uses the parent, subtopic and language, batches unique IDs and cach
   });
   const [first, second] = await Promise.all([discoverYouTubeResources(input), discoverYouTubeResources(input)]);
   assert.deepEqual(first, second);
-  assert.deepEqual(first.map((v) => v.title), ['C# variable scope']);
+  assert.deepEqual(first.map((v) => v.url), [
+    'https://www.youtube.com/watch?v=AbCd1234567',
+    'https://www.youtube.com/watch?v=longcourse2',
+  ]);
   assert.equal(calls[0].searchParams.get('relevanceLanguage'), 'hi');
   const searchQuery = calls[0].searchParams.get('q')!;
   assert.ok(searchQuery.indexOf('".NET"') < searchQuery.indexOf('"C# Variables"'));
