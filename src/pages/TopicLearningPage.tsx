@@ -169,6 +169,9 @@ export function TopicLearningPage() {
     const load = async () => {
       setLoading(true);
       setError(null);
+      setRoadmap(null);
+      setTopic(null);
+      setSubtopics([]);
       try {
         const [{ roadmap: rm, topics }, savedRes, attempts] = await Promise.all([
           getRoadmapWithTopics(roadmapId),
@@ -1088,9 +1091,11 @@ export function TopicLearningPage() {
         <LoadingSkeleton rows={6} />
       ) : !roadmap || !topic ? (
         <div className="p-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center">
-          <h1 className="text-xl font-bold mb-2">Topic not found</h1>
+          <h1 className="text-xl font-bold mb-2">
+            {error ? 'Unable to load topic' : 'Topic not found'}
+          </h1>
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            Use the navigation above to return to your roadmap.
+            {error || 'Use the navigation above to return to your roadmap.'}
           </p>
         </div>
       ) : topic.status === 'locked' ? (

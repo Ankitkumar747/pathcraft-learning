@@ -610,7 +610,7 @@ export async function getUserRoadmaps(userId: string): Promise<Roadmap[]> {
     const q = query(collection(db, 'roadmaps'), where('userId', '==', userId));
     const snap = await getDocs(q);
     return snap.docs
-      .map((d) => d.data() as Roadmap)
+      .map((d) => ({ ...(d.data() as Roadmap), id: d.id }))
       .sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'roadmaps');
@@ -835,12 +835,12 @@ export async function getRoadmapWithTopics(roadmapId: string): Promise<{ roadmap
     if (!rmSnap.exists()) {
       return { roadmap: null, topics: [] };
     }
-    const roadmap = rmSnap.data() as Roadmap;
+    const roadmap = { ...rmSnap.data(), id: rmSnap.id } as Roadmap;
     const topicsSnap = await getDocs(
       query(collection(db, 'topics'), where('userId', '==', roadmap.userId))
     );
     const topics = topicsSnap.docs
-      .map((d) => deserializeTopicRecordContent(d.data() as Topic))
+      .map((d) => deserializeTopicRecordContent({ ...(d.data() as Topic), id: d.id }))
       .filter((t) => t.roadmapId === roadmapId)
       .sort((a, b) => a.orderIndex - b.orderIndex);
     const legacyResolution = resolveLegacyRoadmapPrerequisites(topics);
@@ -853,7 +853,9 @@ export async function getRoadmapWithTopics(roadmapId: string): Promise<{ roadmap
 export async function getTopicById(topicId: string): Promise<Topic | null> {
   try {
     const snap = await getDoc(doc(db, 'topics', topicId));
-    return snap.exists() ? deserializeTopicRecordContent(snap.data() as Topic) : null;
+    return snap.exists()
+      ? deserializeTopicRecordContent({ ...(snap.data() as Topic), id: snap.id })
+      : null;
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, `topics/${topicId}`);
   }
@@ -1224,7 +1226,9 @@ export async function getAllUserTopics(userId: string): Promise<Topic[]> {
   try {
     const q = query(collection(db, 'topics'), where('userId', '==', userId));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => deserializeTopicRecordContent(d.data() as Topic));
+    return snap.docs.map((d) =>
+      deserializeTopicRecordContent({ ...(d.data() as Topic), id: d.id })
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'topics');
   }
@@ -1234,7 +1238,9 @@ export async function getAllUserSubtopics(userId: string): Promise<Subtopic[]> {
   try {
     const q = query(collection(db, 'subtopics'), where('userId', '==', userId));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => deserializeTopicRecordContent(d.data() as Subtopic));
+    return snap.docs.map((d) =>
+      deserializeTopicRecordContent({ ...(d.data() as Subtopic), id: d.id })
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'subtopics');
   }
