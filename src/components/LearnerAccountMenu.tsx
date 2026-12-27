@@ -6,7 +6,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, ChevronUp, LogOut, UserCircle } from 'lucide-react';
+import { ChevronDown, ChevronUp, LogOut, ShieldCheck, UserCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 interface LearnerAccountMenuProps {
@@ -15,7 +15,7 @@ interface LearnerAccountMenuProps {
 }
 
 export function LearnerAccountMenu({ collapsed, onNavigate }: LearnerAccountMenuProps) {
-  const { user, profile, logout } = useAuth();
+  const { user, profile, isAdmin, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -164,20 +164,26 @@ export function LearnerAccountMenu({ collapsed, onNavigate }: LearnerAccountMenu
             <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{email}</p>
           </div>
           <div role="separator" className="my-1 border-t border-zinc-200 dark:border-zinc-700" />
-          <Link
-            to="/profile"
-            role="menuitem"
-            tabIndex={0}
-            aria-current={isProfilePage ? 'page' : undefined}
-            onClick={() => {
-              setOpen(false);
-              onNavigate();
-            }}
-            className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-zinc-700 outline-none hover:bg-zinc-100 focus-visible:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:bg-zinc-800"
-          >
-            <UserCircle aria-hidden="true" className="h-4 w-4 text-zinc-500" />
-            My Profile
-          </Link>
+          {[
+            { to: '/profile', label: 'My Profile', icon: UserCircle },
+            ...(isAdmin ? [{ to: '/admin', label: 'Admin Workspace', icon: ShieldCheck }] : []),
+          ].map(({ to, label, icon: Icon }) => (
+            <Link
+              key={to}
+              to={to}
+              role="menuitem"
+              tabIndex={0}
+              aria-current={location.pathname === to ? 'page' : undefined}
+              onClick={() => {
+                setOpen(false);
+                onNavigate();
+              }}
+              className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-zinc-700 outline-none hover:bg-zinc-100 focus-visible:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:bg-zinc-800"
+            >
+              <Icon aria-hidden="true" className="h-4 w-4 text-zinc-500" />
+              {label}
+            </Link>
+          ))}
           <div role="separator" className="my-1 border-t border-zinc-200 dark:border-zinc-700" />
           <button
             type="button"

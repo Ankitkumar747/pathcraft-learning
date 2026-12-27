@@ -239,7 +239,6 @@ export function AdminLoginPage() {
                 trailingAction={
                   <Link
                     to="/forgot-password"
-                    state={{ from: returnTo, adminFlow: true }}
                     className="text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-300"
                   >
                     Forgot password?

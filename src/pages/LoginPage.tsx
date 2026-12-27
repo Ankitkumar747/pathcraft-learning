@@ -10,10 +10,8 @@ import {
 } from '../components/AuthLayout';
 import { useAuth } from '../context/AuthContext';
 import { formatFriendlyError } from '../utils/errorFormat';
-import { isRouteWithinPath, resolveSafeReturnRoute } from '../utils/routeNavigation';
 
 interface LoginRouteState {
-  from?: unknown;
   email?: unknown;
   message?: unknown;
 }
@@ -31,8 +29,6 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const locationState = location.state as LoginRouteState | null;
-  const requestedRoute = resolveSafeReturnRoute(locationState?.from, '/dashboard');
-  const from = isRouteWithinPath(requestedRoute, '/admin') ? '/dashboard' : requestedRoute;
   const [email, setEmail] = useState(typeof locationState?.email === 'string' ? locationState.email : '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(typeof locationState?.message === 'string' ? locationState.message : null);
@@ -40,8 +36,8 @@ export function LoginPage() {
   const submissionInProgress = useRef(false);
 
   useEffect(() => {
-    if (!authLoading && !signingIn && user) navigate(from, { replace: true });
-  }, [authLoading, signingIn, from, navigate, user]);
+    if (!authLoading && !signingIn && user) navigate('/dashboard', { replace: true });
+  }, [authLoading, signingIn, navigate, user]);
 
   useEffect(() => {
     if (googleSignInError) setError(googleSignInError);
@@ -146,7 +142,6 @@ export function LoginPage() {
           trailingAction={
             <Link
               to="/forgot-password"
-              state={{ from }}
               className="text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-300"
             >
               Forgot password?
@@ -168,7 +163,6 @@ export function LoginPage() {
         Don&apos;t have an account?{' '}
         <Link
           to="/signup"
-          state={{ from }}
           className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
         >
           Create Account

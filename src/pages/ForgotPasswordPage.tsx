@@ -1,15 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { ArrowLeft, LoaderCircle, Mail } from 'lucide-react';
 import { AuthErrorMessage, AuthLayout } from '../components/AuthLayout';
 import { useAuth } from '../context/AuthContext';
 import { formatFriendlyError } from '../utils/errorFormat';
-import { isRouteWithinPath, resolveSafeReturnRoute } from '../utils/routeNavigation';
-
-interface ForgotPasswordRouteState {
-  from?: unknown;
-  adminFlow?: unknown;
-}
 
 function getAuthErrorCode(cause: unknown): string {
   return typeof cause === 'object' && cause !== null && 'code' in cause && typeof cause.code === 'string'
@@ -19,12 +13,6 @@ function getAuthErrorCode(cause: unknown): string {
 
 export function ForgotPasswordPage() {
   const { sendResetPassword } = useAuth();
-  const location = useLocation();
-  const locationState = location.state as ForgotPasswordRouteState | null;
-  const requestedRoute = resolveSafeReturnRoute(locationState?.from, '/dashboard');
-  const adminFlow = locationState?.adminFlow === true && isRouteWithinPath(requestedRoute, '/admin');
-  const backTo = adminFlow ? '/admin/login' : '/login';
-  const backState = { from: requestedRoute };
 
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
@@ -99,12 +87,11 @@ export function ForgotPasswordPage() {
       )}
 
       <Link
-        to={backTo}
-        state={backState}
+        to="/login"
         className="mt-6 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-zinc-300 dark:hover:bg-zinc-900 dark:hover:text-white"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        {adminFlow ? 'Back to Admin Sign In' : 'Back to Log In'}
+        Back to Log In
       </Link>
     </AuthLayout>
   );

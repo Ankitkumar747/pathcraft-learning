@@ -110,11 +110,22 @@ beforeEach(async () => {
   await (await testEnv).clearFirestore();
 });
 
+test('private records require a verified email even for the owner', async () => {
+  const env = await testEnv;
+  const pending = env.authenticatedContext('student1', { email_verified: false }).firestore();
+  const missingClaim = env.authenticatedContext('student1').firestore();
+  await assertFails(pending.doc('users/student1').get());
+  await assertFails(pending.doc('studyPlanners/student1').get());
+  await assertFails(pending.collection('roadmaps').where('userId', '==', 'student1').get());
+  await assertFails(pending.doc('users/student1').set(validUserProfile()));
+  await assertFails(missingClaim.doc('studyPlanners/student1').get());
+});
+
 test('only owners and admins can read missing planners, create them and read saved planners', async () => {
   const env = await testEnv;
   const path = 'studyPlanners/newStudent';
-  const owner = env.authenticatedContext('newStudent').firestore().doc(path);
-  const other = env.authenticatedContext('student2').firestore().doc(path);
+  const owner = env.authenticatedContext('newStudent', { email_verified: true }).firestore().doc(path);
+  const other = env.authenticatedContext('student2', { email_verified: true }).firestore().doc(path);
   await env.withSecurityRulesDisabled(async context => {
     await context.firestore().doc('admins/verifiedAdmin').set({ uid: 'verifiedAdmin' });
   });
@@ -146,8 +157,8 @@ test('only owners and admins can read missing planners, create them and read sav
 
 test('topic lesson caches are private to the learner who created them', async () => {
   const env = await testEnv;
-  const owner = env.authenticatedContext('student1').firestore();
-  const otherUser = env.authenticatedContext('student2').firestore();
+  const owner = env.authenticatedContext('student1', { email_verified: true }).firestore();
+  const otherUser = env.authenticatedContext('student2', { email_verified: true }).firestore();
   const lessonPayload = {
     lesson: {
       title: 'Private lesson',
@@ -198,7 +209,7 @@ test('topic lesson caches are private to the learner who created them', async ()
   await assertSucceeds(owner.doc('generatedContentCache/gcache_topic_private').get());
   await assertFails(otherUser.doc('generatedContentCache/gcache_topic_private').get());
   await assertFails(
-    env.authenticatedContext('student2').firestore()
+    env.authenticatedContext('student2', { email_verified: true }).firestore()
       .doc('generatedContentCache/gcache_topic_private')
       .set({
         id: 'gcache_topic_private',
@@ -349,7 +360,7 @@ test('learners can read historical attempts but cannot create or change outcomes
   await env.withSecurityRulesDisabled(async (context) => {
     await context.firestore().doc('assessmentAttempts/attempt1').set({ userId: 'student1', score: 80 });
   });
-  const db = env.authenticatedContext('student1').firestore();
+  const db = env.authenticatedContext('student1', { email_verified: true }).firestore();
   await assertSucceeds(db.doc('assessmentAttempts/attempt1').get());
   await assertFails(
     db.doc('assessmentAttempts/forgedAttempt').set({
@@ -375,7 +386,7 @@ test('learners cannot create completed topics or change authoritative progressio
     await context.firestore().doc('roadmaps/roadmap1').set(validRoadmap());
     await context.firestore().doc('topics/topic1').set(validTopic());
   });
-  const db = env.authenticatedContext('student1').firestore();
+  const db = env.authenticatedContext('student1', { email_verified: true }).firestore();
   await assertFails(
     db.doc('topics/topic1').update({
       status: 'completed',
@@ -419,7 +430,7 @@ test('assessment sessions and legacy answer-token documents are private to the s
     await db.doc('activeAssessmentSessions/private1').set({ userId: 'student1' });
     await db.doc('assessments/legacy1').set({ userId: 'student1', answerToken: 'legacy-token' });
   });
-  const db = env.authenticatedContext('student1').firestore();
+  const db = env.authenticatedContext('student1', { email_verified: true }).firestore();
   await assertFails(db.doc('assessmentSessions/private1').get());
   await assertFails(db.doc('activeAssessmentSessions/private1').get());
   await assertFails(db.doc('assessments/legacy1').get());
@@ -431,7 +442,7 @@ test('owners can still create the first unlocked topic', async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     await context.firestore().doc('roadmaps/roadmap1').set(validRoadmap());
   });
-  const db = env.authenticatedContext('student1').firestore();
+  const db = env.authenticatedContext('student1', { email_verified: true }).firestore();
   const topic = validTopic();
   await assertSucceeds(
     db.doc('topics/topic1').set({
@@ -443,7 +454,7 @@ test('owners can still create the first unlocked topic', async () => {
 });
 
 test('AI usage budgets and concurrency leases are server-only', async () => {
-  const db = (await testEnv).authenticatedContext('student1').firestore();
+  const db = (await testEnv).authenticatedContext('student1', { email_verified: true }).firestore();
   await assertFails(db.doc('aiUsageDaily/user_2026-12-15_abc').get());
   await assertFails(db.doc('aiUsageDaily/user_2026-12-15_abc').set({ units: 1 }));
   await assertFails(db.doc('aiConcurrencyLeases/user_abc').get());
@@ -468,8 +479,8 @@ test('anonymous and cross-user reads are denied for private learner records', as
     'assessmentAttempts/attempt1',
     'conversations/conversation1',
   ];
-  const owner = env.authenticatedContext('student1').firestore();
-  const otherUser = env.authenticatedContext('student2').firestore();
+  const owner = env.authenticatedContext('student1', { email_verified: true }).firestore();
+  const otherUser = env.authenticatedContext('student2', { email_verified: true }).firestore();
   const anonymous = env.unauthenticatedContext().firestore();
 
   for (const path of paths) {
@@ -480,7 +491,7 @@ test('anonymous and cross-user reads are denied for private learner records', as
 });
 
 test('owners can create profiles and edit preferences without changing account identity', async () => {
-  const db = (await testEnv).authenticatedContext('student1').firestore();
+  const db = (await testEnv).authenticatedContext('student1', { email_verified: true }).firestore();
   const profile = db.doc('users/student1');
   await assertSucceeds(
     profile.set({
@@ -510,7 +521,7 @@ test('conversation owners can save messages while other users remain denied', as
     await context.firestore().doc('roadmaps/roadmap1').set(validRoadmap());
     await context.firestore().doc('topics/topic1').set(validTopic());
   });
-  const owner = env.authenticatedContext('student1').firestore();
+  const owner = env.authenticatedContext('student1', { email_verified: true }).firestore();
   const conversation = owner.doc('conversations/conversation1');
   await assertSucceeds(
     conversation.set({
@@ -526,12 +537,12 @@ test('conversation owners can save messages while other users remain denied', as
     }),
   );
   await assertFails(
-    env.authenticatedContext('student2').firestore()
+    env.authenticatedContext('student2', { email_verified: true }).firestore()
       .doc('conversations/conversation1')
       .get(),
   );
   await assertFails(
-    env.authenticatedContext('student2').firestore()
+    env.authenticatedContext('student2', { email_verified: true }).firestore()
       .doc('conversations/conversation1')
       .update({ messages: [], updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
   );
@@ -539,8 +550,8 @@ test('conversation owners can save messages while other users remain denied', as
 
 test('learners can look up only their own missing deterministic Tutor conversation', async () => {
   const env = await testEnv;
-  const owner = env.authenticatedContext('student1').firestore();
-  const otherUser = env.authenticatedContext('student2').firestore();
+  const owner = env.authenticatedContext('student1', { email_verified: true }).firestore();
+  const otherUser = env.authenticatedContext('student2', { email_verified: true }).firestore();
 
   await assertSucceeds(owner.doc('conversations/conv_student1_topic1').get());
   await assertFails(otherUser.doc('conversations/conv_student1_topic1').get());
@@ -560,7 +571,7 @@ test('a roadmap marked for deletion rejects client updates and direct cascade by
     await context.firestore().doc('conversations/conversation1').set(validConversation());
   });
 
-  const owner = env.authenticatedContext('student1').firestore();
+  const owner = env.authenticatedContext('student1', { email_verified: true }).firestore();
   await assertSucceeds(owner.doc('roadmaps/roadmap1').get());
   await assertFails(
     owner.doc('roadmaps/roadmap1').update({
@@ -611,14 +622,14 @@ test('verified admin documents grant privileges but unverified records do not', 
   }).firestore();
 
   await assertSucceeds(verifiedAdmin.doc('users/student1').get());
-  await assertSucceeds(unverifiedAdmin.doc('admins/unverifiedAdmin').get());
+  await assertFails(unverifiedAdmin.doc('admins/unverifiedAdmin').get());
   await assertFails(unverifiedAdmin.doc('users/student1').get());
 });
 
 test('lesson persistence succeeds for the owner after an immutable cache write fails', async () => {
   const env = await testEnv;
-  const owner = env.authenticatedContext('student1').firestore();
-  const other = env.authenticatedContext('student2').firestore();
+  const owner = env.authenticatedContext('student1', { email_verified: true }).firestore();
+  const other = env.authenticatedContext('student2', { email_verified: true }).firestore();
   const path = 'subtopics/topic1_sub_1';
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
@@ -661,7 +672,7 @@ test('YouTube metadata stays out of restricted learning resource documents', asy
   await env.withSecurityRulesDisabled(async (ctx) => {
     await ctx.firestore().doc('roadmaps/roadmap1').set(validRoadmap());
   });
-  const db = env.authenticatedContext('student1').firestore();
+  const db = env.authenticatedContext('student1', { email_verified: true }).firestore();
   const ref = db.doc('learningResources/res_video');
   const video = {
     id: 'res_video', userId: 'student1', roadmapId: 'roadmap1', topicId: 'topic1', subtopicId: 'sub1',

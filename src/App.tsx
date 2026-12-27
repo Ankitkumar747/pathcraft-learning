@@ -16,6 +16,7 @@ const LoginPage = lazy(() =>
 const AdminLoginPage = lazy(() =>
   import('./pages/AdminLoginPage').then(({ AdminLoginPage }) => ({ default: AdminLoginPage })),
 );
+const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
 const SignupPage = lazy(() =>
   import('./pages/SignupPage').then(({ SignupPage }) => ({ default: SignupPage })),
 );
@@ -127,6 +128,7 @@ export default function App() {
               <Route path="/" element={<LandingPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/admin/login" element={<AdminLoginPage />} />
+              <Route path="/verify-email" element={<VerifyEmailPage />} />
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 

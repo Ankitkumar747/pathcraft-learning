@@ -143,6 +143,10 @@ function createRequireAuth(
         return;
       }
       req.user = await verifyToken(idToken);
+      if (!req.user.emailVerified) {
+        res.status(403).json({ error: 'Verify your email to continue.', code: 'EMAIL_NOT_VERIFIED' });
+        return;
+      }
       next();
     } catch (err) {
       const errorCode =
@@ -512,7 +516,7 @@ export async function createApp(dependencies: ServerDependencies = {}) {
       return {
         uid: decodedToken.uid,
         email: decodedToken.email || '',
-        emailVerified: Boolean(decodedToken.email_verified),
+        emailVerified: decodedToken.email_verified === true,
       };
     });
   const anonymousLimiter = createAnonymousRequestLimiter(

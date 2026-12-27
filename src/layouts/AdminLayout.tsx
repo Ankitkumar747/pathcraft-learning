@@ -5,6 +5,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  GraduationCap,
   Layers,
   Library,
   LogOut,
@@ -32,6 +33,7 @@ const adminNav = [
   { label: 'Topic Catalog', to: '/admin/topics', icon: Layers },
   { label: 'Resources', to: '/admin/resources', icon: Library },
   { label: 'Reports', to: '/admin/reports', icon: AlertCircle },
+  { label: 'Learner Workspace', to: '/dashboard', icon: GraduationCap },
 ];
 
 export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {

@@ -237,7 +237,7 @@ before(async () => {
       if (token === 'expired') {
         throw Object.assign(new Error('invalid'), { code: 'auth/id-token-expired' });
       }
-      return { uid: token, email: `${token}@example.test`, emailVerified: true };
+      return { uid: token, email: `${token}@example.test`, emailVerified: token !== 'pending' };
     },
     resourceUrlVerifier: fakeVerifier,
     discoverVideos: async (input) => [{
@@ -297,6 +297,17 @@ test('public health is lightweight and protected AI routes reject unauthenticate
   assert.equal(response.status, 401);
   assert.equal(providerCalls, 0);
   assert.equal(reservationCalls.length, 0);
+});
+
+test('unverified accounts cannot consume AI quota or delete roadmaps', async () => {
+  const response = await requestApi('/api/ai/skill-roadmap', 'pending', { skill: 'TypeScript' });
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, 'EMAIL_NOT_VERIFIED');
+  assert.equal(providerCalls, 0);
+  assert.equal(reservationCalls.length, 0);
+  const deletion = await requestApi('/api/roadmaps/roadmap1', 'pending', undefined, 'DELETE');
+  assert.equal(deletion.status, 403);
+  assert.equal(deletionCalls.length, 0);
 });
 
 test('invalid Firebase credentials are rejected before reserving quota or invoking Gemini', async () => {

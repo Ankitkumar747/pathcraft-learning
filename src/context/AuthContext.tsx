@@ -18,6 +18,7 @@ import { formatFriendlyError } from '../utils/errorFormat';
 
 interface AuthContextValue {
   user: User | null;
+  emailVerified: boolean;
   profile: UserProfile | null;
   isAdmin: boolean;
   adminAccessError: string | null;
@@ -38,6 +39,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminAccessError, setAdminAccessError] = useState<string | null>(null);
@@ -50,8 +52,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const syncUserState = async (firebaseUser: User | null) => {
     const requestVersion = ++authStateVersion.current;
     const isCurrentRequest = () => authStateVersion.current === requestVersion;
-    if (!firebaseUser) {
-      setUser(null);
+    setEmailVerified(false);
+    if (!firebaseUser?.emailVerified) {
+      setUser(firebaseUser);
+      signInPending.current = false;
+      setSigningIn(false);
       setProfile(null);
       setIsAdmin(false);
       setAdminAccessError(null);
@@ -61,9 +66,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     setLoading(true);
     setUser(firebaseUser);
+    setProfile(null);
     setIsAdmin(false);
     setAdminAccessError(null);
     try {
+      try {
+        const token = await firebaseUser.getIdTokenResult();
+        if (!isCurrentRequest() || token.claims.email_verified !== true) return;
+        setEmailVerified(true);
+      } catch (error) {
+        console.error('Unable to confirm email verification:', error);
+        return;
+      }
       let authServices: typeof import('../services/authService');
       try {
         authServices = await import('../services/authService');
@@ -138,14 +152,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    // The auth observer owns loading state even when redirect resolution finishes later.
     void getRedirectResult(auth)
-      .then((result) => {
-        if (active && result?.user) {
-          signInPending.current = true;
-          setSigningIn(true);
-          setLoading(true);
-        }
-      })
       .catch((error: unknown) => {
         console.error('Google sign-in redirect failed:', error);
         if (active) {
@@ -231,8 +239,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshProfile = async () => {
     if (auth.currentUser) {
-      await auth.currentUser.reload();
-      await syncUserState(auth.currentUser);
+      const current = auth.currentUser;
+      await current.reload();
+      if (current !== auth.currentUser) return;
+      if (current.emailVerified) await current.getIdToken(true);
+      if (current === auth.currentUser) await syncUserState(current);
     }
   };
 
@@ -240,6 +251,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
+        emailVerified,
         profile,
         isAdmin,
         adminAccessError,
