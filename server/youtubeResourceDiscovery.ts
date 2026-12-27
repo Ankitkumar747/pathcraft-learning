@@ -320,6 +320,7 @@ export async function discoverYouTubeResources(input: {
   const topicWords = getKeywords(topic);
   const subjectWords = getKeywords(subject);
   const languageKey = normalizeText(language || '');
+  const prefersHindiLanguage = /^(hindi|hinglish)\b/.test(languageKey);
   const acceptedLanguages = languageKey === 'hinglish'
     ? ['hi', 'en']
     : relevanceLanguage ? [relevanceLanguage] : [];
@@ -440,7 +441,7 @@ export async function discoverYouTubeResources(input: {
     for (const concept of next.covered) uncoveredConcepts.delete(concept);
   }
 
-  return selected.map(({ item, title, description, covered, missing, viewCount, likeCount, commentCount }) => ({
+  const recommendations = selected.map(({ item, title, description, covered, missing, viewCount, likeCount, commentCount }): DiscoveredYouTubeResource => ({
     title,
     resourceType: 'youtube',
     platform: item.snippet?.channelTitle?.trim() || 'YouTube',
@@ -466,4 +467,8 @@ export async function discoverYouTubeResources(input: {
     missingConcepts: missing,
     recommendationVersion: YOUTUBE_RECOMMENDATION_VERSION,
   }));
+  if (recommendations.length === 0 && prefersHindiLanguage) {
+    return discoverYouTubeResources({ ...input, preferredLanguage: 'English' });
+  }
+  return recommendations;
 }

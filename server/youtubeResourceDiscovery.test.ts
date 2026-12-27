@@ -204,6 +204,62 @@ test('accepts partial objective coverage but rejects candidates below the releva
   assert.equal(results[0].commentCount, undefined);
 });
 
+test('falls back to relevant English videos when Hindi results do not qualify and reuses cached responses', async (t) => {
+  const original = process.env.YOUTUBE_DATA_API_KEY;
+  t.after(() => {
+    if (original === undefined) delete process.env.YOUTUBE_DATA_API_KEY;
+    else process.env.YOUTUBE_DATA_API_KEY = original;
+  });
+  process.env.YOUTUBE_DATA_API_KEY = 'mock-key';
+  const video = (id: string, title: string) => ({
+    id,
+    snippet: {
+      title,
+      description: 'C# variables and scope tutorial.',
+      channelTitle: 'Neso Academy',
+      defaultAudioLanguage: 'en',
+      defaultLanguage: 'en',
+    },
+    contentDetails: { duration: 'PT12M' },
+    status: { privacyStatus: 'public', embeddable: true, uploadStatus: 'processed' },
+  });
+  const hindiSearchResult = video('envid000001', 'C# variable scope tutorial');
+  const relevantEnglish = video('envid000002', 'C# variable scope explained');
+  const unrelatedEnglish = video('other000001', 'Python loops tutorial');
+  const calls: URL[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    calls.push(url);
+    if (url.pathname.endsWith('/search')) {
+      const items = url.searchParams.get('relevanceLanguage') === 'hi'
+        ? [hindiSearchResult]
+        : [relevantEnglish, unrelatedEnglish];
+      return Response.json({ items: items.map(({ id }) => ({ id: { videoId: id } })) });
+    }
+    const ids = new Set(url.searchParams.get('id')?.split(',') || []);
+    return Response.json({
+      items: [hindiSearchResult, relevantEnglish, unrelatedEnglish].filter((item) => ids.has(item.id)),
+    });
+  });
+
+  const input = {
+    subjectOrSkill: '.NET',
+    topicTitle: 'C# Variables',
+    subtopicTitle: 'Scope',
+    preferredLanguage: 'Hindi',
+  };
+  const results = await discoverYouTubeResources(input);
+  assert.deepEqual(results.map((item) => item.url), [
+    'https://www.youtube.com/watch?v=envid000002',
+  ]);
+  assert.equal(calls.length, 4);
+  assert.equal(calls[0].searchParams.get('relevanceLanguage'), 'hi');
+  assert.equal(calls[2].searchParams.get('relevanceLanguage'), 'en');
+  assert.ok(!calls[2].searchParams.get('q')?.includes('"Hindi"'));
+
+  await discoverYouTubeResources(input);
+  assert.equal(calls.length, 4);
+});
+
 test('missing credentials, network failures and quota exhaustion do not cause retries', async (t) => {
   const original = process.env.YOUTUBE_DATA_API_KEY;
   t.after(() => {
