@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BadgeCheck, CircleUserRound, GraduationCap, RotateCcw, Save, ShieldCheck } from 'lucide-react';
+import { CircleUserRound, GraduationCap, RotateCcw, Save } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DashboardLayout } from '../layouts/DashboardLayout';
 import { Button, PageContainer, PageHeader, StatusMessage } from '../components/PagePrimitives';
@@ -141,14 +141,6 @@ export function ProfilePage() {
               {displayName || profile?.displayName || user?.displayName || 'Learner'}
             </p>
             <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">Learner account</p>
-          </div>
-          <div className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
-            user?.emailVerified
-              ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-              : 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-          }`}>
-            {user?.emailVerified ? <BadgeCheck className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
-            {user?.emailVerified ? 'Email verified' : 'Email verification pending'}
           </div>
         </section>
 

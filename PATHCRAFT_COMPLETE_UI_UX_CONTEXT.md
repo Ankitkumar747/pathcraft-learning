@@ -75,7 +75,7 @@ Versions below show the declared dependency range and, in parentheses, the versi
 | Animation | `motion` `^12.23.24` (12.43.0) is installed | No imports/usages were found in `src`; visible transitions are primarily CSS/Tailwind transitions. |
 | Charts | No chart package found | Weekly activity is drawn with application-owned CSS bars, not a charting library. |
 | State | React component state, `useMemo`/effects, `AuthContext`, `ThemeContext` | No Redux, Zustand, or other global state library found. Firestore is the persisted source of user learning data. |
-| Authentication | Firebase Authentication | Email/password, Google sign-in, password reset, and email verification flows. |
+| Authentication | Firebase Authentication | Email/password, Google sign-in, and password reset; verified email is required for administrator access. |
 | Database | Cloud Firestore | User profiles, roadmaps, topics, subtopics, assessments, attempts, progress, resources, reports, chats, templates/catalogs, and generated-content cache. |
 | File storage | Firebase Storage | Saved academic syllabus PDFs. |
 | Backend | Node.js + Express `^4.21.2` (4.22.3), executed by `tsx` `^4.21.0` (4.23.15) | Authenticated AI endpoints, server-side assessment grading, and optionally serving the built SPA. |
@@ -202,7 +202,7 @@ Additional inventory notes:
 |---|---|---|---|
 | Public product landing and sample journey | `/`; marketing sections, mode explanation, featured templates, interactive sample learning preview | Public; bundled roadmap data and hand-authored preview example | **Implemented.** Preview content is illustrative static content, not a user’s live progress. |
 | Email/password and Google sign-in | `/login`; Firebase Auth; route return state where supplied | Learner and administrator accounts; AuthContext/profile records | **Implemented.** |
-| Registration and email verification | `/signup`; creates Firebase user/profile and sends verification email | Public visitor becoming learner; Firebase Auth and `users/{uid}` | **Implemented.** Learners can use learning routes without verified email; verification is prompted in account UI. |
+| Registration | `/signup`; creates Firebase user/profile and enters the learner workspace without email verification | Public visitor becoming learner; Firebase Auth and `users/{uid}` | **Implemented.** Email verification is not required for learner access; verified email remains required for administrator access. |
 | Password reset | `/forgot-password`; Firebase reset email | Public/signed-in account holder | **Implemented.** |
 | Administrator authorization | Admin login `/admin/login`; protected `/admin/*` pages | Bootstrap administrator check or `admins/{uid}` Firestore record; also enforced in Firestore rules | **Implemented.** Role is an application permission, not a separate Firebase Auth account type. |
 | Skill roadmap templates | Create hub and skill creator | Learner; bundled templates and admin-shared `roadmapTemplates` | **Implemented.** Templates are normalized from bundled data plus shared records. |
@@ -410,7 +410,7 @@ src/main.tsx
 | Branding | PathCraft icon/name and “Learning Workspace” identity. `BrandHomeLink` wraps branding in one role-aware link; collapse control is a separate button. Expanded and collapsed states retain an accessible home label. |
 | Workspace navigation | Dashboard, Create Roadmap, My Roadmaps, Profile. Current route is highlighted; My Roadmaps is also active for roadmap/topic/assessment paths and the library query view. |
 | Current Learning | Shown only when the topic/subtopic learning page provides its context. Contains Back to Roadmap, topic name/progress/completed subtopic count, and ordered subtopic navigation with current/completed/locked states. Subtopic labels wrap rather than relying on ellipsis. |
-| Account | User avatar/initials, display name and account identity, theme control, and logout. Email verification messaging/resend is available when relevant. Account controls stay at the bottom of the viewport shell. |
+| Account | User avatar/initials, display name and account identity, theme control, and logout. Account controls stay at the bottom of the viewport shell. |
 
 ### Administrator sidebar
 
@@ -506,8 +506,8 @@ Public and auth pages have page-owned headers. The admin navbar is part of `Admi
 
 - **Route/workspace:** `/signup`, public/auth.
 - **Purpose:** create an account with email/password or Google and begin profile onboarding.
-- **Data/flow:** creates the Firebase Auth account, synchronizes profile through auth state, sends verification email, then routes into the learner workspace.
-- **Status:** implemented. Email verification is sent but does not generally block learner use.
+- **Data/flow:** creates the Firebase Auth account, synchronizes profile through auth state, then routes into the learner workspace without sending a verification email.
+- **Status:** implemented. Learner access does not require email verification; administrator access still requires a verified email.
 
 ### 10.5 Password reset — `ForgotPasswordPage`
 
@@ -587,9 +587,9 @@ Public and auth pages have page-owned headers. The admin navbar is part of `Admi
 ### 10.14 Profile — `ProfilePage`
 
 - **Route/workspace:** `/profile`, learner shell; an administrator can reach it as a signed-in user.
-- **Purpose:** edit display name, preferred learning language, primary learning goal, and study-background notes. Email, role, and verification state are displayed as account information.
+- **Purpose:** edit display name, preferred learning language, primary learning goal, and study-background notes. Email and role are displayed as account information.
 - **Data:** Firebase Auth and user profile record.
-- **Status:** implemented for the listed profile fields; no account deletion or comprehensive identity/workspace switch was found. Verification reminders/resend are handled in the shared account UI where applicable, not as editable Profile fields.
+- **Status:** implemented for the listed profile fields; no account deletion or comprehensive identity/workspace switch was found.
 
 ### 10.15 Admin overview — `AdminOverviewPage`
 

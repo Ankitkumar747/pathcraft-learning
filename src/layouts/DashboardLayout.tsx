@@ -67,14 +67,13 @@ export function AppShell({
   learningPanelOpen: controlledLearningPanelOpen,
   onLearningPanelOpenChange,
 }: DashboardLayoutProps) {
-  const { user, resendVerificationEmail, refreshProfile } = useAuth();
+  const { user } = useAuth();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [internalLearningPanelOpen, setInternalLearningPanelOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(location.pathname === '/assistant');
-  const [verifMessage, setVerifMessage] = useState<string | null>(null);
   const previousLayoutRef = useRef<{ collapsed: boolean; learningPanelOpen: boolean } | null>(null);
 
   const isLearningRoute = /^\/roadmaps\/[^/]+\/topics\/[^/]+(?:\/subtopics\/[^/]+|\/assessment)?$/.test(
@@ -166,15 +165,6 @@ export function AppShell({
     { label: 'Create Roadmap', to: '/create-roadmap', icon: CirclePlus },
     { label: 'AI Tutor', to: '/assistant', icon: Sparkles },
   ];
-
-  const handleResend = async () => {
-    try {
-      await resendVerificationEmail();
-      setVerifMessage('Verification email sent. Check your inbox and click the link, then refresh.');
-    } catch (err) {
-      setVerifMessage(err instanceof Error ? err.message : 'Unable to send verification email.');
-    }
-  };
 
   const closeMobileNavigation = () => setMobileOpen(false);
 
@@ -365,33 +355,6 @@ export function AppShell({
             </>
           }
         />
-
-        {user && !user.emailVerified && (
-          <div className="border-b border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-800 dark:bg-amber-950/40 sm:px-8">
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-amber-900 dark:text-amber-200">
-                Your email address ({user.email}) is not verified yet. You can use your roadmaps now, but verifying your email helps secure your account.
-                {verifMessage ? ` ${verifMessage}` : ''}
-              </p>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleResend()}
-                  className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-zinc-900 dark:text-amber-200 dark:hover:bg-amber-900/50"
-                >
-                  Resend Email
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void refreshProfile()}
-                  className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-800"
-                >
-                  I Have Verified
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         <main
           id="main-content"

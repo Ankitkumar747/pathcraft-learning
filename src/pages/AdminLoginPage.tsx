@@ -160,7 +160,7 @@ export function AdminLoginPage() {
               {adminAccessError
                 ? 'Administrator access could not be verified.'
                 : !user.emailVerified
-                  ? 'Verify this account’s email, then refresh the administrator access check.'
+                  ? 'Administrator access requires a verified email. Learner access is still available for this account.'
                   : `${user.email} is signed in, but this account does not have administrator access.`}
             </p>
             {error && <div className="mt-5"><AuthErrorMessage>{error}</AuthErrorMessage></div>}

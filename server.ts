@@ -143,10 +143,6 @@ function createRequireAuth(
         return;
       }
       req.user = await verifyToken(idToken);
-      if (!req.user.emailVerified) {
-        res.status(403).json({ error: 'Verify your email to continue.', code: 'EMAIL_NOT_VERIFIED' });
-        return;
-      }
       next();
     } catch (err) {
       const errorCode =

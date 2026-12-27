@@ -2,22 +2,11 @@ export function formatFriendlyError(err: unknown, fallback = 'An unexpected erro
   if (!err) return fallback;
 
   let raw = err instanceof Error ? err.message : String(err);
-  let emailVerified: boolean | null | undefined;
-  let operationType: string | undefined;
-  let path: string | null | undefined;
 
   try {
-    const parsed = JSON.parse(raw) as {
-      error?: string;
-      operationType?: string;
-      path?: string;
-      authInfo?: { emailVerified?: boolean | null };
-    };
+    const parsed = JSON.parse(raw) as { error?: string };
     if (parsed && typeof parsed.error === 'string') {
       raw = parsed.error;
-      emailVerified = parsed.authInfo?.emailVerified;
-      operationType = parsed.operationType;
-      path = parsed.path;
     }
   } catch {
     // Not JSON-encoded FirestoreErrorInfo
@@ -30,9 +19,6 @@ export function formatFriendlyError(err: unknown, fallback = 'An unexpected erro
     return 'Database query is being updated. Please refresh the page and try again.';
   }
   if (raw.includes('Missing or insufficient permissions') || raw.includes('permission-denied')) {
-    if (emailVerified === false && path?.startsWith('reports/') && operationType === 'create') {
-      return 'Please verify your email address before submitting a report.';
-    }
     return 'You do not have permission to perform this action. Check that you are signed in with the account that owns this data.';
   }
   if (raw.includes('the client is offline') || raw.includes('Failed to get document because the client is offline')) {

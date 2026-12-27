@@ -10,7 +10,7 @@ export function ProtectedRoute({
   children: React.ReactNode;
   requireAdmin?: boolean;
 }) {
-  const { user, emailVerified, isAdmin, loading, signingIn } = useAuth();
+  const { user, isAdmin, loading, signingIn } = useAuth();
   const location = useLocation();
 
   if (loading || signingIn) {
@@ -24,10 +24,6 @@ export function ProtectedRoute({
   const from = `${location.pathname}${location.search}${location.hash}`;
   if (!user) {
     return <Navigate to={requireAdmin ? '/admin/login' : '/login'} state={{ from }} replace />;
-  }
-
-  if (!emailVerified) {
-    return <Navigate to="/verify-email" state={{ from }} replace />;
   }
 
   if (requireAdmin && !isAdmin) {

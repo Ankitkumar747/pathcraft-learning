@@ -98,6 +98,41 @@ function validConversation() {
   };
 }
 
+function validLearningProgress(uid = 'student1') {
+  return {
+    id: uid,
+    userId: uid,
+    totalRoadmaps: 1,
+    totalTopics: 1,
+    completedTopics: 0,
+    totalAttempts: 0,
+    averageScore: 0,
+    updatedAt: testTimestamp,
+  };
+}
+
+function validStudyPlanner(uid = 'student1') {
+  return {
+    userId: uid,
+    preferences: {
+      availableDays: [],
+      studyHoursPerDay: 1,
+      preferredTimeSlots: [],
+      sessionDuration: 30,
+      roadmapPriorities: {},
+      breakDuration: 5,
+      startDate: '2026-12-21',
+      selectedRoadmaps: [],
+      timeSlotStarts: [],
+      timeSlotEnds: [],
+    },
+    sessions: [],
+    weekStartDate: '2026-12-21',
+    createdAt: testTimestamp,
+    updatedAt: testTimestamp,
+  };
+}
+
 before(async () => {
   await testEnv;
 });
@@ -110,15 +145,88 @@ beforeEach(async () => {
   await (await testEnv).clearFirestore();
 });
 
-test('private records require a verified email even for the owner', async () => {
+test('authenticated owners can access private records without a verified email', async () => {
   const env = await testEnv;
   const pending = env.authenticatedContext('student1', { email_verified: false }).firestore();
   const missingClaim = env.authenticatedContext('student1').firestore();
-  await assertFails(pending.doc('users/student1').get());
-  await assertFails(pending.doc('studyPlanners/student1').get());
-  await assertFails(pending.collection('roadmaps').where('userId', '==', 'student1').get());
-  await assertFails(pending.doc('users/student1').set(validUserProfile()));
-  await assertFails(missingClaim.doc('studyPlanners/student1').get());
+  const other = env.authenticatedContext('student2', { email_verified: false }).firestore();
+  await assertSucceeds(pending.doc('users/student1').get());
+  await assertSucceeds(pending.doc('studyPlanners/student1').get());
+  await assertSucceeds(pending.collection('roadmaps').where('userId', '==', 'student1').get());
+  await assertSucceeds(pending.collection('topics').where('userId', '==', 'student1').get());
+  await assertSucceeds(pending.collection('subtopics').where('userId', '==', 'student1').get());
+  await assertSucceeds(pending.collection('assessmentAttempts').where('userId', '==', 'student1').get());
+  await assertSucceeds(pending.doc('learningProgress/student1').get());
+  await assertSucceeds(pending.doc('learningProgress/student1').set({
+    ...validLearningProgress(),
+    totalRoadmaps: 0,
+    totalTopics: 0,
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+  }));
+  await assertSucceeds(pending.doc('studyPlanners/student1').set({
+    ...validStudyPlanner(),
+    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+  }));
+  await assertSucceeds(pending.doc('users/student1').set({
+    ...validUserProfile(),
+    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+  }));
+  await assertSucceeds(missingClaim.doc('studyPlanners/student1').get());
+  await assertFails(other.doc('users/student1').get());
+});
+
+test('existing unverified learners can read their own dashboard data only', async () => {
+  const env = await testEnv;
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    for (const uid of ['student1', 'student2']) {
+      await db.doc(`users/${uid}`).set(validUserProfile(uid));
+      await db.doc(`roadmaps/${uid}-roadmap`).set({
+        ...validRoadmap(),
+        id: `${uid}-roadmap`,
+        userId: uid,
+      });
+      await db.doc(`topics/${uid}-topic`).set({
+        ...validTopic(),
+        id: `${uid}-topic`,
+        userId: uid,
+        roadmapId: `${uid}-roadmap`,
+      });
+      await db.doc(`subtopics/${uid}-subtopic`).set({
+        id: `${uid}-subtopic`,
+        userId: uid,
+        roadmapId: `${uid}-roadmap`,
+        topicId: `${uid}-topic`,
+        orderIndex: 0,
+        title: 'Subtopic',
+        status: 'pending',
+        contentCached: false,
+        createdAt: testTimestamp,
+        updatedAt: testTimestamp,
+      });
+      await db.doc(`learningProgress/${uid}`).set(validLearningProgress(uid));
+      await db.doc(`studyPlanners/${uid}`).set(validStudyPlanner(uid));
+    }
+  });
+
+  const learner = env.authenticatedContext('student1', { email_verified: false }).firestore();
+  const otherLearner = env.authenticatedContext('student2', { email_verified: false }).firestore();
+
+  await assertSucceeds(learner.doc('users/student1').get());
+  await assertSucceeds(learner.collection('roadmaps').where('userId', '==', 'student1').get());
+  await assertSucceeds(learner.collection('topics').where('userId', '==', 'student1').get());
+  await assertSucceeds(learner.collection('subtopics').where('userId', '==', 'student1').get());
+  await assertSucceeds(learner.doc('learningProgress/student1').get());
+  await assertSucceeds(learner.doc('studyPlanners/student1').get());
+
+  await assertFails(otherLearner.doc('users/student1').get());
+  await assertFails(otherLearner.collection('roadmaps').where('userId', '==', 'student1').get());
+  await assertFails(otherLearner.collection('topics').where('userId', '==', 'student1').get());
+  await assertFails(otherLearner.collection('subtopics').where('userId', '==', 'student1').get());
+  await assertFails(otherLearner.doc('learningProgress/student1').get());
+  await assertFails(otherLearner.doc('studyPlanners/student1').get());
 });
 
 test('only owners and admins can read missing planners, create them and read saved planners', async () => {

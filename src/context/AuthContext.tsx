@@ -3,7 +3,6 @@ import {
   createUserWithEmailAndPassword,
   getRedirectResult,
   onAuthStateChanged,
-  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -18,7 +17,6 @@ import { formatFriendlyError } from '../utils/errorFormat';
 
 interface AuthContextValue {
   user: User | null;
-  emailVerified: boolean;
   profile: UserProfile | null;
   isAdmin: boolean;
   adminAccessError: string | null;
@@ -30,7 +28,6 @@ interface AuthContextValue {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
   sendResetPassword: (email: string) => Promise<void>;
-  resendVerificationEmail: () => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -39,7 +36,6 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [emailVerified, setEmailVerified] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminAccessError, setAdminAccessError] = useState<string | null>(null);
@@ -52,31 +48,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const syncUserState = async (firebaseUser: User | null) => {
     const requestVersion = ++authStateVersion.current;
     const isCurrentRequest = () => authStateVersion.current === requestVersion;
-    setEmailVerified(false);
-    if (!firebaseUser?.emailVerified) {
-      setUser(firebaseUser);
+    setUser(firebaseUser);
+    setProfile(null);
+    setIsAdmin(false);
+    setAdminAccessError(null);
+
+    if (!firebaseUser) {
       signInPending.current = false;
       setSigningIn(false);
-      setProfile(null);
-      setIsAdmin(false);
-      setAdminAccessError(null);
       setLoading(false);
       return;
     }
 
     setLoading(true);
-    setUser(firebaseUser);
-    setProfile(null);
-    setIsAdmin(false);
-    setAdminAccessError(null);
+    let verifiedAdminIdentity = false;
     try {
       try {
         const token = await firebaseUser.getIdTokenResult();
-        if (!isCurrentRequest() || token.claims.email_verified !== true) return;
-        setEmailVerified(true);
+        if (!isCurrentRequest()) return;
+        verifiedAdminIdentity =
+          firebaseUser.emailVerified && token.claims.email_verified === true;
       } catch (error) {
-        console.error('Unable to confirm email verification:', error);
-        return;
+        console.error('Unable to confirm administrator email verification:', error);
       }
       let authServices: typeof import('../services/authService');
       try {
@@ -103,7 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authServices.checkIsAdmin(
           firebaseUser.uid,
           firebaseUser.email,
-          firebaseUser.emailVerified,
+          verifiedAdminIdentity,
         ),
       ]);
       if (!isCurrentRequest()) return;
@@ -214,7 +207,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (name.trim()) {
         await updateProfile(cred.user, { displayName: name.trim() });
       }
-      await sendEmailVerification(cred.user);
     } catch (error) {
       signInPending.current = false;
       setSigningIn(false);
@@ -227,12 +219,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await sendPasswordResetEmail(auth, email);
   };
 
-  const resendVerificationEmail = async () => {
-    if (auth.currentUser) {
-      await sendEmailVerification(auth.currentUser);
-    }
-  };
-
   const logout = async () => {
     await signOut(auth);
   };
@@ -242,7 +228,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const current = auth.currentUser;
       await current.reload();
       if (current !== auth.currentUser) return;
-      if (current.emailVerified) await current.getIdToken(true);
+      await current.getIdToken(true);
       if (current === auth.currentUser) await syncUserState(current);
     }
   };
@@ -251,7 +237,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
-        emailVerified,
         profile,
         isAdmin,
         adminAccessError,
@@ -263,7 +248,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithEmail,
         signUpWithEmail,
         sendResetPassword,
-        resendVerificationEmail,
         logout,
         refreshProfile,
       }}

@@ -299,15 +299,15 @@ test('public health is lightweight and protected AI routes reject unauthenticate
   assert.equal(reservationCalls.length, 0);
 });
 
-test('unverified accounts cannot consume AI quota or delete roadmaps', async () => {
+test('unverified learners can use authenticated APIs and delete roadmaps', async () => {
   const response = await requestApi('/api/ai/skill-roadmap', 'pending', { skill: 'TypeScript' });
-  assert.equal(response.status, 403);
-  assert.equal((await response.json()).code, 'EMAIL_NOT_VERIFIED');
-  assert.equal(providerCalls, 0);
-  assert.equal(reservationCalls.length, 0);
+  assert.equal(response.status, 200);
+  assert.equal(providerCalls, 1);
+  assert.equal(reservationCalls.length, 1);
+
   const deletion = await requestApi('/api/roadmaps/roadmap1', 'pending', undefined, 'DELETE');
-  assert.equal(deletion.status, 403);
-  assert.equal(deletionCalls.length, 0);
+  assert.equal(deletion.status, 200);
+  assert.deepEqual(deletionCalls, [{ uid: 'pending', roadmapId: 'roadmap1' }]);
 });
 
 test('invalid Firebase credentials are rejected before reserving quota or invoking Gemini', async () => {
