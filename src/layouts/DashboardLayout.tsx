@@ -33,6 +33,7 @@ interface DashboardLayoutProps {
   children: React.ReactNode;
   breadcrumb?: React.ReactNode;
   hideTutorAction?: boolean;
+  examHeader?: React.ReactNode;
   navigationGuard?: (target: string) => boolean;
   fullHeightContent?: boolean;
   disableTutorWidget?: boolean;
@@ -59,6 +60,7 @@ export function AppShell({
   children,
   breadcrumb,
   hideTutorAction = false,
+  examHeader,
   navigationGuard,
   fullHeightContent = false,
   disableTutorWidget = false,
@@ -374,6 +376,8 @@ export function AppShell({
           className={`min-h-0 w-full flex-1 ${showWorkspaceGradient ? 'workspace-gradient' : ''} ${
             fullHeightContent
               ? 'overflow-hidden p-0'
+              : examMode
+              ? 'learning-main-shell overflow-hidden p-0'
               : hasLearningWorkspace
               ? 'learning-main-shell px-3 sm:px-4 lg:px-5'
               : `mx-auto max-w-[1440px] overflow-y-auto overscroll-contain ${
@@ -386,64 +390,67 @@ export function AppShell({
           {fullHeightContent ? (
             <div className="h-full min-h-0 w-full">{children}</div>
           ) : hasLearningWorkspace ? (
-            <div
-              className={`learning-workspace-grid ${
-                learningPanelVisible ? 'learning-workspace-grid-with-panel' : ''
-              } ${
-                contextualTutorVisible ? 'learning-workspace-grid-with-tutor' : ''
-              }`}
-            >
-              <div id="learning-article-scroll" className="learning-workspace-article">
-                {children}
-              </div>
-              <button
-                type="button"
-                aria-label={contextualTutorVisible ? 'Close AI Tutor' : 'Close learning panel'}
-                onClick={() => {
-                  if (contextualTutorVisible) setTutorOpen(false);
-                  else setLearningPanelOpen(false);
-                }}
-                className={`learning-context-backdrop ${
-                  learningPanelVisible || contextualTutorVisible ? 'learning-context-backdrop-visible' : ''
-                }`}
-              />
-              <aside
-                id={contextualTutorVisible ? 'contextual-tutor-panel' : 'learning-context-panel'}
-                aria-label={contextualTutorVisible ? 'AI Tutor' : 'Learning context and lesson navigation'}
-                aria-hidden={!learningPanelVisible && !contextualTutorVisible}
-                className={`learning-context-panel ${
-                  learningPanelVisible || contextualTutorVisible ? 'learning-context-panel-visible' : ''
+            <>
+              {examMode && examHeader}
+              <div
+                className={`learning-workspace-grid ${
+                  learningPanelVisible ? 'learning-workspace-grid-with-panel' : ''
                 } ${
-                  contextualTutorVisible ? 'learning-context-tutor-visible' : ''
+                  contextualTutorVisible ? 'learning-workspace-grid-with-tutor' : ''
                 }`}
               >
-                <div className={contextualTutorVisible ? 'hidden' : 'block h-full min-h-0'}>
-                  {learningPanel}
+                <div id="learning-article-scroll" className="learning-workspace-article">
+                  {children}
                 </div>
-                {!examMode && (
-                  <div className={contextualTutorVisible ? 'block h-full min-h-0' : 'hidden'}>
-                    <AIAssistantWidget
-                      open={tutorOpen}
-                      onOpenChange={setTutorOpen}
-                      presentation="contextual"
-                      context={
-                        learningContext
-                          ? {
-                              roadmapId: learningContext.roadmap.id,
-                              topicId: learningContext.topic.id,
-                              topicTitle: learningContext.topic.title,
-                              subtopicTitle:
-                                learningContext.subtopics.find(
-                                  (item) => item.id === learningContext.activeSubtopicId
-                                )?.title || '',
-                            }
-                          : undefined
-                      }
-                    />
+                <button
+                  type="button"
+                  aria-label={contextualTutorVisible ? 'Close AI Tutor' : 'Close learning panel'}
+                  onClick={() => {
+                    if (contextualTutorVisible) setTutorOpen(false);
+                    else setLearningPanelOpen(false);
+                  }}
+                  className={`learning-context-backdrop ${
+                    learningPanelVisible || contextualTutorVisible ? 'learning-context-backdrop-visible' : ''
+                  }`}
+                />
+                <aside
+                  id={contextualTutorVisible ? 'contextual-tutor-panel' : 'learning-context-panel'}
+                  aria-label={contextualTutorVisible ? 'AI Tutor' : 'Learning context and lesson navigation'}
+                  aria-hidden={!learningPanelVisible && !contextualTutorVisible}
+                  className={`learning-context-panel ${
+                    learningPanelVisible || contextualTutorVisible ? 'learning-context-panel-visible' : ''
+                  } ${
+                    contextualTutorVisible ? 'learning-context-tutor-visible' : ''
+                  }`}
+                >
+                  <div className={contextualTutorVisible ? 'hidden' : 'block h-full min-h-0'}>
+                    {learningPanel}
                   </div>
-                )}
-              </aside>
-            </div>
+                  {!examMode && (
+                    <div className={contextualTutorVisible ? 'block h-full min-h-0' : 'hidden'}>
+                      <AIAssistantWidget
+                        open={tutorOpen}
+                        onOpenChange={setTutorOpen}
+                        presentation="contextual"
+                        context={
+                          learningContext
+                            ? {
+                                roadmapId: learningContext.roadmap.id,
+                                topicId: learningContext.topic.id,
+                                topicTitle: learningContext.topic.title,
+                                subtopicTitle:
+                                  learningContext.subtopics.find(
+                                    (item) => item.id === learningContext.activeSubtopicId
+                                  )?.title || '',
+                              }
+                            : undefined
+                        }
+                      />
+                    </div>
+                  )}
+                </aside>
+              </div>
+            </>
           ) : (
             children
           )}

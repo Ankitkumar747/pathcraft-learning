@@ -14,6 +14,7 @@ import {
   PanelRight,
   RotateCcw,
   Sparkles,
+  X,
   XCircle,
 } from 'lucide-react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
@@ -559,13 +560,25 @@ export function TopicAssessmentPage() {
 
   const navigatorPanel = questions.length > 0 && !gradedResult ? (
     <div className="learning-context-content">
-      <header className="learning-context-summary">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-indigo-700 dark:text-indigo-300">
-          Assessment
-        </p>
-        <h2 className="mt-1 text-sm font-semibold text-zinc-950 dark:text-white">
-          Question navigator
-        </h2>
+      <header className="learning-context-summary assessment-navigator-header">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-indigo-700 dark:text-indigo-300">
+              Assessment
+            </p>
+            <h2 className="mt-1 text-sm font-semibold text-zinc-950 dark:text-white">
+              Question navigator
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => setNavigatorOpen(false)}
+            aria-label="Close question navigator"
+            className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
         <div className="mt-3 flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400">
           <span>Answered</span>
           <span className="tabular-nums">{answeredCount}/{questions.length}</span>
@@ -589,7 +602,7 @@ export function TopicAssessmentPage() {
         </div>
       </header>
 
-      <div className="learning-context-scroll">
+      <div className="learning-context-scroll assessment-navigator-scroll">
         <section className="learning-context-section">
           <nav aria-label="Question navigator" className="grid grid-cols-5 gap-2">
             {questions.map((question, index) => {
@@ -616,33 +629,35 @@ export function TopicAssessmentPage() {
                 >
                   {index + 1}
                   {marked && (
-                    <Flag className="absolute right-1 top-1 h-3 w-3" aria-label="Marked for review" />
+                    <Flag className="absolute right-1 top-1 h-3 w-3" aria-hidden="true" />
                   )}
                 </button>
               );
             })}
           </nav>
         </section>
-        <section className="learning-context-section text-xs text-zinc-600 dark:text-zinc-400">
-          <div className="flex justify-between"><span>Passing threshold</span><strong className="text-zinc-900 dark:text-white">{passingScore}%</strong></div>
-          <div className="mt-2 flex justify-between"><span>Marked for review</span><strong className="text-zinc-900 dark:text-white">{reviewLaterIds.size}</strong></div>
+        <section aria-label="Question status legend" className="learning-context-section">
+          <h3 className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">Question status</h3>
+          <ul className="mt-2 grid grid-cols-2 gap-x-2 gap-y-2 text-[10px] text-zinc-600 dark:text-zinc-400">
+            <li className="flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded border border-indigo-600 bg-indigo-600" aria-hidden="true" />
+              Current
+            </li>
+            <li className="flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded border border-indigo-200 bg-indigo-50 dark:border-indigo-800 dark:bg-indigo-950/40" aria-hidden="true" />
+              Answered
+            </li>
+            <li className="flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950" aria-hidden="true" />
+              Unanswered
+            </li>
+            <li className="flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded border border-amber-400 bg-amber-50 dark:bg-amber-950/40" aria-hidden="true" />
+              Review
+            </li>
+          </ul>
         </section>
       </div>
-
-      <footer className="learning-context-footer">
-        <p className="mb-2 text-center text-xs text-zinc-600 dark:text-zinc-400">
-          {unansweredCount} unanswered before submission
-        </p>
-        <button
-          type="button"
-          disabled={submitting || ending}
-          onClick={() => setSubmitDialogOpen(true)}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
-        >
-          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardCheck className="h-4 w-4" />}
-          {submitting ? 'Grading Answers...' : 'Submit Test'}
-        </button>
-      </footer>
     </div>
   ) : null;
 
@@ -656,7 +671,71 @@ export function TopicAssessmentPage() {
             : 'Topic Assessment'
       }
       hideTutorAction
-      examMode={examActive}
+      examMode={examActive || generating}
+      examHeader={examActive && topic ? (
+        <header className="assessment-exam-header">
+          <div className="assessment-exam-title">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-indigo-700 dark:text-indigo-300">
+              Exam Mode · Question {currentQuestionIndex + 1} of {questions.length}
+            </p>
+            <h1 className="truncate text-base font-semibold text-zinc-950 dark:text-white sm:text-lg">
+              {topic.title}
+            </h1>
+          </div>
+          <div className="assessment-exam-actions">
+            <span className="assessment-exam-counter text-xs text-zinc-600 dark:text-zinc-300">
+              {answeredCount}/{questions.length} answered
+            </span>
+            <span
+              className={`assessment-exam-counter text-xs font-semibold ${
+                violationCount > 0
+                  ? 'text-amber-800 dark:text-amber-300'
+                  : 'text-zinc-600 dark:text-zinc-300'
+              }`}
+              aria-live="polite"
+            >
+              Violations {violationCount}/3
+            </span>
+            {!fullscreenActive && (
+              <button
+                type="button"
+                onClick={requestFullscreenFromGesture}
+                className="assessment-exam-action-secondary"
+              >
+                Enable fullscreen
+              </button>
+            )}
+            {!navigatorOpen && (
+              <button
+                type="button"
+                onClick={() => setNavigatorOpen(true)}
+                aria-controls="learning-context-panel"
+                className="assessment-exam-action-secondary"
+              >
+                <PanelRight className="h-4 w-4" aria-hidden="true" />
+                Questions
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={submitting || ending}
+              onClick={() => setSubmitDialogOpen(true)}
+              className="assessment-exam-action-primary"
+            >
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ClipboardCheck className="h-4 w-4" aria-hidden="true" />}
+              <span>{submitting ? 'Grading...' : 'Submit Test'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={submitting || ending}
+              onClick={() => setEndDialogOpen(true)}
+              className="assessment-exam-action-secondary"
+            >
+              End Test
+            </button>
+          </div>
+        </header>
+      ) : null}
       learningContext={
         roadmap && topic
           ? { roadmap, topic, subtopics, activeSubtopicId: null }
@@ -667,14 +746,14 @@ export function TopicAssessmentPage() {
       onLearningPanelOpenChange={setNavigatorOpen}
       navigationGuard={requestNavigation}
       primaryAction={({ toggleLearningPanel }) =>
-        questions.length > 0 && !gradedResult ? (
+        questions.length > 0 && !gradedResult && !navigatorOpen ? (
           <button
             type="button"
             onClick={toggleLearningPanel}
             className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-900 xl:hidden"
           >
             <PanelRight className="h-4 w-4" />
-            Navigator
+            Questions
           </button>
         ) : null
       }
@@ -728,6 +807,19 @@ export function TopicAssessmentPage() {
                   <span className="text-indigo-700 dark:text-indigo-400">Study Subtopic →</span>
                 </Link>
               ))}
+            </div>
+          </div>
+        </div>
+      ) : generating ? (
+        <div role="status" aria-live="polite" className="assessment-generating-screen">
+          <div className="assessment-generating-card">
+            <Loader2 className="h-8 w-8 animate-spin text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+            <h1 className="text-lg font-semibold text-zinc-950 dark:text-white">Preparing your assessment</h1>
+            <p className="text-sm text-zinc-600 dark:text-zinc-300">
+              Generating questions for {topic.title}. This may take a moment.
+            </p>
+            <div className="w-full max-w-sm">
+              <LoadingSkeleton rows={2} />
             </div>
           </div>
         </div>
@@ -996,63 +1088,20 @@ export function TopicAssessmentPage() {
           </section>
         </div>
       ) : questions.length > 0 && currentQuestion ? (
-        <div className="learning-article-container py-5 sm:py-7">
+        <div className="assessment-exam-shell">
+          <div className="assessment-exam-body">
           {error && (
-            <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
+            <div className="assessment-exam-message border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
             </div>
           )}
           {examNotice && (
-            <p role="status" className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+            <p role="status" className="assessment-exam-message border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
               {examNotice}
             </p>
           )}
-          <div className="assessment-exam-banner mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/80 px-4 py-3 dark:border-indigo-900 dark:bg-indigo-950/30">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span className="text-xs font-bold uppercase tracking-wide text-indigo-800 dark:text-indigo-200">Exam Mode</span>
-              <span className="text-xs text-zinc-700 dark:text-zinc-300">
-                {answeredCount} answered · {unansweredCount} unanswered
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {!fullscreenActive && (
-                <button
-                  type="button"
-                  onClick={requestFullscreenFromGesture}
-                  className="min-h-9 rounded-lg border border-indigo-300 px-3 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-700 dark:text-indigo-200 dark:hover:bg-indigo-900/50"
-                >
-                  Enable fullscreen
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={submitting || ending}
-                onClick={() => setSubmitDialogOpen(true)}
-                className="min-h-9 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
-              >
-                Submit Test
-              </button>
-              <button
-                type="button"
-                disabled={submitting || ending}
-                onClick={() => setEndDialogOpen(true)}
-                className="min-h-9 rounded-lg border border-zinc-300 px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-              >
-                End Test
-              </button>
-              <button
-                type="button"
-                onClick={() => setNavigatorOpen((open) => !open)}
-                aria-expanded={navigatorOpen}
-                aria-controls="learning-context-panel"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-indigo-300 px-3 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-700 dark:text-indigo-200 dark:hover:bg-indigo-900/50"
-              >
-                <PanelRight className="h-4 w-4" /> Questions
-              </button>
-            </div>
-          </div>
           {violationCount > 0 && (
-            <div role="alert" aria-live="assertive" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            <div role="alert" aria-live="assertive" className="assessment-exam-message border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
               {violationCount >= 3
                 ? submitting
                   ? 'Third confirmed exam violation. Your saved answers are being submitted automatically.'
@@ -1082,114 +1131,89 @@ export function TopicAssessmentPage() {
               recordViolationRef.current('contextmenu');
             }}
           >
-          <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-            <div key={currentQuestion.id} className="assessment-question-content">
-              <header className="border-b border-zinc-200 px-5 py-4 sm:px-6 dark:border-zinc-800">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-indigo-700 dark:text-indigo-300">
-                    Question {currentQuestionIndex + 1} of {questions.length}
-                  </p>
-                  {currentQuestion.questionType && (
-                    <span className="text-xs text-zinc-500 dark:text-zinc-400">{currentQuestion.questionType}</span>
-                  )}
-                </div>
-              </header>
-              <div className="p-5 sm:p-6">
-                <h1 className="max-w-[900px] text-[20px] font-semibold leading-8 text-zinc-950 dark:text-white sm:text-[22px]">
-                  {currentQuestion.prompt}
-                </h1>
-                {currentQuestion.conceptTag && (
-                  <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{currentQuestion.conceptTag}</p>
-                )}
-                <fieldset className="mt-5 space-y-2.5" aria-label={`Answers for question ${currentQuestionIndex + 1}`}>
-                  {currentQuestion.options.map((option, optionIndex) => {
-                    const selected = answers[currentQuestion.id] === optionIndex;
-                    return (
-                      <label
-                        key={optionIndex}
-                        className={`assessment-answer-option flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors ${
-                          selected
-                            ? 'assessment-answer-selected border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/40'
-                            : 'border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name={currentQuestion.id}
-                          checked={selected}
-                          disabled={submitting}
-                          onChange={() => saveAnswer(currentQuestion.id, optionIndex)}
-                          className="mt-1 h-4 w-4 accent-indigo-600"
-                        />
-                        <span className="min-w-0 break-words text-[15px] leading-6 text-zinc-800 dark:text-zinc-200 sm:text-[16px]">{option}</span>
-                      </label>
-                    );
-                  })}
-                </fieldset>
-              </div>
-            </div>
-            <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 px-5 py-4 sm:px-6 dark:border-zinc-800">
-              <button
-                type="button"
-                disabled={submitting || currentQuestionIndex === 0}
-                onClick={() => setCurrentQuestionIndex((index) => Math.max(0, index - 1))}
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-zinc-300 px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700"
-              >
-                <ArrowLeft className="h-4 w-4" /> Previous
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => toggleReviewLater(currentQuestion.id)}
-                className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium ${
-                  reviewLaterIds.has(currentQuestion.id)
-                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-                    : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
-                }`}
-              >
-                <Flag className="h-4 w-4" />
-                {reviewLaterIds.has(currentQuestion.id) ? 'Marked for Review' : 'Review Later'}
-              </button>
-              <button
-                type="button"
-                disabled={submitting || currentQuestionIndex === questions.length - 1}
-                onClick={() => setCurrentQuestionIndex((index) => Math.min(questions.length - 1, index + 1))}
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Next <ArrowRight className="h-4 w-4" />
-              </button>
-            </footer>
-          </section>
-          </div>
-          {attempts.length > 0 && (
-            <section className="mt-5 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-              <h2 className="mb-3 text-sm font-bold">Attempt History</h2>
-              <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {(attemptHistoryExpanded ? sortedAttempts : sortedAttempts.slice(0, 5)).map((attempt) => (
-                  <div key={attempt.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono text-xs text-zinc-500">Attempt #{attempt.attemptNumber}</span>
-                      <strong className="tabular-nums">{attempt.score}%</strong>
-                      <span className={attempt.passed ? 'text-xs font-medium text-emerald-700 dark:text-emerald-400' : 'text-xs font-medium text-amber-700 dark:text-amber-400'}>
-                        {attempt.passed ? 'Passed' : 'Not Passed'}
-                      </span>
-                    </div>
-                    <span className="text-xs text-zinc-500">{formatDate(attempt.createdAt)}</span>
+            <section className="assessment-question-card rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+              <div key={currentQuestion.id} className="assessment-question-content">
+                <header className="border-b border-zinc-200 px-5 py-4 sm:px-6 dark:border-zinc-800">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-indigo-700 dark:text-indigo-300">
+                      Question {currentQuestionIndex + 1} of {questions.length}
+                    </p>
+                    {currentQuestion.questionType && (
+                      <span className="text-xs text-zinc-500 dark:text-zinc-400">{currentQuestion.questionType}</span>
+                    )}
                   </div>
-                ))}
+                </header>
+                <div className="assessment-question-body p-5 sm:p-6">
+                  <h2 className="max-w-[900px] text-[20px] font-semibold leading-8 text-zinc-950 dark:text-white sm:text-[22px]">
+                    {currentQuestion.prompt}
+                  </h2>
+                  {currentQuestion.conceptTag && (
+                    <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{currentQuestion.conceptTag}</p>
+                  )}
+                  <fieldset className="mt-5 space-y-2.5" aria-label={`Answers for question ${currentQuestionIndex + 1}`}>
+                    {currentQuestion.options.map((option, optionIndex) => {
+                      const selected = answers[currentQuestion.id] === optionIndex;
+                      return (
+                        <label
+                          key={optionIndex}
+                          className={`assessment-answer-option flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors ${
+                            selected
+                              ? 'assessment-answer-selected border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/40'
+                              : 'border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name={currentQuestion.id}
+                            checked={selected}
+                            disabled={submitting}
+                            onChange={() => saveAnswer(currentQuestion.id, optionIndex)}
+                            className="mt-1 h-4 w-4 accent-indigo-600"
+                          />
+                          <span className="assessment-answer-label">
+                            {String.fromCharCode(65 + optionIndex)}
+                          </span>
+                          <span className="min-w-0 break-words text-[15px] leading-6 text-zinc-800 dark:text-zinc-200 sm:text-[16px]">{option}</span>
+                        </label>
+                      );
+                    })}
+                  </fieldset>
+                </div>
               </div>
-              {sortedAttempts.length > 5 && (
+              <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-zinc-200 px-5 py-4 sm:px-6 dark:border-zinc-800">
                 <button
                   type="button"
-                  onClick={() => setAttemptHistoryExpanded((expanded) => !expanded)}
-                  className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-lg text-xs font-medium text-indigo-700 hover:text-indigo-800 dark:text-indigo-300"
+                  disabled={submitting || currentQuestionIndex === 0}
+                  onClick={() => setCurrentQuestionIndex((index) => Math.max(0, index - 1))}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-zinc-300 px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700"
                 >
-                  {attemptHistoryExpanded ? 'Show Less' : `Show All ${sortedAttempts.length} Attempts`}
-                  <ChevronDown className={`h-4 w-4 transition-transform ${attemptHistoryExpanded ? 'rotate-180' : ''}`} />
+                  <ArrowLeft className="h-4 w-4" /> Previous
                 </button>
-              )}
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => toggleReviewLater(currentQuestion.id)}
+                  className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium ${
+                    reviewLaterIds.has(currentQuestion.id)
+                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                      : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                  }`}
+                >
+                  <Flag className="h-4 w-4" />
+                  {reviewLaterIds.has(currentQuestion.id) ? 'Marked for Review' : 'Mark for Review'}
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting || currentQuestionIndex === questions.length - 1}
+                  onClick={() => setCurrentQuestionIndex((index) => Math.min(questions.length - 1, index + 1))}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Next <ArrowRight className="h-4 w-4" />
+                </button>
+              </footer>
             </section>
-          )}
+          </div>
+        </div>
         </div>
       ) : (
         <div className="learning-article-container py-7">
@@ -1241,22 +1265,13 @@ export function TopicAssessmentPage() {
               </Link>
               <button
                 type="button"
-                disabled={generating}
                 onClick={() => void handleStartAssessment()}
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
               >
-                {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardCheck className="h-4 w-4" />}
-                {generating ? 'Generating Questions...' : 'Start Assessment'}
+                <ClipboardCheck className="h-4 w-4" />
+                Start Assessment
               </button>
             </div>
-            {generating && (
-              <div role="status" className="assessment-generation-state mx-auto mt-5 max-w-md text-left">
-                <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
-                  Preparing your questions...
-                </p>
-                <LoadingSkeleton rows={2} />
-              </div>
-            )}
           </section>
         </div>
       )}
