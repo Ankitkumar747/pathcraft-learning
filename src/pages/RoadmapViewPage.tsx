@@ -43,6 +43,8 @@ export function RoadmapViewPage() {
   const [skipConfirmation, setSkipConfirmation] = useState<SkipConfirmation | null>(null);
   const [skipping, setSkipping] = useState(false);
   const [skipError, setSkipError] = useState<string | null>(null);
+  const [recentlyUnlockedTopicIds, setRecentlyUnlockedTopicIds] = useState<string[]>([]);
+  const [recentlySkippedTopicIds, setRecentlySkippedTopicIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (!roadmapId || !user) return;
@@ -94,6 +96,15 @@ export function RoadmapViewPage() {
       })
       .finally(() => setLoading(false));
   }, [roadmapId, user?.uid]);
+
+  useEffect(() => {
+    if (recentlyUnlockedTopicIds.length === 0 && recentlySkippedTopicIds.length === 0) return;
+    const timeoutId = window.setTimeout(() => {
+      setRecentlyUnlockedTopicIds([]);
+      setRecentlySkippedTopicIds([]);
+    }, 850);
+    return () => window.clearTimeout(timeoutId);
+  }, [recentlySkippedTopicIds, recentlyUnlockedTopicIds]);
 
   const topicById = useMemo(() => {
     const map = new Map<string, Topic>();
@@ -214,6 +225,12 @@ export function RoadmapViewPage() {
       const skippedIds = new Set(result.skippedTopicIds);
       const unlockedIds = new Set(result.unlockedTopicIds);
       const newlyUnlockedTopics = topics.filter((topic) => unlockedIds.has(topic.id));
+      setRecentlySkippedTopicIds(
+        topics.filter((topic) => skippedIds.has(topic.id) && topic.status !== 'skipped').map((topic) => topic.id)
+      );
+      setRecentlyUnlockedTopicIds(
+        topics.filter((topic) => unlockedIds.has(topic.id) && topic.status === 'locked').map((topic) => topic.id)
+      );
       setTopics((current) =>
         current.map((topic) => ({
           ...topic,
@@ -246,7 +263,7 @@ export function RoadmapViewPage() {
     }
   };
 
-  const renderTopicRow = (topic: Topic) => {
+  const renderTopicRow = (topic: Topic, index: number) => {
     const prereqNames = (topic.prerequisites || [])
       .map((id) => topicById.get(id)?.title)
       .filter((title): title is string => Boolean(title));
@@ -264,6 +281,8 @@ export function RoadmapViewPage() {
     const isSkipped = topic.status === 'skipped';
     const canSkip = skippableTopicIds.has(topic.id) && !isCompleted && !isSkipped;
     const isExpanded = Boolean(expandedTopics[topic.id]);
+    const wasJustUnlocked = recentlyUnlockedTopicIds.includes(topic.id);
+    const wasJustSkipped = recentlySkippedTopicIds.includes(topic.id);
     const storedSubs = subtopicsByTopicId.get(topic.id) || [];
     const displaySubs =
       storedSubs.length > 0
@@ -282,7 +301,13 @@ export function RoadmapViewPage() {
     const actionLabel = isCompleted || isSkipped ? 'Review' : completedSubCount > 0 ? 'Continue' : 'Start';
 
     return (
-      <article key={topic.id} className="border-b border-zinc-100 last:border-b-0 dark:border-zinc-800">
+      <article
+        key={topic.id}
+        className={`roadmap-topic-card roadmap-topic-enter border-b border-zinc-100 last:border-b-0 dark:border-zinc-800 ${
+          wasJustUnlocked ? 'topic-unlocked-glow' : ''
+        } ${wasJustSkipped ? 'topic-skip-feedback' : ''}`}
+        style={{ animationDelay: `${Math.min(index, 7) * 35}ms` }}
+      >
         <div
           className={`flex flex-col gap-2 border-l-2 py-3 pl-3 pr-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pl-4 ${
             isCompleted
@@ -302,7 +327,7 @@ export function RoadmapViewPage() {
           >
             <span className="mt-0.5 shrink-0">
               {isCompleted ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <CheckCircle2 className="roadmap-completed-check h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               ) : isSkipped ? (
                 <SkipForward className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
               ) : isLocked ? (
@@ -388,7 +413,11 @@ export function RoadmapViewPage() {
           </div>
         </div>
 
-        {isExpanded && (
+        <div
+          aria-hidden={!isExpanded}
+          inert={!isExpanded}
+          className={`roadmap-expand ${isExpanded ? '' : 'roadmap-expand-collapsed'}`}
+        >
           <div className="ml-5 space-y-3 border-l border-zinc-200 pb-4 pl-4 pr-2 dark:border-zinc-700 sm:ml-7 sm:pl-5">
             {topic.description && (
               <p className="break-words text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
@@ -539,7 +568,7 @@ export function RoadmapViewPage() {
               </div>
             )}
           </div>
-        )}
+        </div>
       </article>
     );
   };
@@ -627,7 +656,7 @@ export function RoadmapViewPage() {
                 className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
               >
                 <div
-                  className="h-full rounded-full bg-blue-600 transition-all duration-300 dark:bg-blue-500"
+                  className="progress-fill h-full rounded-full bg-blue-600 dark:bg-blue-500"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
@@ -725,9 +754,9 @@ export function RoadmapViewPage() {
                 No topics match the selected filter.
               </p>
             ) : (
-              <div className="relative ml-3 border-l border-zinc-200 dark:border-zinc-800 sm:ml-4">
+              <div className="roadmap-path relative ml-3 sm:ml-4">
                 {prerequisiteTopics.length > 0 && (
-                  <section className="relative pb-3 pl-6 sm:pl-8">
+                  <section className="roadmap-stage-enter relative pb-3 pl-6 sm:pl-8">
                     <span className="absolute -left-[13px] top-2 inline-flex h-6 w-6 items-center justify-center rounded-full border border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
                       <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
                     </span>
@@ -757,11 +786,19 @@ export function RoadmapViewPage() {
                         )}
                       </span>
                     </button>
-                    {!collapsedStages[PREREQUISITE_BRIDGE_ID] && (
+                    <div
+                      aria-hidden={Boolean(collapsedStages[PREREQUISITE_BRIDGE_ID])}
+                      inert={Boolean(collapsedStages[PREREQUISITE_BRIDGE_ID])}
+                      className={`roadmap-expand ${
+                        collapsedStages[PREREQUISITE_BRIDGE_ID] ? 'roadmap-expand-collapsed' : ''
+                      }`}
+                    >
                       <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                        {prerequisiteTopics.map(renderTopicRow)}
+                        {prerequisiteTopics.map((topic, topicIndex) =>
+                          renderTopicRow(topic, topicIndex)
+                        )}
                       </div>
-                    )}
+                    </div>
                   </section>
                 )}
 
@@ -797,7 +834,11 @@ export function RoadmapViewPage() {
                       : 'text-zinc-500 dark:text-zinc-400';
 
                   return (
-                    <section key={stage.id} className="relative pb-3 pl-6 sm:pl-8">
+                    <section
+                      key={stage.id}
+                      className="roadmap-stage-enter relative pb-3 pl-6 sm:pl-8"
+                      style={{ animationDelay: `${Math.min(stageIndex, 6) * 55}ms` }}
+                    >
                       <span
                         aria-hidden="true"
                         className={`absolute -left-[13px] top-2 inline-flex h-6 min-w-6 items-center justify-center rounded-full border px-1 text-[10px] font-semibold tabular-nums ${
@@ -840,7 +881,7 @@ export function RoadmapViewPage() {
                             aria-hidden="true"
                           >
                             <span
-                              className="block h-full bg-blue-600 dark:bg-blue-500"
+                              className="progress-fill block h-full bg-blue-600 dark:bg-blue-500"
                               style={{ width: `${stagePercent}%` }}
                             />
                           </span>
@@ -852,11 +893,17 @@ export function RoadmapViewPage() {
                         </span>
                       </button>
 
-                      {!isCollapsed && (
+                      <div
+                        aria-hidden={isCollapsed}
+                        inert={isCollapsed}
+                        className={`roadmap-expand ${isCollapsed ? 'roadmap-expand-collapsed' : ''}`}
+                      >
                         <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                          {stage.topics.map(renderTopicRow)}
+                          {stage.topics.map((topic, topicIndex) =>
+                            renderTopicRow(topic, topicIndex)
+                          )}
                         </div>
-                      )}
+                      </div>
                     </section>
                   );
                 })}

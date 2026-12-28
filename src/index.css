@@ -243,6 +243,59 @@
     transition: width 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 
+  .roadmap-path::before {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    background-color: var(--app-border);
+    content: '';
+    transform: scaleY(0);
+    transform-origin: top;
+    animation: roadmap-path-draw 600ms ease-out 120ms both;
+  }
+
+  .roadmap-stage-enter,
+  .roadmap-topic-enter {
+    animation: dashboard-enter 320ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+
+  .roadmap-expand {
+    display: grid;
+    grid-template-rows: 1fr;
+    overflow: hidden;
+    opacity: 1;
+    transition: grid-template-rows 260ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 180ms ease;
+  }
+
+  .roadmap-expand > * {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .roadmap-expand-collapsed {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+
+  .roadmap-topic-card {
+    transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease,
+      transform 180ms ease, box-shadow 180ms ease;
+  }
+
+  .roadmap-completed-check {
+    animation: roadmap-checkmark 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .topic-unlocked-glow {
+    animation: topic-unlocked-glow 850ms ease-out;
+  }
+
+  .topic-skip-feedback {
+    animation: topic-skip-feedback 850ms ease-out;
+  }
+
   .activity-bar {
     transform: scaleY(0);
     transform-origin: bottom;
@@ -330,6 +383,53 @@
   @keyframes activity-bar-enter {
     to {
       transform: scaleY(1);
+    }
+  }
+
+  @keyframes roadmap-path-draw {
+    to {
+      transform: scaleY(1);
+    }
+  }
+
+  @keyframes roadmap-checkmark {
+    0% {
+      opacity: 0;
+      transform: scale(0.55) rotate(-12deg);
+    }
+
+    75% {
+      opacity: 1;
+      transform: scale(1.12);
+    }
+
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes topic-unlocked-glow {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+
+    24%,
+    48% {
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary) 24%, transparent);
+    }
+  }
+
+  @keyframes topic-skip-feedback {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+
+    24%,
+    48% {
+      box-shadow: 0 0 0 3px color-mix(in srgb, #f59e0b 24%, transparent);
     }
   }
 
@@ -1658,6 +1758,11 @@ textarea:focus-visible {
   .dashboard-card:hover {
     transform: translateY(-2px);
     box-shadow: 0 10px 24px -18px rgb(15 23 42 / 0.4);
+  }
+
+  .roadmap-topic-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px -16px rgb(15 23 42 / 0.45);
   }
 }
 
