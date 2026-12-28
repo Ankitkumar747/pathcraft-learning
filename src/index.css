@@ -2093,6 +2093,7 @@ textarea:focus-visible {
 }
 
 .workspace-background[data-exam-mode='true'] main.learning-main-shell {
+  flex-direction: column;
   padding: 0;
 }
 
@@ -2141,14 +2142,18 @@ textarea:focus-visible {
 }
 
 .assessment-exam-title {
+  flex: 1 1 12rem;
   min-width: 0;
 }
 
 .assessment-exam-actions {
   display: flex;
-  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
@@ -2156,7 +2161,6 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
-.assessment-exam-action-primary,
 .assessment-exam-action-secondary {
   display: inline-flex;
   min-height: 2.25rem;
@@ -2171,17 +2175,6 @@ textarea:focus-visible {
   transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
 }
 
-.assessment-exam-action-primary {
-  border: 1px solid #4f46e5;
-  background: #4f46e5;
-  color: white;
-}
-
-.assessment-exam-action-primary:hover {
-  border-color: #4338ca;
-  background: #4338ca;
-}
-
 .assessment-exam-action-secondary {
   border: 1px solid var(--app-border);
   background: var(--app-surface);
@@ -2192,7 +2185,6 @@ textarea:focus-visible {
   background: var(--app-surface-raised);
 }
 
-.assessment-exam-action-primary:disabled,
 .assessment-exam-action-secondary:disabled {
   cursor: not-allowed;
   opacity: 0.6;
@@ -2302,6 +2294,13 @@ textarea:focus-visible {
   padding: 0.75rem;
 }
 
+.assessment-navigator-footer {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--app-border);
+  background: var(--app-surface-raised);
+  padding: 0.75rem;
+}
+
 @media (max-width: 767px) {
   .assessment-exam-header {
     align-items: stretch;
@@ -2310,7 +2309,12 @@ textarea:focus-visible {
     padding-block: 0.65rem;
   }
 
+  .assessment-exam-title {
+    flex: 0 1 auto;
+  }
+
   .assessment-exam-actions {
+    width: 100%;
     flex-wrap: wrap;
     justify-content: flex-start;
   }

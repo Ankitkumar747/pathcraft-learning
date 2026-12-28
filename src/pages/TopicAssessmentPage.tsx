@@ -658,6 +658,20 @@ export function TopicAssessmentPage() {
           </ul>
         </section>
       </div>
+      <footer className="assessment-navigator-footer">
+        <p className="mb-2 text-center text-xs text-zinc-600 dark:text-zinc-400">
+          {unansweredCount} unanswered before submission
+        </p>
+        <button
+          type="button"
+          disabled={submitting || ending}
+          onClick={() => setSubmitDialogOpen(true)}
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+        >
+          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardCheck className="h-4 w-4" />}
+          {submitting ? 'Grading Answers...' : 'Submit Test'}
+        </button>
+      </footer>
     </div>
   ) : null;
 
@@ -716,15 +730,6 @@ export function TopicAssessmentPage() {
                 Questions
               </button>
             )}
-            <button
-              type="button"
-              disabled={submitting || ending}
-              onClick={() => setSubmitDialogOpen(true)}
-              className="assessment-exam-action-primary"
-            >
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ClipboardCheck className="h-4 w-4" aria-hidden="true" />}
-              <span>{submitting ? 'Grading...' : 'Submit Test'}</span>
-            </button>
             <button
               type="button"
               disabled={submitting || ending}
