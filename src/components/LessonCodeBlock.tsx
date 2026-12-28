@@ -269,7 +269,7 @@ export function LessonCodeBlock({ code, language: declaredLanguageName, title }:
         <button
           type="button"
           onClick={() => void handleCopy()}
-          className="lesson-code-copy"
+          className={`lesson-code-copy ${copyState === 'copied' ? 'lesson-code-copy-success' : ''}`}
           aria-label={copyState === 'copied' ? 'Code copied' : 'Copy code'}
         >
           {copyState === 'copied' ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}

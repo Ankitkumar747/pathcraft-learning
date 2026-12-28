@@ -80,7 +80,7 @@ export function LearningContextPanel({
           className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
         >
           <div
-            className="h-full rounded-full bg-indigo-600 transition-[width] dark:bg-indigo-400"
+            className="progress-fill h-full rounded-full bg-indigo-600 dark:bg-indigo-400"
             style={{ width: `${progress}%` }}
           />
         </div>
@@ -100,8 +100,14 @@ export function LearningContextPanel({
       </header>
 
       <div className="learning-context-scroll">
-        <div id="learning-lesson-details" className="learning-context-details" hidden={!lessonDetailsOpen}>
-          {lessonDetailsOpen && (
+        <div
+          id="learning-lesson-details"
+          aria-hidden={!lessonDetailsOpen}
+          inert={!lessonDetailsOpen}
+          className={`learning-context-details ${
+            lessonDetailsOpen ? 'learning-context-details-open' : ''
+          }`}
+        >
             <section aria-labelledby="lesson-details-title" className="learning-context-section">
               <h2 id="lesson-details-title" className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                 Lessons
@@ -166,7 +172,7 @@ export function LearningContextPanel({
                         aria-current={isCurrent ? 'step' : undefined}
                         aria-label={`${stateLabel}: lesson ${index + 1}, ${subtopic.title}`}
                         onClick={() => onSelectSubtopic(subtopic)}
-                        className={`flex min-h-10 w-full min-w-0 items-start gap-2 rounded-lg px-2 py-2 text-left text-xs leading-5 transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                        className={`learning-subtopic-item flex min-h-10 w-full min-w-0 items-start gap-2 rounded-lg px-2 py-2 text-left text-xs leading-5 transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                           isCurrent
                             ? 'bg-indigo-50 font-semibold text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200'
                             : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
@@ -194,7 +200,6 @@ export function LearningContextPanel({
                 })}
               </ol>
             </section>
-          )}
         </div>
 
         <section aria-labelledby="on-this-page-title" className="learning-context-section">
@@ -209,7 +214,7 @@ export function LearningContextPanel({
                   type="button"
                   aria-current={activeSectionId === section.id ? 'location' : undefined}
                   onClick={() => onNavigateToSection(section.id)}
-                  className={`block min-h-8 w-full rounded-md px-2 py-1.5 text-left text-xs leading-4 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                  className={`learning-section-nav-item block min-h-8 w-full rounded-md px-2 py-1.5 text-left text-xs leading-4 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
                     activeSectionId === section.id
                       ? 'bg-indigo-50 font-semibold text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200'
                       : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white'

@@ -1157,7 +1157,7 @@ export function TopicLearningPage() {
             <div ref={lessonContentRef} className="lesson-main-column">
           {/* Active subtopic lesson */}
           {activeSubtopic && (
-            <div className="min-w-0">
+            <div key={activeSubtopic.id} className="lesson-transition min-w-0">
               <header className="lesson-header">
                 <div className="lesson-header-meta">
                   <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-700 dark:text-indigo-300">
@@ -1166,7 +1166,7 @@ export function TopicLearningPage() {
                   <p className="lesson-header-status">
                     {activeSubtopic.status === 'completed' ? (
                       <>
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                        <CheckCircle2 className="lesson-completion-check-done h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                         Lesson completed
                       </>
                     ) : (
@@ -1208,11 +1208,11 @@ export function TopicLearningPage() {
               </header>
 
               {generatingContent ? (
-                <div role="status" className="flex items-center gap-3 py-8 text-sm text-slate-600 dark:text-slate-300">
-                  <Loader2 className="w-6 h-6 text-blue-700 dark:text-blue-400 animate-spin mx-auto" />
+                <div role="status" className="lesson-generation-status py-6 text-sm text-slate-600 dark:text-slate-300">
                   <p>
                     Preparing the lesson for &ldquo;{activeSubtopic.title}&rdquo;...
                   </p>
+                  <LoadingSkeleton rows={3} />
                 </div>
               ) : currentLessonIsValid && lesson ? (
                 <article className="lesson-reading lesson-article">
@@ -1458,15 +1458,31 @@ export function TopicLearningPage() {
                                   )}
                                 </div>
                               )}
-                              {openHints[index] && hasLessonText(exercise.hint) && (
-                                <p className="mt-3 whitespace-pre-line text-sm">
-                                  <strong>Hint:</strong> {exercise.hint}
-                                </p>
+                              {hasLessonText(exercise.hint) && (
+                                <div
+                                  aria-hidden={!openHints[index]}
+                                  inert={!openHints[index]}
+                                  className={`lesson-disclosure ${
+                                    openHints[index] ? '' : 'lesson-disclosure-closed'
+                                  }`}
+                                >
+                                  <p className="mt-3 whitespace-pre-line text-sm">
+                                    <strong>Hint:</strong> {exercise.hint}
+                                  </p>
+                                </div>
                               )}
-                              {openSolutions[index] && hasLessonText(exercise.sampleSolution) && (
-                                <p className="mt-3 whitespace-pre-line text-sm">
-                                  <strong>Solution:</strong> {exercise.sampleSolution}
-                                </p>
+                              {hasLessonText(exercise.sampleSolution) && (
+                                <div
+                                  aria-hidden={!openSolutions[index]}
+                                  inert={!openSolutions[index]}
+                                  className={`lesson-disclosure ${
+                                    openSolutions[index] ? '' : 'lesson-disclosure-closed'
+                                  }`}
+                                >
+                                  <p className="mt-3 whitespace-pre-line text-sm">
+                                    <strong>Solution:</strong> {exercise.sampleSolution}
+                                  </p>
+                                </div>
                               )}
                             </article>
                           ))}
@@ -1692,9 +1708,9 @@ export function TopicLearningPage() {
               <div className="lesson-completion">
                 <div className="flex items-start gap-2.5">
                   <CheckCircle2
-                    className={`mt-0.5 h-4 w-4 shrink-0 ${
+                    className={`lesson-completion-check mt-0.5 h-4 w-4 shrink-0 ${
                       activeSubtopic.status === 'completed'
-                        ? 'text-emerald-700 dark:text-emerald-400'
+                        ? 'lesson-completion-check-done text-emerald-700 dark:text-emerald-400'
                         : 'text-slate-400 dark:text-slate-500'
                     }`}
                   />
