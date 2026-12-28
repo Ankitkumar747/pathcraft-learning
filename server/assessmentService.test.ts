@@ -185,12 +185,12 @@ test('keeps answer keys private and grades, progresses, and retries atomically',
   assert.equal((await db.collection('assessmentAttempts').get()).size, 1);
 });
 
-test('rejects incomplete or invalid answers without recording an attempt', async () => {
+test('rejects invalid answers without recording an attempt', async () => {
   await seedRoadmap([{ id: 'topic1', status: 'unlocked' }]);
   const { session } = await service.startAssessment('student1', 'topic1', 5);
 
   await assert.rejects(
-    service.gradeAssessment('student1', session.assessmentId, { q_1: 0 }),
+    service.gradeAssessment('student1', session.assessmentId, { q_1: 4 }),
     (error: unknown) => error instanceof AssessmentServiceError && error.status === 400,
   );
   await assert.rejects(
@@ -203,6 +203,70 @@ test('rejects incomplete or invalid answers without recording an attempt', async
     service.restoreAssessment('anotherUser', 'topic1'),
     (error: unknown) => error instanceof AssessmentServiceError && error.status === 403,
   );
+});
+
+test('grades unanswered questions as zero using the full assessment total', async () => {
+  await seedRoadmap([
+    { id: 'topic1', status: 'unlocked' },
+    { id: 'topic2', status: 'locked', prerequisites: ['topic1'] },
+  ]);
+  const { session } = await service.startAssessment('student1', 'topic1', 5);
+  const privateSession = await db.collection('assessmentSessions').doc(session.assessmentId).get();
+  const answerKey = privateSession.data()?.answerKey as GeneratedQuestion[];
+  const answers = { q_1: answerKey[0].correctIndex };
+
+  await service.saveProgress('student1', session.assessmentId, answers);
+  const grade = await service.gradeAssessment('student1', session.assessmentId, answers);
+
+  assert.equal(grade.correctCount, 1);
+  assert.equal(grade.totalQuestions, 5);
+  assert.equal(grade.score, 20);
+  assert.equal(grade.passed, false);
+  assert.equal(grade.resultsSummary[0].selectedText, answerKey[0].options[answerKey[0].correctIndex]);
+  assert.ok(grade.resultsSummary.slice(1).every((result) => result.selectedText === 'Not answered'));
+  assert.deepEqual(grade.unlockedTopicTitles, []);
+  assert.equal((await db.collection('topics').doc('topic1').get()).data()?.status, 'unlocked');
+  assert.equal((await db.collection('topics').doc('topic2').get()).data()?.status, 'locked');
+  assert.equal((await db.collection('assessmentAttempts').get()).size, 1);
+});
+
+test('allows an all-unanswered test to submit with zero percent', async () => {
+  await seedRoadmap([{ id: 'topic1', status: 'unlocked' }]);
+  const { session } = await service.startAssessment('student1', 'topic1', 5);
+
+  const grade = await service.gradeAssessment('student1', session.assessmentId, {});
+
+  assert.equal(grade.correctCount, 0);
+  assert.equal(grade.totalQuestions, 5);
+  assert.equal(grade.score, 0);
+  assert.equal(grade.passed, false);
+  assert.ok(grade.resultsSummary.every((result) => result.selectedText === 'Not answered'));
+  assert.equal((await db.collection('assessmentAttempts').get()).size, 1);
+});
+
+test('ends an assessment without grading or unlocking and permits a fresh session', async () => {
+  await seedRoadmap([
+    { id: 'topic1', status: 'unlocked' },
+    { id: 'topic2', status: 'locked', prerequisites: ['topic1'] },
+  ]);
+  const { session } = await service.startAssessment('student1', 'topic1', 5);
+  await service.saveProgress('student1', session.assessmentId, { q_1: 0 });
+
+  await service.endAssessment('student1', session.assessmentId);
+
+  const ended = await db.collection('assessmentSessions').doc(session.assessmentId).get();
+  assert.equal(ended.data()?.status, 'abandoned');
+  assert.equal(ended.data()?.answerKey, undefined);
+  assert.equal(ended.data()?.draftAnswers, undefined);
+  assert.equal((await service.restoreAssessment('student1', 'topic1')), null);
+  assert.equal((await db.collection('activeAssessmentSessions').get()).size, 0);
+  assert.equal((await db.collection('assessmentAttempts').get()).size, 0);
+  assert.equal((await db.collection('topics').doc('topic1').get()).data()?.status, 'unlocked');
+  assert.equal((await db.collection('topics').doc('topic2').get()).data()?.status, 'locked');
+
+  const fresh = await service.startAssessment('student1', 'topic1', 5);
+  assert.notEqual(fresh.session.assessmentId, session.assessmentId);
+  assert.equal(generationCalls, 2);
 });
 
 test('persists distinct exam violations and server-gates automatic grading at the third strike', async () => {

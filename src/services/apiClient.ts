@@ -441,6 +441,10 @@ export const apiClient = {
     return postJson<{ ok: boolean }>('/api/assessments/progress', payload);
   },
 
+  endAssessment(payload: { assessmentId: string }) {
+    return postJson<{ ok: boolean }>('/api/assessments/end', payload);
+  },
+
   recordAssessmentViolation(payload: {
     assessmentId: string;
     violationId: string;

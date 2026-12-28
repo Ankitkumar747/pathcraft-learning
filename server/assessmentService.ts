@@ -644,6 +644,41 @@ export class AssessmentService {
     });
   }
 
+  async endAssessment(userId: string, assessmentId: string): Promise<void> {
+    assertValidAssessmentId(assessmentId);
+    const sessionRef = this.db.collection('assessmentSessions').doc(assessmentId);
+    await this.db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(sessionRef);
+      if (!snapshot.exists || snapshot.data()?.userId !== userId) {
+        throw new AssessmentServiceError('Assessment session not found.', 404);
+      }
+
+      const session = snapshot.data()!;
+      if (session.status !== 'active') {
+        throw new AssessmentServiceError('This assessment is no longer active.', 409);
+      }
+      const topicId = typeof session.topicId === 'string' ? session.topicId : '';
+      if (!isValidDocumentId(topicId)) {
+        throw new AssessmentServiceError('The topic for this assessment is unavailable.', 409);
+      }
+      const pointerRef = this.db
+        .collection('activeAssessmentSessions')
+        .doc(activeSessionPointerId(userId, topicId));
+      const pointer = await transaction.get(pointerRef);
+
+      transaction.update(sessionRef, {
+        status: 'abandoned',
+        answerKey: FieldValue.delete(),
+        draftAnswers: FieldValue.delete(),
+        endedAt: FieldValue.serverTimestamp(),
+        expiresAt: Timestamp.fromMillis(Date.now() + GRADED_ASSESSMENT_RETENTION_DAYS * 24 * 60 * 60 * 1000),
+      });
+      if (pointer.exists && pointer.data()?.assessmentId === assessmentId) {
+        transaction.delete(pointerRef);
+      }
+    });
+  }
+
   async recordViolation(
     userId: string,
     assessmentId: string,
@@ -757,7 +792,7 @@ export class AssessmentService {
       const answerSource = autoSubmit
         ? (session.draftAnswers as Record<string, unknown> | undefined) || {}
         : submittedAnswers;
-      const answers = validateAnswerMap(answerKey, answerSource, !autoSubmit);
+      const answers = validateAnswerMap(answerKey, answerSource, false);
       const submissionHash = hashAnswerMap(answers);
       const { topic, roadmap, topics } = await this.readEligibleTopic(
         transaction,

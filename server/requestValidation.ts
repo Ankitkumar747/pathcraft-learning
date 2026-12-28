@@ -16,6 +16,7 @@ type RouteSchema =
   | 'assistant'
   | 'assessment-restore'
   | 'assessment-progress'
+  | 'assessment-end'
   | 'assessment-violation'
   | 'assessment-grade';
 
@@ -28,6 +29,7 @@ const routeSchemas: Record<string, RouteSchema> = {
   '/api/ai/assistant': 'assistant',
   '/api/assessments/restore': 'assessment-restore',
   '/api/assessments/progress': 'assessment-progress',
+  '/api/assessments/end': 'assessment-end',
   '/api/assessments/violation': 'assessment-violation',
   '/api/assessments/grade': 'assessment-grade',
 };
@@ -309,9 +311,16 @@ export function getRequestValidationFailure(
         typeof body.assessmentId === 'string' &&
         DOCUMENT_ID_PATTERN.test(body.assessmentId) &&
         (body.autoSubmit === undefined || typeof body.autoSubmit === 'boolean') &&
-        validateAnswers(body.answers, body.autoSubmit === true)
+        validateAnswers(body.answers, true)
         ? null
         : invalid('Assessment ID and valid answer selections are required.');
+
+    case 'assessment-end':
+      return hasOnlyKeys(body, ['assessmentId']) &&
+        typeof body.assessmentId === 'string' &&
+        DOCUMENT_ID_PATTERN.test(body.assessmentId)
+        ? null
+        : invalid('Provide a valid assessment ID.');
 
     case 'assessment-violation':
       return hasOnlyKeys(body, ['assessmentId', 'violationId']) &&

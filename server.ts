@@ -102,7 +102,12 @@ type TokenVerifier = (token: string) => Promise<AuthenticatedUser>;
 
 type AssessmentApi = Pick<
   AssessmentService,
-  'startAssessment' | 'restoreAssessment' | 'saveProgress' | 'recordViolation' | 'gradeAssessment'
+  | 'startAssessment'
+  | 'restoreAssessment'
+  | 'saveProgress'
+  | 'endAssessment'
+  | 'recordViolation'
+  | 'gradeAssessment'
 > & Partial<Pick<AssessmentService, 'skipPrerequisiteTopics'>>;
 
 export interface ServerDependencies {
@@ -1449,6 +1454,23 @@ Never invent URLs or recommend broad homepages. Keep descriptions to 1 short sen
         return;
       }
       await assessmentService.saveProgress(req.user!.uid, body.assessmentId, body.answers);
+      res.json({ ok: true });
+    } catch (err) {
+      respondAssessmentError(err, res);
+    }
+  });
+
+  app.post(
+    '/api/assessments/end',
+    createBodyValidationMiddleware('/api/assessments/end'),
+    async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const body = isRecord(req.body) ? req.body : {};
+      if (typeof body.assessmentId !== 'string') {
+        res.status(400).json({ error: 'A valid assessment ID is required.' });
+        return;
+      }
+      await assessmentService.endAssessment(req.user!.uid, body.assessmentId);
       res.json({ ok: true });
     } catch (err) {
       respondAssessmentError(err, res);

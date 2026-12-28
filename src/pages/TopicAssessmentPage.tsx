@@ -125,6 +125,7 @@ export function TopicAssessmentPage() {
   const progressSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const assessmentStartInProgress = useRef(false);
   const submittingRef = useRef(false);
+  const endingRef = useRef(false);
   const examActiveRef = useRef(false);
   const fullscreenEnteredRef = useRef(false);
   const submissionSucceededRef = useRef(false);
@@ -134,6 +135,8 @@ export function TopicAssessmentPage() {
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [reviewLaterIds, setReviewLaterIds] = useState<Set<string>>(new Set());
   const [submitDialogOpen, setSubmitDialogOpen] = useState(false);
+  const [endDialogOpen, setEndDialogOpen] = useState(false);
+  const [ending, setEnding] = useState(false);
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
   const [pendingNavigation, setPendingNavigation] = useState<string | null>(null);
   const [attemptHistoryExpanded, setAttemptHistoryExpanded] = useState(false);
@@ -261,15 +264,12 @@ export function TopicAssessmentPage() {
     }
   };
 
-  const exitFullscreenWithNotice = (notice: string) => {
+  const exitFullscreenWithNotice = async (notice: string) => {
     if (!document.fullscreenElement) return;
     try {
-      void document.exitFullscreen()
-        .then(() => {
-          fullscreenEnteredRef.current = false;
-          setFullscreenActive(false);
-        })
-        .catch(() => setExamNotice(notice));
+      await document.exitFullscreen();
+      fullscreenEnteredRef.current = false;
+      setFullscreenActive(false);
     } catch {
       setExamNotice(notice);
     }
@@ -311,7 +311,7 @@ export function TopicAssessmentPage() {
       fullscreenEnteredRef.current = Boolean(document.fullscreenElement);
     } catch (err) {
       setError(formatFriendlyError(err, 'Failed to generate assessment.'));
-      exitFullscreenWithNotice('Assessment could not start. Press Esc to leave fullscreen.');
+      await exitFullscreenWithNotice('Assessment could not start. Press Esc to leave fullscreen.');
     } finally {
       assessmentStartInProgress.current = false;
       setGenerating(false);
@@ -351,12 +351,9 @@ export function TopicAssessmentPage() {
 
   const handleSubmitAssessment = async (automatic = false) => {
     if (!user || !roadmap || !topic || !assessmentId || submittingRef.current) return;
-    if (!automatic && unansweredCount > 0) {
-      setSubmitDialogOpen(true);
-      return;
-    }
 
     setSubmitDialogOpen(false);
+    setEndDialogOpen(false);
     setError(null);
     submittingRef.current = true;
     setSubmitting(true);
@@ -372,10 +369,10 @@ export function TopicAssessmentPage() {
 
       submissionSucceededRef.current = true;
       setExamNotice('');
+      await exitFullscreenWithNotice('Assessment submitted. Press Esc to leave fullscreen.');
       setGradedResult(graded);
       setResultTab('overview');
       setAnswerFilter('all');
-      exitFullscreenWithNotice('Assessment submitted. Press Esc to leave fullscreen.');
       if (graded.weakConcepts.length > 0 || !graded.passed) {
         void fetchFeedbackResources(graded.weakConcepts, graded.score, '');
       } else {
@@ -395,8 +392,45 @@ export function TopicAssessmentPage() {
     }
   };
 
+  const handleEndAssessment = async () => {
+    if (!assessmentId || endingRef.current || submittingRef.current) return;
+    endingRef.current = true;
+    setEnding(true);
+    setError(null);
+    try {
+      await progressSaveQueue.current;
+      await apiClient.endAssessment({ assessmentId });
+      setEndDialogOpen(false);
+      setSubmitDialogOpen(false);
+      submissionSucceededRef.current = true;
+      setExamNotice('');
+      await exitFullscreenWithNotice('Test ended. Press Esc to leave fullscreen.');
+      setAssessmentId(null);
+      setQuestions([]);
+      answersRef.current = {};
+      setAnswers({});
+      setViolationCount(0);
+      setCurrentQuestionIndex(0);
+      setReviewLaterIds(new Set());
+      progressSaveQueue.current = Promise.resolve();
+      autoSubmitAttemptedRef.current = null;
+    } catch (err) {
+      setEndDialogOpen(false);
+      setError(formatFriendlyError(err, 'Unable to end this assessment. Your session is still active.'));
+    } finally {
+      endingRef.current = false;
+      setEnding(false);
+    }
+  };
+
   const handleExamViolation = async (source: ExamViolationSource) => {
-    if (!examActiveRef.current || submittingRef.current || submissionSucceededRef.current || !assessmentId) return;
+    if (
+      !examActiveRef.current ||
+      submittingRef.current ||
+      endingRef.current ||
+      submissionSucceededRef.current ||
+      !assessmentId
+    ) return;
     const now = Date.now();
     if (
       (source === 'visibility' && now - recentViolationAtRef.current.fullscreen < 750) ||
@@ -601,12 +635,12 @@ export function TopicAssessmentPage() {
         </p>
         <button
           type="button"
-          disabled={submitting}
+          disabled={submitting || ending}
           onClick={() => setSubmitDialogOpen(true)}
           className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
         >
           {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardCheck className="h-4 w-4" />}
-          {submitting ? 'Grading Answers...' : 'Submit Assessment'}
+          {submitting ? 'Grading Answers...' : 'Submit Test'}
         </button>
       </footer>
     </div>
@@ -992,6 +1026,22 @@ export function TopicAssessmentPage() {
               )}
               <button
                 type="button"
+                disabled={submitting || ending}
+                onClick={() => setSubmitDialogOpen(true)}
+                className="min-h-9 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+              >
+                Submit Test
+              </button>
+              <button
+                type="button"
+                disabled={submitting || ending}
+                onClick={() => setEndDialogOpen(true)}
+                className="min-h-9 rounded-lg border border-zinc-300 px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                End Test
+              </button>
+              <button
+                type="button"
                 onClick={() => setNavigatorOpen((open) => !open)}
                 aria-expanded={navigatorOpen}
                 aria-controls="learning-context-panel"
@@ -1213,25 +1263,25 @@ export function TopicAssessmentPage() {
 
       <ConfirmDialog
         open={submitDialogOpen}
-        title={unansweredCount > 0 ? 'Review unanswered questions?' : 'Submit assessment?'}
-        description={
-          unansweredCount > 0
-            ? `There are ${questions.length} questions: ${answeredCount} answered, ${unansweredCount} unanswered, and ${reviewLaterIds.size} marked for review. Existing rules require all questions to be answered before submission.`
-            : `There are ${questions.length} questions: ${answeredCount} answered and ${reviewLaterIds.size} marked for review. Confirm final submission for server-side grading.`
-        }
-        cancelLabel="Continue Reviewing"
-        confirmLabel={unansweredCount > 0 ? 'Go to Unanswered' : 'Confirm Submission'}
+        title="Submit Test?"
+        description={`Total questions: ${questions.length}. Answered: ${answeredCount}. Unanswered: ${unansweredCount}. Unanswered questions receive zero marks. Confirm submission for server-side grading.`}
+        cancelLabel="Continue Test"
+        confirmLabel="Submit Test"
         loading={submitting}
         onCancel={() => setSubmitDialogOpen(false)}
-        onConfirm={() => {
-          if (unansweredCount > 0) {
-            const unansweredIndex = questions.findIndex((question) => answers[question.id] === undefined);
-            if (unansweredIndex >= 0) setCurrentQuestionIndex(unansweredIndex);
-            setSubmitDialogOpen(false);
-            return;
-          }
-          void handleSubmitAssessment();
-        }}
+        onConfirm={() => void handleSubmitAssessment(violationCount >= 3)}
+      />
+
+      <ConfirmDialog
+        open={endDialogOpen}
+        title="End Test?"
+        description={`End this test without grading? Your ${answeredCount} answered and ${unansweredCount} unanswered responses will be discarded. No score, attempt, or topic unlock will be recorded.`}
+        confirmLabel="End Test"
+        cancelLabel="Continue Test"
+        destructive
+        loading={ending}
+        onCancel={() => setEndDialogOpen(false)}
+        onConfirm={() => void handleEndAssessment()}
       />
 
       <ConfirmDialog

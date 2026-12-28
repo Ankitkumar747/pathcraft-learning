@@ -110,6 +110,9 @@ const fakeAssessmentService = {
   saveProgress: async () => {
     assessmentCalls.push('progress');
   },
+  endAssessment: async () => {
+    assessmentCalls.push('end');
+  },
   recordViolation: async () => {
     assessmentCalls.push('violation');
     return {
@@ -578,6 +581,9 @@ test('assessment restoration, draft saving, and grading stay independent of AI q
     assessmentId: 'assessment1',
     violationId: 'incident_123',
   });
+  const end = await requestApi('/api/assessments/end', 'alice', {
+    assessmentId: 'assessment1',
+  });
   const grade = await requestApi('/api/assessments/grade', 'alice', {
     assessmentId: 'assessment1',
     answers: { q_1: 1 },
@@ -586,8 +592,9 @@ test('assessment restoration, draft saving, and grading stay independent of AI q
   assert.equal(restore.status, 200);
   assert.equal(progress.status, 200);
   assert.equal(violation.status, 200);
+  assert.equal(end.status, 200);
   assert.equal(grade.status, 200);
-  assert.deepEqual(assessmentCalls, ['restore', 'progress', 'violation', 'grade']);
+  assert.deepEqual(assessmentCalls, ['restore', 'progress', 'violation', 'end', 'grade']);
   assert.equal(reservationCalls.length, 0);
 });
 
@@ -1356,16 +1363,8 @@ test('request validation bounds skill, topic, and assessment inputs and rejects 
     getRequestValidationFailure('/api/assessments/grade', {
       assessmentId: 'assessment1',
       answers: {},
-      autoSubmit: true,
     }),
     null,
-  );
-  assert.equal(
-    getRequestValidationFailure('/api/assessments/grade', {
-      assessmentId: 'assessment1',
-      answers: {},
-    })?.code,
-    'INVALID_INPUT',
   );
   assert.equal(
     getRequestValidationFailure('/api/assessments/violation', {

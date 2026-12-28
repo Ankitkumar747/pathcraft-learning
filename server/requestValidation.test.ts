@@ -118,19 +118,18 @@ test('extract-syllabus validates a maximum-size PDF without regex stack overflow
   );
 });
 
-test('assessment validation allows incomplete auto-submission only and bounds violation IDs', () => {
+test('assessment validation allows incomplete grading and bounds end and violation requests', () => {
   assert.equal(
     getRequestValidationFailure('/api/assessments/grade', {
       assessmentId: 'assessment1',
       answers: {},
-      autoSubmit: true,
     }),
     null,
   );
   assert.equal(
     getRequestValidationFailure('/api/assessments/grade', {
       assessmentId: 'assessment1',
-      answers: {},
+      answers: { q_1: 9 },
     })?.code,
     'INVALID_INPUT',
   );
@@ -139,6 +138,19 @@ test('assessment validation allows incomplete auto-submission only and bounds vi
       assessmentId: 'assessment1',
       answers: { q_1: 0 },
       autoSubmit: 'true',
+    })?.code,
+    'INVALID_INPUT',
+  );
+  assert.equal(
+    getRequestValidationFailure('/api/assessments/end', {
+      assessmentId: 'assessment1',
+    }),
+    null,
+  );
+  assert.equal(
+    getRequestValidationFailure('/api/assessments/end', {
+      assessmentId: 'assessment1',
+      topicId: 'topic1',
     })?.code,
     'INVALID_INPUT',
   );
