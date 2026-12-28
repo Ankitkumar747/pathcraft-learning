@@ -95,11 +95,11 @@ test('auto generation preserves completed and customized sessions and all other 
   const existing = [
     session('old-scheduled'),
     session('completed-topic', 'completed'),
-    session('customized-topic', 'scheduled', { isCustomized: true, startTime: '12:00' }),
+    session('customized-topic', 'scheduled', { isCustomized: true, startTime: '12:00', endTime: '13:00' }),
     session('other-week', 'scheduled', { date: '2027-01-04', dayOfWeek: 1 }),
   ];
   const generated = [
-    session('new-topic'),
+    session('new-topic', 'scheduled', { startTime: '10:15', endTime: '11:15' }),
     session('completed-topic', 'scheduled'),
     session('customized-topic', 'scheduled'),
   ];
@@ -112,6 +112,24 @@ test('auto generation preserves completed and customized sessions and all other 
   assert.equal(merged.find((item) => item.id === 'completed-topic')?.status, 'completed');
   assert.equal(merged.find((item) => item.id === 'customized-topic')?.startTime, '12:00');
   assert.equal(merged.find((item) => item.id === 'other-week')?.date, '2027-01-04');
+});
+
+test('auto generation skips new sessions that overlap preserved sessions', () => {
+  const customized = session('customized', 'scheduled', {
+    topicId: 'customized-topic',
+    isCustomized: true,
+    startTime: '09:00',
+    endTime: '10:00',
+  });
+  const generated = session('generated', 'scheduled', {
+    topicId: 'generated-topic',
+    startTime: '09:30',
+    endTime: '10:30',
+  });
+
+  const merged = mergeGeneratedSessions([customized], [generated], weekStart);
+
+  assert.deepEqual(merged.map(({ id }) => id), ['customized']);
 });
 
 test('timetable generation honors selected roadmaps, priorities, and edited time windows', () => {
@@ -131,6 +149,61 @@ test('timetable generation honors selected roadmaps, priorities, and edited time
   assert.deepEqual(mondaySessions.map((item) => item.date), ['2026-12-28', '2026-12-28']);
   assert.equal(new Set(mondaySessions.map((item) => item.id)).size, mondaySessions.length);
   assert.deepEqual(generated.roadmapsCovered, ['roadmap-2', 'roadmap-1']);
+});
+
+test('weekly generation distributes sessions across selected days and reuses unfinished topics', () => {
+  const generated = generateWeeklyTimetable(
+    preferences({
+      availableDays: [1, 3, 5, 6],
+      timeSlotStarts: ['09:00'],
+      timeSlotEnds: ['10:00'],
+    }),
+    [roadmap('roadmap-1')],
+    [
+      { ...topic('completed-topic', 'roadmap-1'), status: 'completed' },
+      topic('topic-1', 'roadmap-1', 1),
+      { ...topic('blocked-topic', 'roadmap-1', 2), status: 'skipped', prerequisites: ['missing-prerequisite'] },
+    ],
+    weekStart
+  );
+  const sessions = [1, 3, 5, 6].map((dayIndex) => generated.sessionsByDay[dayIndex]?.[0]);
+
+  assert.ok(sessions.every(Boolean), 'each selected day should receive a session');
+  assert.deepEqual(
+    sessions.map((item) => item?.topicId),
+    ['topic-1', 'topic-1', 'topic-1', 'topic-1']
+  );
+  assert.deepEqual(
+    sessions.map((item) => item?.date),
+    ['2026-12-28', '2026-12-30', '2027-01-01', '2027-01-02']
+  );
+  assert.equal(Object.values(generated.sessionsByDay).flat().length, 4);
+});
+
+test('generated sessions respect breaks and do not overlap across configured windows', () => {
+  const generated = generateWeeklyTimetable(
+    preferences({
+      availableDays: [1],
+      timeSlotStarts: ['09:00', '09:30'],
+      timeSlotEnds: ['11:30', '12:00'],
+    }),
+    [roadmap('roadmap-1')],
+    [topic('topic-1', 'roadmap-1'), topic('topic-2', 'roadmap-1')],
+    weekStart
+  );
+  const sessions = generated.sessionsByDay[1] ?? [];
+
+  assert.deepEqual(
+    sessions.map((item) => `${item.startTime}-${item.endTime}`),
+    ['09:00-10:00', '10:15-11:15']
+  );
+  assert.ok(
+    sessions.slice(1).every((item, index) => {
+      const previous = sessions[index];
+      return Number(item.startTime.slice(0, 2)) * 60 + Number(item.startTime.slice(3))
+        >= Number(previous.endTime.slice(0, 2)) * 60 + Number(previous.endTime.slice(3)) + 15;
+    })
+  );
 });
 
 test('legacy sessions receive their saved week date and week views filter by date', () => {

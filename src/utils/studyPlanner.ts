@@ -69,7 +69,8 @@ export function getWeekDates(weekStart: Date): Date[] {
 }
 
 export function getStudyTimeSlots(preferences: StudyPlannerPreferences): string[] {
-  const slots: string[] = [];
+  const slots: { start: number; end: number }[] = [];
+  const breakDuration = Math.max(0, preferences.breakDuration);
   const configuredWindows = preferences.timeSlotStarts?.length === preferences.timeSlotEnds?.length
     ? preferences.timeSlotStarts
         .map((start, index) => [start, preferences.timeSlotEnds[index]] as const)
@@ -83,19 +84,34 @@ export function getStudyTimeSlots(preferences: StudyPlannerPreferences): string[
     const startMin = parseTime(start) * 60;
     const endMin = parseTime(end) * 60;
     const duration = endMin - startMin;
-    const interval = preferences.sessionDuration + preferences.breakDuration;
-    if (!Number.isFinite(startMin) || !Number.isFinite(endMin) || duration <= 0 || interval <= 0) continue;
+    const interval = preferences.sessionDuration + breakDuration;
+    if (
+      !Number.isFinite(startMin) ||
+      !Number.isFinite(endMin) ||
+      !Number.isFinite(preferences.sessionDuration) ||
+      preferences.sessionDuration <= 0 ||
+      duration <= 0 ||
+      interval <= 0
+    ) continue;
 
     for (let current = startMin; current + preferences.sessionDuration <= endMin; current += interval) {
-      slots.push(`${formatTime(current / 60)}-${formatTime((current + preferences.sessionDuration) / 60)}`);
+      slots.push({ start: current, end: current + preferences.sessionDuration });
     }
   }
-  return slots;
+
+  const nonOverlappingSlots: string[] = [];
+  let previousEnd = Number.NEGATIVE_INFINITY;
+  for (const slot of slots.sort((left, right) => left.start - right.start || left.end - right.end)) {
+    if (slot.start < previousEnd + breakDuration) continue;
+    nonOverlappingSlots.push(`${formatTime(slot.start / 60)}-${formatTime(slot.end / 60)}`);
+    previousEnd = slot.end;
+  }
+  return nonOverlappingSlots;
 }
 
 function getUnlockedTopics(roadmap: Roadmap, topics: Topic[]): Topic[] {
   return topics
-    .filter((t) => t.roadmapId === roadmap.id && t.status !== 'locked')
+    .filter((t) => t.roadmapId === roadmap.id && t.status !== 'locked' && t.status !== 'completed')
     .sort((a, b) => a.orderIndex - b.orderIndex);
 }
 
@@ -159,44 +175,53 @@ export function generateWeeklyTimetable(
   const completedTopicIds = getCompletedTopicIds(topics);
   const topicIndexByRoadmap = new Map<string, number>();
   const datesByDay = new Map(weekDates.map((date) => [date.getDay(), date]));
+  const studyDays = [...new Set(preferences.availableDays)]
+    .filter((dayIndex) => Number.isInteger(dayIndex) && datesByDay.has(dayIndex))
+    .sort((left, right) => ((left + 6) % 7) - ((right + 6) % 7));
   let roadmapIndex = 0;
 
-  for (const dayIndex of preferences.availableDays) {
-    const sessionDate = datesByDay.get(dayIndex);
-    if (!sessionDate) continue;
-    const daySessions: StudySession[] = [];
-    const dateKey = formatDateKey(sessionDate);
-
-    for (const slot of timeSlots) {
+  for (let slotIndex = 0; slotIndex < timeSlots.length; slotIndex++) {
+    for (const dayIndex of studyDays) {
+      const sessionDate = datesByDay.get(dayIndex);
+      if (!sessionDate) continue;
+      const daySessions = sessionsByDay[dayIndex] ?? [];
+      const topicsScheduledToday = new Set(
+        daySessions.map((session) => `${session.roadmapId}:${session.topicId}`)
+      );
+      const dateKey = formatDateKey(sessionDate);
       let selectedRoadmap: Roadmap | undefined;
       let selectedTopic: Topic | undefined;
       let selectedRoadmapIndex = roadmapIndex;
+      let selectedTopicIndex = -1;
 
       for (let offset = 0; offset < sortedRoadmaps.length; offset++) {
         const candidateIndex = (roadmapIndex + offset) % sortedRoadmaps.length;
         const roadmap = sortedRoadmaps[candidateIndex];
         const roadmapTopicList = roadmapTopics.get(roadmap.id) ?? [];
-        let topicIndex = topicIndexByRoadmap.get(roadmap.id) ?? 0;
+        if (roadmapTopicList.length === 0) continue;
 
-        while (
-          topicIndex < roadmapTopicList.length &&
-          !isTopicUnlocked(roadmapTopicList[topicIndex], completedTopicIds, topics)
-        ) {
-          topicIndex++;
-        }
+        const firstTopicIndex = topicIndexByRoadmap.get(roadmap.id) ?? 0;
+        for (let topicOffset = 0; topicOffset < roadmapTopicList.length; topicOffset++) {
+          const topicIndex = (firstTopicIndex + topicOffset) % roadmapTopicList.length;
+          const topic = roadmapTopicList[topicIndex];
+          if (
+            topicsScheduledToday.has(`${roadmap.id}:${topic.id}`) ||
+            !isTopicUnlocked(topic, completedTopicIds, topics)
+          ) continue;
 
-        topicIndexByRoadmap.set(roadmap.id, topicIndex);
-        if (topicIndex < roadmapTopicList.length) {
           selectedRoadmap = roadmap;
-          selectedTopic = roadmapTopicList[topicIndex];
+          selectedTopic = topic;
           selectedRoadmapIndex = candidateIndex;
+          selectedTopicIndex = topicIndex;
           break;
         }
+
+        if (selectedTopic) break;
       }
 
-      if (!selectedRoadmap || !selectedTopic) break;
+      if (!selectedRoadmap || !selectedTopic) continue;
 
-      const [startTime, endTime] = slot.split('-');
+      const [startTime, endTime] = timeSlots[slotIndex].split('-');
       const session: StudySession = {
         id: `session_${dateKey}_${selectedRoadmap.id}_${selectedTopic.id}_${startTime}`,
         date: dateKey,
@@ -214,14 +239,12 @@ export function generateWeeklyTimetable(
       };
 
       daySessions.push(session);
+      sessionsByDay[dayIndex] = daySessions;
       roadmapsCovered.add(selectedRoadmap.id);
       totalMinutes += preferences.sessionDuration;
-      topicIndexByRoadmap.set(selectedRoadmap.id, (topicIndexByRoadmap.get(selectedRoadmap.id) ?? 0) + 1);
+      const roadmapTopicCount = roadmapTopics.get(selectedRoadmap.id)?.length ?? 0;
+      topicIndexByRoadmap.set(selectedRoadmap.id, (selectedTopicIndex + 1) % roadmapTopicCount);
       roadmapIndex = (selectedRoadmapIndex + 1) % sortedRoadmaps.length;
-    }
-
-    if (daySessions.length > 0) {
-      sessionsByDay[dayIndex] = daySessions;
     }
   }
 
@@ -350,6 +373,16 @@ export function deleteSession(sessions: StudySession[], sessionId: string): Stud
   return sessions.filter((s) => s.id !== sessionId);
 }
 
+function sessionsOverlap(left: StudySession, right: StudySession): boolean {
+  if (left.date !== right.date) return false;
+  const leftStart = parseTime(left.startTime) * 60;
+  const leftEnd = parseTime(left.endTime) * 60;
+  const rightStart = parseTime(right.startTime) * 60;
+  const rightEnd = parseTime(right.endTime) * 60;
+  if (![leftStart, leftEnd, rightStart, rightEnd].every(Number.isFinite)) return false;
+  return leftStart < rightEnd && rightStart < leftEnd;
+}
+
 export function mergeGeneratedSessions(
   existingSessions: StudySession[],
   generatedSessions: StudySession[],
@@ -364,10 +397,15 @@ export function mergeGeneratedSessions(
   const preservedByTopic = new Map(
     preserved.map((session) => [`${session.roadmapId}:${session.topicId}`, session])
   );
-  const generated = generatedSessions.filter(
-    (session) => !preservedByTopic.has(`${session.roadmapId}:${session.topicId}`)
-  );
-  const merged = [...otherWeeks, ...preserved, ...generated];
+  const acceptedGenerated: StudySession[] = [];
+  for (const session of generatedSessions) {
+    if (
+      preservedByTopic.has(`${session.roadmapId}:${session.topicId}`) ||
+      [...preserved, ...acceptedGenerated].some((existing) => sessionsOverlap(existing, session))
+    ) continue;
+    acceptedGenerated.push(session);
+  }
+  const merged = [...otherWeeks, ...preserved, ...acceptedGenerated];
 
   return merged.sort((left, right) =>
     (left.date ?? '').localeCompare(right.date ?? '') ||
