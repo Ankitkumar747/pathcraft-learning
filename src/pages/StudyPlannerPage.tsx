@@ -17,7 +17,6 @@ import {
   Save,
   X,
   Target,
-  Sun,
   Moon,
   Star,
   Edit,
@@ -36,9 +35,10 @@ import {
   addMinutes,
   formatDateKey,
   generateWeeklyTimetable,
-  getSessionsForDay,
+  getDayStats,
   getStudyPlannerWeek,
-  getStudyTimeSlots,
+  getWeekDates,
+  getSessionsForDate,
   getWeekStartDate,
   mergeGeneratedSessions,
   normalizeStudyPlannerSessions,
@@ -72,6 +72,51 @@ const DEFAULT_PREFERENCES: StudyPlannerPreferences = {
   timeSlotEnds: ['12:00', '17:00'],
 };
 
+const ROADMAP_COLORS = [
+  {
+    border: 'border-blue-200 dark:border-blue-800',
+    accent: 'border-l-blue-500',
+    background: 'bg-blue-50/60 hover:bg-blue-50 dark:bg-blue-950/30 dark:hover:bg-blue-950/50',
+    label: 'text-blue-700 dark:text-blue-300',
+  },
+  {
+    border: 'border-emerald-200 dark:border-emerald-800',
+    accent: 'border-l-emerald-500',
+    background: 'bg-emerald-50/60 hover:bg-emerald-50 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/50',
+    label: 'text-emerald-700 dark:text-emerald-300',
+  },
+  {
+    border: 'border-violet-200 dark:border-violet-800',
+    accent: 'border-l-violet-500',
+    background: 'bg-violet-50/60 hover:bg-violet-50 dark:bg-violet-950/30 dark:hover:bg-violet-950/50',
+    label: 'text-violet-700 dark:text-violet-300',
+  },
+  {
+    border: 'border-amber-200 dark:border-amber-800',
+    accent: 'border-l-amber-500',
+    background: 'bg-amber-50/60 hover:bg-amber-50 dark:bg-amber-950/30 dark:hover:bg-amber-950/50',
+    label: 'text-amber-700 dark:text-amber-300',
+  },
+  {
+    border: 'border-rose-200 dark:border-rose-800',
+    accent: 'border-l-rose-500',
+    background: 'bg-rose-50/60 hover:bg-rose-50 dark:bg-rose-950/30 dark:hover:bg-rose-950/50',
+    label: 'text-rose-700 dark:text-rose-300',
+  },
+  {
+    border: 'border-cyan-200 dark:border-cyan-800',
+    accent: 'border-l-cyan-500',
+    background: 'bg-cyan-50/60 hover:bg-cyan-50 dark:bg-cyan-950/30 dark:hover:bg-cyan-950/50',
+    label: 'text-cyan-700 dark:text-cyan-300',
+  },
+  {
+    border: 'border-fuchsia-200 dark:border-fuchsia-800',
+    accent: 'border-l-fuchsia-500',
+    background: 'bg-fuchsia-50/60 hover:bg-fuchsia-50 dark:bg-fuchsia-950/30 dark:hover:bg-fuchsia-950/50',
+    label: 'text-fuchsia-700 dark:text-fuchsia-300',
+  },
+];
+
 function getDefaultPlannerPreferences(roadmaps: Roadmap[]): StudyPlannerPreferences {
   const priorityOrder = [...roadmaps].sort(
     (left, right) => (left.progressPercent ?? 0) - (right.progressPercent ?? 0)
@@ -88,178 +133,103 @@ function getDefaultPlannerPreferences(roadmaps: Roadmap[]): StudyPlannerPreferen
 
 function SessionCard({
   session,
-  onComplete,
-  onReschedule,
-  onDelete,
+  roadmapColor,
+  onSelect,
 }: {
   session: StudySession;
-  onComplete: (id: string) => void;
-  onReschedule: (id: string) => void;
-  onDelete: (id: string) => void;
+  roadmapColor: (typeof ROADMAP_COLORS)[number];
+  onSelect: (session: StudySession) => void;
 }) {
+  const statusLabel = session.status === 'completed'
+    ? 'Completed'
+    : session.status === 'in-progress'
+      ? 'In progress'
+      : session.status === 'skipped'
+        ? 'Skipped'
+        : 'Scheduled';
+
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900">
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-zinc-900 dark:text-white truncate">{session.topicTitle}</p>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">{session.roadmapTitle}</p>
+    <button
+      type="button"
+      onClick={() => onSelect(session)}
+      aria-label={`View ${session.topicTitle} session details`}
+      className={`w-full min-w-0 rounded-lg border border-l-4 p-2 text-left transition duration-150 hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${roadmapColor.border} ${roadmapColor.accent} ${roadmapColor.background}`}
+    >
+      <div className="flex min-w-0 items-center justify-between gap-1 text-[10px] font-medium text-zinc-600 dark:text-zinc-300">
+        <span className="truncate">{session.startTime}–{session.endTime}</span>
+        <span className="shrink-0 text-zinc-500 dark:text-zinc-400">{session.duration}m</span>
       </div>
-      <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
-        <Clock className="h-3.5 w-3.5" />
-        <span>{session.startTime}–{session.endTime}</span>
-        <span>({session.duration}min)</span>
-      </div>
-      <div className="flex items-center gap-1">
-        {session.status !== 'completed' && (
-          <button
-            onClick={() => onComplete(session.id)}
-            className="rounded-lg p-1.5 text-zinc-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
-            title="Mark complete"
-          >
-            <CheckCircle2 className="h-4 w-4" />
-          </button>
-        )}
-        <button
-          onClick={() => onReschedule(session.id)}
-          className="rounded-lg p-1.5 text-zinc-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
-          title="Reschedule"
-        >
-          <RotateCcw className="h-4 w-4" />
-        </button>
-        <button
-          onClick={() => onDelete(session.id)}
-          className="rounded-lg p-1.5 text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
-          title="Delete"
-        >
-          <Trash2 className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
+      <p className="mt-1 truncate text-xs font-semibold leading-4 text-zinc-900 dark:text-white">{session.topicTitle}</p>
+      <p className={`mt-0.5 truncate text-[10px] leading-4 ${roadmapColor.label}`}>{session.roadmapTitle}</p>
+      <span className={`mt-1 inline-flex items-center gap-1 rounded-full bg-white/70 px-1.5 py-0.5 text-[9px] font-medium dark:bg-black/20 ${session.status === 'completed' ? 'text-emerald-700 dark:text-emerald-300' : 'text-zinc-600 dark:text-zinc-300'}`}>
+        {session.status === 'completed' && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
+        {statusLabel}
+      </span>
+    </button>
   );
 }
 
 function DayColumn({
   day,
+  date,
   sessions,
   stats,
-  onComplete,
-  onReschedule,
-  onDelete,
   isToday,
+  isRestDay,
+  roadmapColorById,
+  onSelectSession,
 }: {
   day: { index: number; name: string; short: string };
+  date: Date;
   sessions: StudySession[];
   stats: ReturnType<typeof import('../utils/studyPlanner').getDayStats>;
-  onComplete: (id: string) => void;
-  onReschedule: (id: string) => void;
-  onDelete: (id: string) => void;
   isToday: boolean;
+  isRestDay: boolean;
+  roadmapColorById: Map<string, (typeof ROADMAP_COLORS)[number]>;
+  onSelectSession: (session: StudySession) => void;
 }) {
   return (
-    <div className={`flex flex-col min-w-[150px] max-w-[180px] rounded-xl border ${isToday ? 'border-indigo-300 bg-indigo-50/50 dark:border-indigo-800 dark:bg-indigo-950/30' : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}`}>
-      <div className={`flex items-center justify-between p-3 ${isToday ? 'bg-indigo-100/50 dark:bg-indigo-950/30' : ''}`}>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-zinc-500 dark:text-zinc-400">{day.short}</p>
-          <p className="text-lg font-bold text-zinc-900 dark:text-white">{day.name}</p>
+    <section className={`flex min-w-0 flex-col rounded-xl border ${isToday ? 'border-indigo-300 bg-indigo-50/50 ring-1 ring-indigo-200 dark:border-indigo-800 dark:bg-indigo-950/20 dark:ring-indigo-900' : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}`}>
+      <header className={`flex min-h-[4.25rem] flex-col justify-center border-b px-2 py-2 ${isToday ? 'border-indigo-200 bg-indigo-100/50 dark:border-indigo-900 dark:bg-indigo-950/30' : 'border-zinc-100 dark:border-zinc-800'}`}>
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-xs font-bold uppercase tracking-wide text-zinc-800 dark:text-zinc-100">{day.short}</span>
+          {isToday && <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[9px] font-semibold text-white">Today</span>}
         </div>
-        {isToday && <Sun className="h-5 w-5 text-amber-500" />}
-      </div>
-      <div className="flex items-center justify-between px-3 pb-2 text-xs text-zinc-500 dark:text-zinc-400">
-        <span>{stats.totalSessions} sessions</span>
-        <span>{stats.totalHours}h</span>
-      </div>
-      <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-2">
-        {sessions.length === 0 ? (
-          <p className="text-center text-sm text-zinc-400 dark:text-zinc-500 py-8">No sessions scheduled</p>
-        ) : (
+        <div className="mt-0.5 flex items-center justify-between gap-1">
+          <span className={`text-xs ${isToday ? 'font-semibold text-indigo-700 dark:text-indigo-300' : 'text-zinc-500 dark:text-zinc-400'}`}>
+            {date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+          </span>
+          <span className="text-[9px] text-zinc-400 dark:text-zinc-500">{stats.totalSessions} sess.</span>
+        </div>
+      </header>
+      <div className="flex min-h-[8rem] flex-1 flex-col gap-1.5 p-1.5">
+        {sessions.length > 0 ? (
           sessions.map((session) => (
             <SessionCard
               key={session.id}
               session={session}
-              onComplete={onComplete}
-              onReschedule={onReschedule}
-              onDelete={onDelete}
+              roadmapColor={roadmapColorById.get(session.roadmapId) ?? ROADMAP_COLORS[0]}
+              onSelect={onSelectSession}
             />
           ))
-        )}
-      </div>
-    </div>
-  );
-}
-
-function AgendaPanel({
-  day,
-  sessions,
-  onComplete,
-  onReschedule,
-  onDelete,
-}: {
-  day: { index: number; name: string; short: string };
-  sessions: StudySession[];
-  onComplete: (id: string) => void;
-  onReschedule: (id: string) => void;
-  onDelete: (id: string) => void;
-}) {
-  return (
-    <div className="flex flex-col h-full rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="flex items-center justify-between p-4 border-b border-zinc-200 dark:border-zinc-800">
-        <h3 className="text-lg font-semibold text-zinc-900 dark:text-white">{day.name} Agenda</h3>
-        <span className="text-sm text-zinc-500 dark:text-zinc-400">{sessions.length} sessions</span>
-      </div>
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
-        {sessions.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-center text-zinc-500 dark:text-zinc-400">
-            <Calendar className="h-12 w-12 mb-3 opacity-50" />
-            <p className="font-medium">No sessions scheduled</p>
-            <p className="text-sm mt-1">Add sessions from the timetable</p>
+        ) : isRestDay ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-1 rounded-lg bg-zinc-50/80 px-1 py-4 text-center dark:bg-zinc-800/40">
+            <Moon className="h-4 w-4 text-zinc-400 dark:text-zinc-500" aria-hidden="true" />
+            <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">Rest day</span>
           </div>
         ) : (
-          sessions.map((session) => (
-            <div key={session.id} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 mb-1">
-                  <Clock className="h-3.5 w-3.5" />
-                  <span>{session.startTime}–{session.endTime}</span>
-                  <span className="text-zinc-400">|</span>
-                  <span>{session.duration}min</span>
-                </div>
-                <p className="font-medium text-zinc-900 dark:text-white truncate">{session.topicTitle}</p>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">{session.roadmapTitle}</p>
-              </div>
-              <div className="flex items-center gap-1">
-                {session.status !== 'completed' && (
-                  <button
-                    onClick={() => onComplete(session.id)}
-                    className="rounded-lg p-2 text-zinc-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
-                    title="Mark complete"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                  </button>
-                )}
-                <button
-                  onClick={() => onReschedule(session.id)}
-                  className="rounded-lg p-2 text-zinc-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
-                  title="Reschedule"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                </button>
-                <button
-                  onClick={() => onDelete(session.id)}
-                  className="rounded-lg p-2 text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
-                  title="Delete"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          ))
+          <div className="flex flex-1 items-center justify-center px-1 py-4 text-center text-[10px] text-zinc-400 dark:text-zinc-500">
+            No sessions
+          </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
 export function StudyPlannerPage() {
   const { user } = useAuth();
+  const todayIndex = new Date().getDay();
 
   const [roadmaps, setRoadmaps] = useState<Roadmap[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -269,6 +239,8 @@ export function StudyPlannerPage() {
   const [saving, setSaving] = useState(false);
   const [showPreferences, setShowPreferences] = useState(false);
   const [editPreferences, setEditPreferences] = useState<StudyPlannerPreferences>(DEFAULT_PREFERENCES);
+  const [selectedSession, setSelectedSession] = useState<StudySession | null>(null);
+  const [selectedMobileDay, setSelectedMobileDay] = useState(todayIndex);
   const [reschedulingSession, setReschedulingSession] = useState<StudySession | null>(null);
   const [rescheduleDay, setRescheduleDay] = useState<number>(0);
   const [rescheduleTime, setRescheduleTime] = useState('');
@@ -383,20 +355,39 @@ export function StudyPlannerPage() {
     [plannerData, weekStart]
   );
 
-  const timeSlots = useMemo(() => {
-    return getStudyTimeSlots(preferences);
-  }, [preferences]);
-
-  const timetableSlots = useMemo(() => {
-    const slotsByStart = new Map(timeSlots.map((slot) => [slot.slice(0, 5), slot]));
-    Object.values(week?.sessionsByDay ?? {}).flat().forEach((session) => {
-      if (!slotsByStart.has(session.startTime)) {
-        slotsByStart.set(session.startTime, `${session.startTime}-${session.endTime}`);
-      }
+  const weekSessions = useMemo(
+    () => Object.values(week?.sessionsByDay ?? {}).flat(),
+    [week]
+  );
+  const completedSessions = weekSessions.filter((session) => session.status === 'completed').length;
+  const weekDays = useMemo(() => {
+    const dates = getWeekDates(weekStart);
+    const todayKey = formatDateKey(new Date());
+    return DAYS.map((day, index) => {
+      const date = dates[index];
+      return {
+        ...day,
+        date,
+        isToday: formatDateKey(date) === todayKey,
+        sessions: getSessionsForDate(plannerData?.sessions ?? [], date),
+      };
     });
-    return Array.from(slotsByStart.values())
-      .sort((left, right) => left.slice(0, 5).localeCompare(right.slice(0, 5)));
-  }, [timeSlots, week]);
+  }, [plannerData?.sessions, weekStart]);
+  const roadmapColorById = useMemo(
+    () => new Map(roadmaps.map((roadmap, index) => [roadmap.id, ROADMAP_COLORS[index % ROADMAP_COLORS.length]])),
+    [roadmaps]
+  );
+  const nextSession = useMemo(() => {
+    const now = Date.now();
+    return (plannerData?.sessions ?? [])
+      .filter((session) => session.date && session.status !== 'completed' && session.status !== 'skipped')
+      .map((session) => ({
+        session,
+        startsAt: new Date(`${session.date}T${session.startTime}:00`).getTime(),
+      }))
+      .filter(({ startsAt }) => Number.isFinite(startsAt) && startsAt >= now)
+      .sort((left, right) => left.startsAt - right.startsAt)[0]?.session ?? null;
+  }, [plannerData?.sessions]);
 
   // Helper: Calculate weekly hours
   const calculateWeeklyHours = (prefs: StudyPlannerPreferences): number => {
@@ -663,8 +654,6 @@ export function StudyPlannerPage() {
     }
   };
 
-  const todayIndex = new Date().getDay();
-
   return (
     <DashboardLayout
       breadcrumb="Study Planner"
@@ -722,113 +711,240 @@ export function StudyPlannerPage() {
           </button>
         </div>
       ) : (
-        <div className="space-y-4">
-          {/* Week Navigation & Stats */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <button onClick={() => setWeekOffset((o) => o - 1)} className="rounded-lg p-2 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800">
+        <div className="min-w-0 space-y-4">
+          <section className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3" aria-label="Weekly study summary">
+            {[
+              { label: 'Study Time', value: `${week.totalHours}h`, detail: 'planned this week', Icon: Clock, iconStyle: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-300' },
+              { label: 'Roadmaps', value: week.roadmapsCovered.length, detail: 'in this plan', Icon: Target, iconStyle: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300' },
+              { label: 'Total Sessions', value: weekSessions.length, detail: 'scheduled this week', Icon: Calendar, iconStyle: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300' },
+              { label: 'Completed Sessions', value: completedSessions, detail: 'finished this week', Icon: CheckCircle2, iconStyle: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300' },
+            ].map(({ label, value, detail, Icon, iconStyle }) => (
+              <article key={label} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900 sm:gap-3 sm:p-4">
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${iconStyle}`}>
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-[10px] font-medium text-zinc-500 dark:text-zinc-400 sm:text-xs">{label}</p>
+                  <p className="text-lg font-bold leading-6 text-zinc-950 dark:text-white sm:text-xl">{value}</p>
+                  <p className="hidden truncate text-[10px] text-zinc-400 sm:block dark:text-zinc-500">{detail}</p>
+                </div>
+              </article>
+            ))}
+          </section>
+
+          <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900 sm:flex-row sm:items-center sm:justify-between" aria-label="Week navigation">
+            <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-start">
+              <button
+                type="button"
+                onClick={() => setWeekOffset((offset) => offset - 1)}
+                aria-label="Previous week"
+                className="shrink-0 rounded-lg p-2 text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              >
                 <ChevronLeft className="h-5 w-5" />
               </button>
-              <div className="text-center">
-                <p className="text-lg font-semibold text-zinc-900 dark:text-white">
-                  {weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} –{' '}
-                  {new Date(weekStart.getTime() + 6 * 86400000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+              <div className="min-w-0 text-center">
+                <p className="truncate text-sm font-semibold text-zinc-900 dark:text-white sm:text-base">
+                  {weekDays[0].date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} –{' '}
+                  {weekDays[6].date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
                 </p>
-                <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                  {week.totalHours}h across {week.roadmapsCovered.length} roadmap{week.roadmapsCovered.length !== 1 ? 's' : ''}
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {weekOffset === 0 ? 'This week' : `${week.roadmapsCovered.length} roadmap${week.roadmapsCovered.length === 1 ? '' : 's'}`}
                 </p>
               </div>
-              <button onClick={() => setWeekOffset((o) => o + 1)} className="rounded-lg p-2 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800">
+              <button
+                type="button"
+                onClick={() => setWeekOffset((offset) => offset + 1)}
+                aria-label="Next week"
+                className="shrink-0 rounded-lg p-2 text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              >
                 <ChevronRight className="h-5 w-5" />
               </button>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {weekOffset !== 0 && (
-                <button onClick={() => setWeekOffset(0)} className="text-sm font-medium text-indigo-700 hover:underline dark:text-indigo-300">
-                  This week
-                </button>
-              )}
-              <button onClick={() => void handleGenerateSessions()} disabled={saving || !plannerData} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
-                <RotateCcw className="h-3.5 w-3.5" /> Auto Generate
+            <button
+              type="button"
+              onClick={() => {
+                setWeekOffset(0);
+                setSelectedMobileDay(todayIndex);
+              }}
+              aria-current={weekOffset === 0 ? 'date' : undefined}
+              className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors sm:self-auto ${
+                weekOffset === 0
+                  ? 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300'
+                  : 'border-zinc-200 text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800'
+              }`}
+            >
+              <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+              Today
+            </button>
+          </section>
+
+          <div className="grid grid-cols-7 gap-1.5 md:hidden" role="tablist" aria-label="Select day">
+            {weekDays.map((day) => (
+              <button
+                key={day.index}
+                type="button"
+                role="tab"
+                aria-selected={selectedMobileDay === day.index}
+                onClick={() => setSelectedMobileDay(day.index)}
+                className={`flex min-w-0 flex-col items-center rounded-lg border px-0.5 py-2 transition-colors ${
+                  selectedMobileDay === day.index
+                    ? 'border-indigo-500 bg-indigo-600 text-white'
+                    : day.isToday
+                      ? 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300'
+                      : 'border-zinc-200 bg-white text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400'
+                }`}
+              >
+                <span className="text-[9px] font-semibold uppercase">{day.short}</span>
+                <span className="mt-0.5 text-xs font-bold">{day.date.getDate()}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="md:hidden">
+            {weekDays.filter((day) => day.index === selectedMobileDay).map((day) => (
+              <DayColumn
+                key={day.index}
+                day={day}
+                date={day.date}
+                sessions={day.sessions}
+                stats={getDayStats(day.sessions, preferences)}
+                isToday={day.isToday}
+                isRestDay={!preferences.availableDays.includes(day.index)}
+                roadmapColorById={roadmapColorById}
+                onSelectSession={setSelectedSession}
+              />
+            ))}
+          </div>
+
+          <div className="hidden gap-2 md:grid md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+            {weekDays.map((day) => (
+              <DayColumn
+                key={day.index}
+                day={day}
+                date={day.date}
+                sessions={day.sessions}
+                stats={getDayStats(day.sessions, preferences)}
+                isToday={day.isToday}
+                isRestDay={!preferences.availableDays.includes(day.index)}
+                roadmapColorById={roadmapColorById}
+                onSelectSession={setSelectedSession}
+              />
+            ))}
+          </div>
+
+          <section className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900" aria-labelledby="next-session-heading">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-300">
+                <Clock className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h2 id="next-session-heading" className="text-sm font-semibold text-zinc-900 dark:text-white">Next Study Session</h2>
+            </div>
+            {nextSession ? (
+              <div className={`mt-3 flex min-w-0 flex-col gap-2 border-l-4 pl-3 sm:flex-row sm:items-center sm:justify-between ${roadmapColorById.get(nextSession.roadmapId)?.accent ?? 'border-l-indigo-500'}`}>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-zinc-900 dark:text-white">{nextSession.topicTitle}</p>
+                  <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                    {nextSession.roadmapTitle} · {nextSession.date ? parseDateKey(nextSession.date).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }) : ''} · {nextSession.startTime}–{nextSession.endTime} · {nextSession.duration} min
+                  </p>
+                </div>
+                <span className={`shrink-0 text-xs font-medium ${roadmapColorById.get(nextSession.roadmapId)?.label ?? 'text-indigo-700 dark:text-indigo-300'}`}>
+                  {nextSession.status === 'in-progress' ? 'In progress' : 'Upcoming'}
+                </span>
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">No upcoming sessions are scheduled.</p>
+            )}
+          </section>
+        </div>
+      )}
+
+      {selectedSession && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4"
+          onClick={() => setSelectedSession(null)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="session-details-heading"
+            className="w-full max-w-md rounded-xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 id="session-details-heading" className="text-lg font-semibold text-zinc-950 dark:text-white">{selectedSession.topicTitle}</h2>
+                <p className={`mt-1 truncate text-sm ${roadmapColorById.get(selectedSession.roadmapId)?.label ?? 'text-zinc-500 dark:text-zinc-400'}`}>
+                  {selectedSession.roadmapTitle}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedSession(null)}
+                aria-label="Close session details"
+                className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              >
+                <X className="h-4 w-4" />
               </button>
             </div>
-          </div>
-
-          {/* Weekly Timetable & Agenda */}
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-4 min-h-[600px]">
-            {/* Timetable */}
-            <div className="lg:col-span-1 min-h-0 rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[700px]">
-                  <thead>
-                    <tr className="border-b border-zinc-200 dark:border-zinc-800">
-                      <th className="w-24 sticky left-0 z-10 p-2 text-left text-xs font-semibold uppercase tracking-[0.1em] text-zinc-500 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-sm">Time</th>
-                      {DAYS.map((day) => (
-                        <th key={day.index} className="w-0 min-w-[100px] p-2 text-center text-xs font-semibold uppercase tracking-[0.1em] text-zinc-500">
-                          {day.short}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {timetableSlots.length > 0 ? (
-                      timetableSlots.map((slot) => (
-                        <tr key={slot} className="border-b border-zinc-100 dark:border-zinc-800">
-                          <td className="w-24 sticky left-0 z-10 p-2 text-xs text-zinc-500 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-sm whitespace-nowrap">{slot}</td>
-                          {DAYS.map((day) => (
-                            <td key={day.index} className="w-0 min-w-[100px] p-1 align-top">
-                              {(() => {
-                                const sessions = week.sessionsByDay[day.index] ?? [];
-                                const slotSessions = sessions.filter((s) => s.startTime === slot.split('-')[0]);
-                                return (
-                                  <div className="space-y-1">
-                                    {slotSessions.map((session) => (
-                                      <div
-                                        key={session.id}
-                                        className={`rounded-lg p-1.5 text-[10px] leading-tight truncate ${session.status === 'completed' ? 'bg-emerald-50 border border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-800' : 'bg-indigo-50 border border-indigo-200 dark:bg-indigo-950/30 dark:border-indigo-800'}`}
-                                        onClick={() => handleReschedule(session.id)}
-                                      >
-                                        <p className="font-medium text-zinc-900 dark:text-white truncate">{session.topicTitle}</p>
-                                        <p className="text-[9px] text-zinc-500 dark:text-zinc-400 truncate">{session.roadmapTitle}</p>
-                                      </div>
-                                    ))}
-                                  </div>
-                                );
-                              })()}
-                            </td>
-                          ))}
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={8} className="p-8 text-center text-zinc-500 dark:text-zinc-400">
-                          No time slots configured
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+            <dl className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-zinc-50 p-3 text-sm dark:bg-zinc-900">
+              <div>
+                <dt className="text-xs text-zinc-500 dark:text-zinc-400">Date</dt>
+                <dd className="mt-0.5 font-medium text-zinc-800 dark:text-zinc-200">
+                  {selectedSession.date ? parseDateKey(selectedSession.date).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }) : 'Not set'}
+                </dd>
               </div>
-              {timeSlots.length === 0 && (
-                <div className="flex flex-col items-center justify-center h-[400px] text-center text-zinc-500 dark:text-zinc-400">
-                  <Clock className="h-12 w-12 mb-3 opacity-50" />
-                  <p className="font-medium">No time slots configured</p>
-                  <p className="text-sm mt-1">Open preferences to add study time slots</p>
-                </div>
+              <div>
+                <dt className="text-xs text-zinc-500 dark:text-zinc-400">Time</dt>
+                <dd className="mt-0.5 font-medium text-zinc-800 dark:text-zinc-200">{selectedSession.startTime}–{selectedSession.endTime}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-zinc-500 dark:text-zinc-400">Duration</dt>
+                <dd className="mt-0.5 font-medium text-zinc-800 dark:text-zinc-200">{selectedSession.duration} minutes</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-zinc-500 dark:text-zinc-400">Status</dt>
+                <dd className="mt-0.5 font-medium capitalize text-zinc-800 dark:text-zinc-200">{selectedSession.status.replace('-', ' ')}</dd>
+              </div>
+            </dl>
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              {selectedSession.status !== 'completed' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const sessionId = selectedSession.id;
+                    setSelectedSession(null);
+                    void handleComplete(sessionId);
+                  }}
+                  disabled={saving}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Mark complete
+                </button>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  const sessionId = selectedSession.id;
+                  setSelectedSession(null);
+                  handleReschedule(sessionId);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Reschedule
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const sessionId = selectedSession.id;
+                  setSelectedSession(null);
+                  setDeleteTarget(sessionId);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete
+              </button>
             </div>
-
-            {/* Agenda Panel */}
-            <div className="lg:col-span-1 min-h-0">
-              <AgendaPanel
-                day={DAYS.find((d) => d.index === todayIndex) ?? DAYS[0]}
-                sessions={getSessionsForDay(week, todayIndex)}
-                onComplete={handleComplete}
-                onReschedule={handleReschedule}
-                onDelete={handleDelete}
-              />
-            </div>
-          </div>
+          </section>
         </div>
       )}
 
