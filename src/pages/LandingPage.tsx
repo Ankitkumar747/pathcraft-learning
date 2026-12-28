@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -132,7 +132,7 @@ function ProductPreview({ template }: { template: LandingProductPreview | undefi
   return (
     <article
       aria-label="Illustrative roadmap product preview"
-      className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+      className="landing-product-preview overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
     >
       <div className="flex items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800 sm:px-5">
         <div className="flex min-w-0 items-center gap-2">
@@ -176,7 +176,7 @@ function ProductPreview({ template }: { template: LandingProductPreview | undefi
                 className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800"
               >
                 <div
-                  className="h-full rounded-full bg-indigo-600 dark:bg-indigo-400"
+                  className="landing-preview-progress h-full rounded-full bg-indigo-600 dark:bg-indigo-400"
                   style={{ width: `${sampleProgress}%` }}
                 />
               </div>
@@ -199,9 +199,13 @@ function ProductPreview({ template }: { template: LandingProductPreview | undefi
                 return (
                   <li
                     key={stage.id}
-                    className="flex min-w-0 items-center gap-3 rounded-lg border border-zinc-100 px-3 py-2.5 dark:border-zinc-800"
+                    className="landing-preview-stage flex min-w-0 items-center gap-3 rounded-lg border border-zinc-100 px-3 py-2.5 dark:border-zinc-800"
+                    style={{ animationDelay: `${index * 65}ms` }}
                   >
-                    <Icon className={`h-4 w-4 shrink-0 ${statusClass}`} aria-hidden="true" />
+                    <Icon
+                      className={`h-4 w-4 shrink-0 ${statusClass} ${index === 0 ? 'landing-preview-completion' : ''}`}
+                      aria-hidden="true"
+                    />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-xs font-medium text-zinc-800 dark:text-zinc-100">
                         {stage.title}
@@ -234,6 +238,7 @@ function ProductPreview({ template }: { template: LandingProductPreview | undefi
 export function LandingPage() {
   const { user } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const landingPageRef = useRef<HTMLDivElement>(null);
   const previewTemplate = LANDING_PRODUCT_PREVIEW;
 
   usePageMetadata(
@@ -243,8 +248,36 @@ export function LandingPage() {
 
   const closeMobileMenu = () => setMobileMenuOpen(false);
 
+  useEffect(() => {
+    const root = landingPageRef.current;
+    if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+      return;
+    }
+
+    const targets = root.querySelectorAll<HTMLElement>('[data-landing-reveal]');
+    if (targets.length === 0) return;
+
+    root.dataset.landingRevealReady = 'true';
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting || !(entry.target instanceof HTMLElement)) return;
+          entry.target.dataset.landingRevealed = 'true';
+          observer.unobserve(entry.target);
+        });
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -36px 0px' }
+    );
+
+    targets.forEach((target) => observer.observe(target));
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="landing-route min-h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div
+      ref={landingPageRef}
+      className="landing-route min-h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100"
+    >
       <a
         href="#main-content"
         className="sr-only z-[100] rounded-lg bg-white px-3 py-2 text-sm font-semibold text-indigo-700 focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline focus:outline-2 focus:outline-indigo-600"
@@ -265,7 +298,7 @@ export function LandingPage() {
 
           <nav className="hidden items-center gap-6 text-sm font-medium text-zinc-600 dark:text-zinc-300 lg:flex" aria-label="Public navigation">
             {publicLinks.map(({ label, href }) => (
-              <a key={href} href={href} className="rounded-md py-2 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:hover:text-indigo-300">
+              <a key={href} href={href} className="landing-nav-link rounded-md py-2 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:hover:text-indigo-300">
                 {label}
               </a>
             ))}
@@ -278,7 +311,7 @@ export function LandingPage() {
             {user ? (
               <Link
                 to="/dashboard"
-                className="hidden min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 lg:inline-flex"
+                className="landing-cta hidden min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 lg:inline-flex"
               >
                 Go to Dashboard
               </Link>
@@ -292,7 +325,7 @@ export function LandingPage() {
                 </Link>
                 <Link
                   to="/create-roadmap"
-                  className="inline-flex min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  className="landing-cta inline-flex min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                 >
                   Get Started
                 </Link>
@@ -315,7 +348,7 @@ export function LandingPage() {
           id="mobile-public-navigation"
           aria-label="Mobile public navigation"
           hidden={!mobileMenuOpen}
-          className="border-t border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950 lg:hidden"
+          className="landing-mobile-navigation border-t border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950 lg:hidden"
         >
             <div className="mx-auto flex max-w-7xl flex-col gap-1">
               {publicLinks.map(({ label, href }) => (
@@ -336,7 +369,7 @@ export function LandingPage() {
                   <Link
                     to="/dashboard"
                     onClick={closeMobileMenu}
-                    className="col-span-2 inline-flex min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white"
+                    className="landing-cta col-span-2 inline-flex min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white"
                   >
                     Go to Dashboard
                   </Link>
@@ -352,7 +385,7 @@ export function LandingPage() {
                     <Link
                       to="/create-roadmap"
                       onClick={closeMobileMenu}
-                      className="inline-flex min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white"
+                      className="landing-cta inline-flex min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white"
                     >
                       Get Started
                     </Link>
@@ -367,44 +400,46 @@ export function LandingPage() {
         <section className="landing-hero-gradient border-b border-zinc-200 dark:border-zinc-800">
           <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-2 lg:gap-14 lg:py-20">
             <div className="max-w-2xl">
-              <p className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200">
+              <p className="landing-hero-enter inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200" style={{ animationDelay: '0ms' }}>
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 AI-Powered Personalized Learning
               </p>
-              <h1 className="mt-5 text-[clamp(2.25rem,5vw,3.75rem)] font-bold leading-[1.06] tracking-tight text-zinc-950 dark:text-white">
+              <h1 className="landing-hero-enter mt-5 text-[clamp(2.25rem,5vw,3.75rem)] font-bold leading-[1.06] tracking-tight text-zinc-950 dark:text-white" style={{ animationDelay: '80ms' }}>
                 Your goals.
                 <br />
                 Your roadmap.
                 <br />
                 <span className="text-indigo-700 dark:text-indigo-300">Your pace.</span>
               </h1>
-              <p className="mt-5 max-w-xl text-base leading-7 text-zinc-600 dark:text-zinc-300 sm:text-lg">
+              <p className="landing-hero-enter mt-5 max-w-xl text-base leading-7 text-zinc-600 dark:text-zinc-300 sm:text-lg" style={{ animationDelay: '160ms' }}>
                 Turn any skill or academic syllabus into a personalized learning journey with structured lessons, assessments, and a context-aware AI Tutor.
               </p>
-              <div className="mt-7 flex flex-wrap items-center gap-3">
+              <div className="landing-hero-enter mt-7 flex flex-wrap items-center gap-3" style={{ animationDelay: '240ms' }}>
                 <Link
                   to="/create-roadmap"
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  className="landing-cta inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                 >
                   Create Your Roadmap
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <a
                   href="#templates"
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-5 text-sm font-semibold text-zinc-800 transition-colors hover:bg-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                  className="landing-cta inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-5 text-sm font-semibold text-zinc-800 transition-colors hover:bg-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
                 >
                   Explore Templates
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
                 </a>
               </div>
             </div>
-            <ProductPreview template={previewTemplate} />
+            <div className="landing-preview-reveal min-w-0" data-landing-reveal="">
+              <ProductPreview template={previewTemplate} />
+            </div>
           </div>
         </section>
 
         <section id="modes" aria-labelledby="modes-title" className="scroll-mt-24 py-12 sm:py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
-            <div className="mx-auto mb-8 max-w-2xl text-center">
+            <div className="landing-scroll-reveal mx-auto mb-8 max-w-2xl text-center" data-landing-reveal="">
               <p className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">Choose a learning mode</p>
               <h2 id="modes-title" className="mt-2 text-2xl font-bold tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
                 A path for what you want to learn
@@ -415,8 +450,13 @@ export function LandingPage() {
             </div>
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              {learningModes.map(({ id, title, description, route, action, Icon, points }) => (
-                <article key={id} className="flex h-full flex-col rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
+              {learningModes.map(({ id, title, description, route, action, Icon, points }, index) => (
+                <article
+                  key={id}
+                  data-landing-reveal=""
+                  style={{ animationDelay: `${index * 90}ms` }}
+                  className="landing-scroll-reveal flex h-full flex-col rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900 sm:p-6"
+                >
                   <div className="flex items-start gap-4">
                     <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                       <Icon className="h-5 w-5" aria-hidden="true" />
@@ -436,7 +476,7 @@ export function LandingPage() {
                   </ul>
                   <Link
                     to={route}
-                    className="mt-6 inline-flex min-h-10 w-fit items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                    className="landing-cta mt-6 inline-flex min-h-10 w-fit items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                   >
                     {action}
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -449,7 +489,7 @@ export function LandingPage() {
 
         <section id="how-it-works" aria-labelledby="how-it-works-title" className="scroll-mt-24 border-y border-zinc-200 bg-zinc-50 py-12 dark:border-zinc-800 dark:bg-zinc-900/40 sm:py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
-            <div className="mx-auto mb-9 max-w-2xl text-center">
+            <div className="landing-scroll-reveal mx-auto mb-9 max-w-2xl text-center" data-landing-reveal="">
               <p className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">How it works</p>
               <h2 id="how-it-works-title" className="mt-2 text-2xl font-bold tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
                 Make steady progress, one step at a time
@@ -458,7 +498,12 @@ export function LandingPage() {
             <ol className="relative grid gap-6 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
               <span aria-hidden="true" className="absolute left-[12%] right-[12%] top-5 hidden h-px bg-indigo-200 dark:bg-indigo-900 lg:block" />
               {journeySteps.map(({ title, description, Icon }, index) => (
-                <li key={title} className="relative flex gap-4 lg:flex-col lg:items-center lg:text-center">
+                <li
+                  key={title}
+                  data-landing-reveal=""
+                  style={{ animationDelay: `${index * 80}ms` }}
+                  className="landing-scroll-reveal relative flex gap-4 lg:flex-col lg:items-center lg:text-center"
+                >
                   <span className="z-10 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-indigo-200 bg-white text-indigo-700 dark:border-indigo-900 dark:bg-zinc-950 dark:text-indigo-300">
                     <Icon className="h-4 w-4" aria-hidden="true" />
                   </span>
@@ -477,15 +522,20 @@ export function LandingPage() {
 
         <section id="features" aria-labelledby="features-title" className="scroll-mt-24 py-12 sm:py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
-            <div className="mx-auto mb-8 max-w-2xl text-center">
+            <div className="landing-scroll-reveal mx-auto mb-8 max-w-2xl text-center" data-landing-reveal="">
               <p className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">Built for meaningful learning</p>
               <h2 id="features-title" className="mt-2 text-2xl font-bold tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
                 The tools to learn, practice, and reflect
               </h2>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {platformFeatures.map(({ title, description, Icon }) => (
-                <article key={title} className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+              {platformFeatures.map(({ title, description, Icon }, index) => (
+                <article
+                  key={title}
+                  data-landing-reveal=""
+                  style={{ animationDelay: `${index * 65}ms` }}
+                  className="landing-scroll-reveal rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
+                >
                   <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                     <Icon className="h-4 w-4" aria-hidden="true" />
                   </span>
@@ -500,7 +550,7 @@ export function LandingPage() {
         <section id="templates" aria-labelledby="templates-title" className="scroll-mt-24 border-y border-zinc-200 bg-zinc-50 py-12 dark:border-zinc-800 dark:bg-zinc-900/40 sm:py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div className="max-w-2xl">
+              <div className="landing-scroll-reveal max-w-2xl" data-landing-reveal="">
                 <p className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">Roadmap templates</p>
                 <h2 id="templates-title" className="mt-2 text-2xl font-bold tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
                   A few places to start
@@ -520,8 +570,13 @@ export function LandingPage() {
 
             {LANDING_FEATURED_TEMPLATES.length > 0 ? (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {LANDING_FEATURED_TEMPLATES.map((template) => (
-                  <article key={template.id} className="flex min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+                {LANDING_FEATURED_TEMPLATES.map((template, index) => (
+                  <article
+                    key={template.id}
+                    data-landing-reveal=""
+                    style={{ animationDelay: `${index * 65}ms` }}
+                    className="landing-template-card landing-scroll-reveal flex min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5"
+                  >
                     <div className="flex items-center gap-2 text-xs font-medium text-indigo-700 dark:text-indigo-300">
                       {template.mode === 'skill' ? (
                         <Compass className="h-3.5 w-3.5" aria-hidden="true" />
@@ -570,7 +625,10 @@ export function LandingPage() {
         </section>
 
         <section className="py-12 sm:py-16">
-          <div className="mx-auto flex max-w-7xl flex-col gap-5 rounded-2xl bg-indigo-50 px-5 py-8 dark:bg-indigo-950/40 sm:flex-row sm:items-center sm:justify-between sm:px-8 sm:py-10">
+          <div
+            data-landing-reveal=""
+            className="landing-scroll-reveal mx-auto flex max-w-7xl flex-col gap-5 rounded-2xl bg-indigo-50 px-5 py-8 dark:bg-indigo-950/40 sm:flex-row sm:items-center sm:justify-between sm:px-8 sm:py-10"
+          >
             <div className="max-w-2xl">
               <h2 className="text-xl font-bold tracking-tight text-zinc-950 dark:text-white sm:text-2xl">
                 Start learning with a roadmap built for you.
@@ -582,14 +640,14 @@ export function LandingPage() {
             <div className="flex shrink-0 flex-wrap gap-2">
               <Link
                 to="/create-roadmap"
-                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                className="landing-cta inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
               >
                 Create Your Roadmap
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <a
                 href="#templates"
-                className="inline-flex min-h-10 items-center justify-center rounded-lg border border-indigo-200 bg-white px-4 text-sm font-semibold text-indigo-800 hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-indigo-900 dark:bg-zinc-950 dark:text-indigo-200 dark:hover:bg-indigo-950"
+                className="landing-cta inline-flex min-h-10 items-center justify-center rounded-lg border border-indigo-200 bg-white px-4 text-sm font-semibold text-indigo-800 hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-indigo-900 dark:bg-zinc-950 dark:text-indigo-200 dark:hover:bg-indigo-950"
               >
                 Explore Templates
               </a>
@@ -600,7 +658,11 @@ export function LandingPage() {
 
       <footer className="border-t border-zinc-200 bg-white py-9 dark:border-zinc-800 dark:bg-zinc-950">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.5fr_1fr_1fr]">
-          <div>
+          <div
+            data-landing-reveal=""
+            className="landing-scroll-reveal"
+            style={{ animationDelay: '0ms' }}
+          >
             <BrandHomeLink
               to="/"
               className="inline-flex items-center gap-2.5 text-sm font-bold text-zinc-950 dark:text-white"
@@ -614,7 +676,11 @@ export function LandingPage() {
               Personalized learning journeys for the skills you want to build and the subjects you want to understand.
             </p>
           </div>
-          <div>
+          <div
+            data-landing-reveal=""
+            className="landing-scroll-reveal"
+            style={{ animationDelay: '80ms' }}
+          >
             <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">Platform</h2>
             <ul className="mt-3 space-y-2 text-sm text-zinc-600 dark:text-zinc-400">
               <li><a href="#features" className="hover:text-indigo-700 dark:hover:text-indigo-300">Features</a></li>
@@ -622,7 +688,11 @@ export function LandingPage() {
               <li><a href="#templates" className="hover:text-indigo-700 dark:hover:text-indigo-300">Explore Roadmaps</a></li>
             </ul>
           </div>
-          <div>
+          <div
+            data-landing-reveal=""
+            className="landing-scroll-reveal"
+            style={{ animationDelay: '160ms' }}
+          >
             <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">Account</h2>
             <ul className="mt-3 space-y-2 text-sm text-zinc-600 dark:text-zinc-400">
               {user ? (
@@ -636,7 +706,10 @@ export function LandingPage() {
             </ul>
           </div>
         </div>
-        <div className="mx-auto mt-8 flex max-w-7xl flex-col gap-2 border-t border-zinc-200 px-4 pt-5 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <div
+          data-landing-reveal=""
+          className="landing-scroll-reveal mx-auto mt-8 flex max-w-7xl flex-col gap-2 border-t border-zinc-200 px-4 pt-5 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+        >
           <p>© {new Date().getFullYear()} PathCraft Learning</p>
           <p>Learn at your own pace.</p>
         </div>
