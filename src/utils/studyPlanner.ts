@@ -111,7 +111,12 @@ export function getStudyTimeSlots(preferences: StudyPlannerPreferences): string[
 
 function getUnlockedTopics(roadmap: Roadmap, topics: Topic[]): Topic[] {
   return topics
-    .filter((t) => t.roadmapId === roadmap.id && t.status !== 'locked' && t.status !== 'completed')
+    .filter((t) =>
+      t.roadmapId === roadmap.id &&
+      t.status !== 'locked' &&
+      t.status !== 'completed' &&
+      t.status !== 'skipped'
+    )
     .sort((a, b) => a.orderIndex - b.orderIndex);
 }
 
@@ -394,13 +399,23 @@ export function mergeGeneratedSessions(
   const otherWeeks = existingSessions.filter((session) => !isInTargetWeek(session));
   const currentWeek = existingSessions.filter(isInTargetWeek);
   const preserved = currentWeek.filter((session) => session.status === 'completed' || session.isCustomized);
-  const preservedByTopic = new Map(
-    preserved.map((session) => [`${session.roadmapId}:${session.topicId}`, session])
+  const customizedTopics = new Set(
+    preserved
+      .filter((session) => session.isCustomized)
+      .map((session) => `${session.roadmapId}:${session.topicId}`)
+  );
+  const completedTopicDates = new Set(
+    preserved
+      .filter((session) => session.status === 'completed')
+      .map((session) => `${session.roadmapId}:${session.topicId}:${session.date}`)
   );
   const acceptedGenerated: StudySession[] = [];
   for (const session of generatedSessions) {
+    const topicKey = `${session.roadmapId}:${session.topicId}`;
+    const completedDateKey = `${topicKey}:${session.date}`;
     if (
-      preservedByTopic.has(`${session.roadmapId}:${session.topicId}`) ||
+      customizedTopics.has(topicKey) ||
+      completedTopicDates.has(completedDateKey) ||
       [...preserved, ...acceptedGenerated].some((existing) => sessionsOverlap(existing, session))
     ) continue;
     acceptedGenerated.push(session);

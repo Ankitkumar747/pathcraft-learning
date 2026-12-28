@@ -132,6 +132,89 @@ test('auto generation skips new sessions that overlap preserved sessions', () =>
   assert.deepEqual(merged.map(({ id }) => id), ['customized']);
 });
 
+test('completed sessions do not suppress later sessions for the same unfinished topic', () => {
+  const generatedWeek = generateWeeklyTimetable(
+    preferences({
+      availableDays: [1, 3, 5],
+      timeSlotStarts: ['09:00'],
+      timeSlotEnds: ['10:00'],
+    }),
+    [roadmap('roadmap-1')],
+    [topic('topic-1', 'roadmap-1')],
+    weekStart
+  );
+  const generatedSessions = Object.values(generatedWeek.sessionsByDay).flat();
+  const completedSession = {
+    ...generatedSessions[0],
+    status: 'completed' as const,
+    completedAt: '2026-12-28T10:00:00.000Z',
+  };
+
+  const merged = mergeGeneratedSessions([completedSession], generatedSessions, weekStart);
+
+  assert.deepEqual(
+    merged.map(({ date, status }) => [date, status]),
+    [
+      ['2026-12-28', 'completed'],
+      ['2026-12-30', 'scheduled'],
+      ['2027-01-01', 'scheduled'],
+    ]
+  );
+});
+
+test('skipped topics and topics gated by skipped prerequisites are not scheduled', () => {
+  const generated = generateWeeklyTimetable(
+    preferences({
+      availableDays: [1, 3, 5],
+      timeSlotStarts: ['09:00'],
+      timeSlotEnds: ['10:00'],
+    }),
+    [roadmap('roadmap-1')],
+    [
+      { ...topic('skipped-prerequisite', 'roadmap-1'), status: 'skipped' },
+      {
+        ...topic('dependent-topic', 'roadmap-1', 1),
+        status: 'locked',
+        prerequisites: ['skipped-prerequisite'],
+      },
+      topic('eligible-topic', 'roadmap-1', 2),
+    ],
+    weekStart
+  );
+
+  assert.deepEqual(
+    Object.values(generated.sessionsByDay).flat().map(({ topicId }) => topicId),
+    ['eligible-topic', 'eligible-topic', 'eligible-topic']
+  );
+});
+
+test('rescheduled topics are not duplicated by regeneration', () => {
+  const rescheduled = rescheduleSession(
+    [session('rescheduled', 'scheduled', { topicId: 'topic-1' })],
+    'rescheduled',
+    3,
+    '14:00',
+    '15:00',
+    weekStart
+  );
+  const generated = [
+    session('generated-monday', 'scheduled', { topicId: 'topic-1' }),
+    session('generated-wednesday', 'scheduled', {
+      topicId: 'topic-1',
+      date: '2026-12-30',
+      dayOfWeek: 3,
+    }),
+  ];
+
+  const merged = mergeGeneratedSessions(rescheduled, generated, weekStart);
+  const topicSessions = merged.filter(({ topicId }) => topicId === 'topic-1');
+
+  assert.equal(topicSessions.length, 1);
+  assert.equal(topicSessions[0].date, '2026-12-30');
+  assert.equal(topicSessions[0].startTime, '14:00');
+  assert.equal(topicSessions[0].endTime, '15:00');
+});
+
 test('timetable generation honors selected roadmaps, priorities, and edited time windows', () => {
   const generated = generateWeeklyTimetable(
     preferences({
