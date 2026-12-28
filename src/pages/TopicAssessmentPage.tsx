@@ -50,6 +50,49 @@ type GradedResult = {
   unlockedTopicTitles: string[];
 };
 
+function AnimatedScore({ score }: { score: number }) {
+  const [displayScore, setDisplayScore] = useState(0);
+
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setDisplayScore(score);
+      return;
+    }
+
+    const startTime = performance.now();
+    const duration = 700;
+    let frame = 0;
+    const update = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const easedProgress = 1 - (1 - progress) ** 3;
+      setDisplayScore(Math.round(score * easedProgress));
+      if (progress < 1) frame = requestAnimationFrame(update);
+    };
+
+    frame = requestAnimationFrame(update);
+    return () => cancelAnimationFrame(frame);
+  }, [score]);
+
+  return <>{displayScore}</>;
+}
+
+function AssessmentConfetti() {
+  return (
+    <div aria-hidden="true" className="assessment-confetti">
+      {Array.from({ length: 14 }, (_, index) => (
+        <span
+          key={index}
+          className={`assessment-confetti-piece assessment-confetti-direction-${index % 6}`}
+          style={{
+            left: `${8 + ((index * 31) % 84)}%`,
+            animationDelay: `${(index % 4) * 35}ms`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function TopicAssessmentPage() {
   const { roadmapId, topicId } = useParams<{ roadmapId: string; topicId: string }>();
   const navigate = useNavigate();
@@ -315,12 +358,6 @@ export function TopicAssessmentPage() {
       )
     : [];
 
-  const resultRing = gradedResult
-    ? {
-        background: `conic-gradient(${gradedResult.passed ? '#059669' : '#d97706'} ${gradedResult.score * 3.6}deg, #e4e4e7 0deg)`,
-      }
-    : undefined;
-
   const assessmentLocked = Boolean(topic && (topic.status === 'locked' || topic.status === 'skipped'));
   const lessonsIncomplete =
     Boolean(topic && topic.status !== 'completed') &&
@@ -348,7 +385,7 @@ export function TopicAssessmentPage() {
           className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
         >
           <div
-            className="h-full rounded-full bg-indigo-600"
+            className="progress-fill h-full rounded-full bg-indigo-600"
             style={{ width: `${questions.length ? (answeredCount / questions.length) * 100 : 0}%` }}
           />
         </div>
@@ -493,18 +530,31 @@ export function TopicAssessmentPage() {
         </div>
       ) : gradedResult ? (
         <div className="learning-article-container py-7">
-          <section className="space-y-5">
-            <div className={`rounded-xl border p-5 sm:p-6 ${gradedResult.passed ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-800 dark:bg-emerald-950/30' : 'border-amber-200 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/30'}`}>
-              <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
+          <section className="assessment-results-enter space-y-5">
+            <div className={`assessment-result-summary rounded-xl border p-5 sm:p-6 ${gradedResult.passed ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-800 dark:bg-emerald-950/30' : 'border-amber-200 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/30'}`}>
+              {gradedResult.passed && <AssessmentConfetti />}
+              <div className="assessment-result-content flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
                 <div className="flex items-center gap-5">
                   <div
                     role="img"
                     aria-label={`Score ${gradedResult.score} percent`}
-                    className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full p-2"
-                    style={resultRing}
+                    className="assessment-score-indicator relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full"
                   >
+                    <svg aria-hidden="true" viewBox="0 0 100 100" className="absolute inset-0 h-full w-full -rotate-90">
+                      <circle className="assessment-score-track" cx="50" cy="50" r="42" fill="none" strokeWidth="8" />
+                      <circle
+                        className={`assessment-score-progress ${gradedResult.passed ? 'assessment-score-passed' : 'assessment-score-failed'}`}
+                        cx="50"
+                        cy="50"
+                        r="42"
+                        fill="none"
+                        strokeWidth="8"
+                        strokeLinecap="round"
+                        strokeDasharray={`${(2 * Math.PI * 42 * gradedResult.score) / 100} ${2 * Math.PI * 42}`}
+                      />
+                    </svg>
                     <div className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-white text-xl font-bold tabular-nums dark:bg-zinc-900">
-                      {gradedResult.score}%
+                      <AnimatedScore score={gradedResult.score} />%
                     </div>
                   </div>
                   <div>
@@ -580,7 +630,7 @@ export function TopicAssessmentPage() {
                 ))}
               </div>
 
-              <div className="p-5">
+              <div key={resultTab} className="assessment-result-panel p-5">
                 {resultTab === 'overview' && (
                   <div className="space-y-5">
                     <div>
@@ -619,13 +669,17 @@ export function TopicAssessmentPage() {
                         </div>
                         <div className="space-y-3">
                           {filteredResults.map((item, index) => (
-                            <article key={item.questionId} className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+                            <article
+                              key={item.questionId}
+                              className="assessment-review-item rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
+                              style={{ animationDelay: `${Math.min(index, 7) * 45}ms` }}
+                            >
                               <div className="flex items-start justify-between gap-3">
                                 <p className="text-sm font-semibold text-zinc-950 dark:text-white">{index + 1}. {item.prompt}</p>
                                 {item.isCorrect ? (
-                                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="h-4 w-4" /> Correct</span>
+                                  <span className="assessment-review-indicator assessment-review-correct inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="h-4 w-4" /> Correct</span>
                                 ) : (
-                                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400"><XCircle className="h-4 w-4" /> Incorrect</span>
+                                  <span className="assessment-review-indicator assessment-review-incorrect inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400"><XCircle className="h-4 w-4" /> Incorrect</span>
                                 )}
                               </div>
                               <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">
@@ -653,8 +707,12 @@ export function TopicAssessmentPage() {
                       <div>
                         <h2 className="mb-3 text-sm font-bold">Concepts to revise</h2>
                         <ul className="space-y-2">
-                          {gradedResult.weakConcepts.map((concept) => (
-                            <li key={concept} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                          {gradedResult.weakConcepts.map((concept, index) => (
+                            <li
+                              key={concept}
+                              className="assessment-suggestion-enter rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+                              style={{ animationDelay: `${Math.min(index, 7) * 45}ms` }}
+                            >
                               {concept}
                             </li>
                           ))}
@@ -672,8 +730,12 @@ export function TopicAssessmentPage() {
                         {loadingFeedbackRes ? (
                           <p className="flex items-center gap-2 text-xs text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading recommendations...</p>
                         ) : (
-                          feedbackResources.map((resource) => (
-                            <div key={resource.id} className="flex items-center justify-between gap-3 border-b border-zinc-100 py-3 last:border-0 dark:border-zinc-800">
+                          feedbackResources.map((resource, index) => (
+                            <div
+                              key={resource.id}
+                              className="assessment-suggestion-enter flex items-center justify-between gap-3 border-b border-zinc-100 py-3 last:border-0 dark:border-zinc-800"
+                              style={{ animationDelay: `${Math.min(index, 7) * 45}ms` }}
+                            >
                               <div>
                                 <p className="text-sm font-semibold">{resource.title}</p>
                                 <p className="text-xs text-zinc-500">{resource.description}</p>
@@ -733,47 +795,49 @@ export function TopicAssessmentPage() {
             </div>
           )}
           <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-            <header className="border-b border-zinc-200 px-5 py-4 sm:px-6 dark:border-zinc-800">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-indigo-700 dark:text-indigo-300">
-                  Question {currentQuestionIndex + 1} of {questions.length}
-                </p>
-                {currentQuestion.questionType && (
-                  <span className="text-xs text-zinc-500 dark:text-zinc-400">{currentQuestion.questionType}</span>
+            <div key={currentQuestion.id} className="assessment-question-content">
+              <header className="border-b border-zinc-200 px-5 py-4 sm:px-6 dark:border-zinc-800">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-indigo-700 dark:text-indigo-300">
+                    Question {currentQuestionIndex + 1} of {questions.length}
+                  </p>
+                  {currentQuestion.questionType && (
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">{currentQuestion.questionType}</span>
+                  )}
+                </div>
+              </header>
+              <div className="p-5 sm:p-6">
+                <h1 className="max-w-[900px] text-[20px] font-semibold leading-8 text-zinc-950 dark:text-white sm:text-[22px]">
+                  {currentQuestion.prompt}
+                </h1>
+                {currentQuestion.conceptTag && (
+                  <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{currentQuestion.conceptTag}</p>
                 )}
+                <fieldset className="mt-5 space-y-2.5" aria-label={`Answers for question ${currentQuestionIndex + 1}`}>
+                  {currentQuestion.options.map((option, optionIndex) => {
+                    const selected = answers[currentQuestion.id] === optionIndex;
+                    return (
+                      <label
+                        key={optionIndex}
+                        className={`assessment-answer-option flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors ${
+                          selected
+                            ? 'assessment-answer-selected border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/40'
+                            : 'border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name={currentQuestion.id}
+                          checked={selected}
+                          onChange={() => saveAnswer(currentQuestion.id, optionIndex)}
+                          className="mt-1 h-4 w-4 accent-indigo-600"
+                        />
+                        <span className="min-w-0 break-words text-[15px] leading-6 text-zinc-800 dark:text-zinc-200 sm:text-[16px]">{option}</span>
+                      </label>
+                    );
+                  })}
+                </fieldset>
               </div>
-            </header>
-            <div className="p-5 sm:p-6">
-              <h1 className="max-w-[900px] text-[20px] font-semibold leading-8 text-zinc-950 dark:text-white sm:text-[22px]">
-                {currentQuestion.prompt}
-              </h1>
-              {currentQuestion.conceptTag && (
-                <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{currentQuestion.conceptTag}</p>
-              )}
-              <fieldset className="mt-5 space-y-2.5" aria-label={`Answers for question ${currentQuestionIndex + 1}`}>
-                {currentQuestion.options.map((option, optionIndex) => {
-                  const selected = answers[currentQuestion.id] === optionIndex;
-                  return (
-                    <label
-                      key={optionIndex}
-                      className={`flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors ${
-                        selected
-                          ? 'border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/40'
-                          : 'border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name={currentQuestion.id}
-                        checked={selected}
-                        onChange={() => saveAnswer(currentQuestion.id, optionIndex)}
-                        className="mt-1 h-4 w-4 accent-indigo-600"
-                      />
-                      <span className="min-w-0 break-words text-[15px] leading-6 text-zinc-800 dark:text-zinc-200 sm:text-[16px]">{option}</span>
-                    </label>
-                  );
-                })}
-              </fieldset>
             </div>
             <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 px-5 py-4 sm:px-6 dark:border-zinc-800">
               <button
@@ -884,6 +948,14 @@ export function TopicAssessmentPage() {
                 {generating ? 'Generating Questions...' : 'Start Assessment'}
               </button>
             </div>
+            {generating && (
+              <div role="status" className="assessment-generation-state mx-auto mt-5 max-w-md text-left">
+                <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
+                  Preparing your questions...
+                </p>
+                <LoadingSkeleton rows={2} />
+              </div>
+            )}
           </section>
         </div>
       )}

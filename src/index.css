@@ -243,6 +243,136 @@
     transition: width 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 
+  .assessment-question-content {
+    animation: assessment-question-enter 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .assessment-answer-option {
+    transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease,
+      box-shadow 160ms ease;
+  }
+
+  .assessment-answer-option:hover {
+    transform: translateY(-1px);
+  }
+
+  .assessment-answer-selected {
+    animation: assessment-answer-select 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    box-shadow: 0 0 0 2px rgb(99 102 241 / 0.1);
+  }
+
+  .assessment-results-enter,
+  .assessment-result-panel {
+    animation: assessment-result-enter 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .assessment-result-summary {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+
+  .assessment-result-content {
+    position: relative;
+    z-index: 1;
+  }
+
+  .assessment-score-track {
+    stroke: rgb(113 113 122 / 0.2);
+  }
+
+  .assessment-score-progress {
+    transform-origin: center;
+    animation: assessment-score-ring 760ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .assessment-score-passed {
+    stroke: #059669;
+  }
+
+  .assessment-score-failed {
+    stroke: #d97706;
+  }
+
+  .assessment-review-item,
+  .assessment-suggestion-enter {
+    animation: assessment-result-enter 320ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+
+  .assessment-review-correct {
+    animation: assessment-correct-indicator 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .assessment-review-incorrect {
+    animation: assessment-incorrect-indicator 300ms ease-out both;
+  }
+
+  .assessment-confetti {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .assessment-confetti-piece {
+    --confetti-x: 0px;
+    --confetti-y: 70px;
+    --confetti-rotate: 120deg;
+    position: absolute;
+    top: 16%;
+    width: 5px;
+    height: 8px;
+    border-radius: 1px;
+    opacity: 0;
+    background: #10b981;
+    animation: assessment-confetti-burst 900ms cubic-bezier(0.16, 0.7, 0.3, 1) both;
+  }
+
+  .assessment-confetti-piece:nth-child(3n) {
+    background: #6366f1;
+  }
+
+  .assessment-confetti-piece:nth-child(3n + 1) {
+    background: #f59e0b;
+  }
+
+  .assessment-confetti-direction-0 {
+    --confetti-x: -45px;
+    --confetti-y: 70px;
+    --confetti-rotate: 120deg;
+  }
+
+  .assessment-confetti-direction-1 {
+    --confetti-x: 35px;
+    --confetti-y: 85px;
+    --confetti-rotate: -130deg;
+  }
+
+  .assessment-confetti-direction-2 {
+    --confetti-x: -22px;
+    --confetti-y: 55px;
+    --confetti-rotate: 200deg;
+  }
+
+  .assessment-confetti-direction-3 {
+    --confetti-x: 60px;
+    --confetti-y: 68px;
+    --confetti-rotate: -180deg;
+  }
+
+  .assessment-confetti-direction-4 {
+    --confetti-x: -56px;
+    --confetti-y: 88px;
+    --confetti-rotate: 160deg;
+  }
+
+  .assessment-confetti-direction-5 {
+    --confetti-x: 20px;
+    --confetti-y: 90px;
+    --confetti-rotate: -210deg;
+  }
+
   .lesson-transition {
     animation: lesson-transition-enter 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
@@ -490,83 +620,176 @@
       transform: translateY(8px);
     }
 
-    @keyframes lesson-transition-enter {
-      from {
-        opacity: 0;
-        transform: translateY(5px);
-      }
-
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
+    to {
+      opacity: 1;
+      transform: translateY(0);
     }
+  }
 
-    @keyframes lesson-section-reveal {
-      from {
-        opacity: 0;
-        transform: translateY(8px);
-      }
-
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
-    }
-
-    @keyframes lesson-completion-check {
-      0% {
-        opacity: 0.4;
-        transform: scale(0.65);
-      }
-
-      72% {
-        opacity: 1;
-        transform: scale(1.16);
-      }
-
-      100% {
-        opacity: 1;
-        transform: scale(1);
-      }
-    }
-
-    @keyframes lesson-copy-success {
-      0%,
-      100% {
-        box-shadow: 0 0 0 0 transparent;
-      }
-
-      40% {
-        box-shadow: 0 0 0 3px rgb(52 211 153 / 0.24);
-      }
-    }
-
-    @keyframes learning-panel-enter {
-      from {
-        opacity: 0;
-        transform: translateX(10px);
-      }
-
-      to {
-        opacity: 1;
-        transform: translateX(0);
-      }
-    }
-
-    @keyframes learning-backdrop-enter {
-      from {
-        background-color: rgb(15 23 42 / 0);
-      }
-
-      to {
-        background-color: rgb(15 23 42 / 0.35);
-      }
+  @keyframes assessment-question-enter {
+    from {
+      opacity: 0.72;
+      transform: translateY(5px);
     }
 
     to {
       opacity: 1;
       transform: translateY(0);
+    }
+  }
+
+  @keyframes assessment-answer-select {
+    0% {
+      transform: scale(0.995);
+    }
+
+    65% {
+      transform: scale(1.005);
+    }
+
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  @keyframes assessment-result-enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes assessment-score-ring {
+    from {
+      stroke-dashoffset: 263.89;
+    }
+
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes assessment-correct-indicator {
+    0% {
+      opacity: 0.4;
+      transform: scale(0.8);
+    }
+
+    75% {
+      opacity: 1;
+      transform: scale(1.08);
+    }
+
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes assessment-incorrect-indicator {
+    from {
+      opacity: 0.55;
+      transform: translateX(2px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes assessment-confetti-burst {
+    0% {
+      opacity: 0;
+      transform: translate(0, 0) rotate(0) scale(0.5);
+    }
+
+    18% {
+      opacity: 0.9;
+    }
+
+    100% {
+      opacity: 0;
+      transform: translate(var(--confetti-x), var(--confetti-y)) rotate(var(--confetti-rotate)) scale(0.75);
+    }
+  }
+
+  @keyframes lesson-transition-enter {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes lesson-section-reveal {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes lesson-completion-check {
+    0% {
+      opacity: 0.4;
+      transform: scale(0.65);
+    }
+
+    72% {
+      opacity: 1;
+      transform: scale(1.16);
+    }
+
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes lesson-copy-success {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+
+    40% {
+      box-shadow: 0 0 0 3px rgb(52 211 153 / 0.24);
+    }
+  }
+
+  @keyframes learning-panel-enter {
+    from {
+      opacity: 0;
+      transform: translateX(10px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes learning-backdrop-enter {
+    from {
+      background-color: rgb(15 23 42 / 0);
+    }
+
+    to {
+      background-color: rgb(15 23 42 / 0.35);
     }
   }
 
