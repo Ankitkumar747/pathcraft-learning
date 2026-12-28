@@ -897,7 +897,7 @@ export function StudentDashboardPage() {
                 <LoadingSkeleton rows={4} />
               </div>
             ) : (
-              <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 xl:grid-cols-12 xl:grid-rows-[auto_minmax(11rem,0.82fr)_minmax(16rem,1.18fr)]">
+              <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 xl:grid-cols-12 xl:grid-rows-[auto_max-content_minmax(16rem,1fr)]">
                 <section
                   aria-label="Overview statistics"
                   className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:col-span-12"
@@ -955,9 +955,9 @@ export function StudentDashboardPage() {
                   })}
                 </section>
 
-                <div className="grid min-h-[11rem] grid-cols-1 gap-3 xl:col-span-12 xl:min-h-0 xl:grid-cols-12">
+                <div className="grid min-h-[11rem] grid-cols-1 items-stretch gap-3 xl:col-span-12 xl:grid-cols-12">
                   <section
-                    className="dashboard-card dashboard-stagger flex min-h-[11rem] flex-col gap-4 rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 to-white p-4 dark:border-blue-900/70 dark:from-blue-950/40 dark:to-zinc-900 sm:p-5 xl:col-span-8 xl:min-h-0"
+                    className="dashboard-card dashboard-stagger flex min-h-[11rem] flex-col gap-4 rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 to-white p-4 dark:border-blue-900/70 dark:from-blue-950/40 dark:to-zinc-900 sm:p-5 xl:col-span-8"
                     style={{ animationDelay: '240ms' }}
                   >
                     {todaySessions.length > 0 ? (
@@ -1139,7 +1139,7 @@ export function StudentDashboardPage() {
 
                   <section
                     aria-labelledby="weekly-activity-title"
-                    className="dashboard-card dashboard-stagger flex min-h-[11rem] flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-5 xl:col-span-4 xl:min-h-0"
+                    className="dashboard-card dashboard-stagger flex min-h-[11rem] flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-5 xl:col-span-4"
                     style={{ animationDelay: '295ms' }}
                   >
                     <div className="flex items-center justify-between gap-2">
