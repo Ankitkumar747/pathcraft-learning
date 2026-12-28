@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   Calendar,
   Clock,
@@ -27,14 +27,27 @@ import { useAuth } from '../context/AuthContext';
 import {
   getStudyPlannerData,
   saveStudyPlannerData,
-  saveStudyPlannerSessions,
 } from '../services/firestoreService';
 import { getUserRoadmaps, getAllUserTopics } from '../services/firestoreService';
 import type { Roadmap, Topic, StudyPlannerData, StudySession, StudyPlannerPreferences } from '../types/models';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { formatTime, parseTime, addMinutes, getDayName, getShortDayName, getWeekStartDate, formatDateKey } from '../utils/studyPlanner';
-import { generateWeeklyTimetable, getSessionsForDay, getDayStats, updateSessionStatus, rescheduleSession, deleteSession, mergeGeneratedSessions } from '../utils/studyPlanner';
+import {
+  addMinutes,
+  formatDateKey,
+  generateWeeklyTimetable,
+  getSessionsForDay,
+  getStudyPlannerWeek,
+  getStudyTimeSlots,
+  getWeekStartDate,
+  mergeGeneratedSessions,
+  normalizeStudyPlannerSessions,
+  parseDateKey,
+  parseTime,
+  rescheduleSession,
+  deleteSession,
+  updateSessionStatus,
+} from '../utils/studyPlanner';
 
 const DAYS = [
   { index: 1, name: 'Monday', short: 'Mon' },
@@ -53,11 +66,25 @@ const DEFAULT_PREFERENCES: StudyPlannerPreferences = {
   sessionDuration: 60,
   roadmapPriorities: {},
   breakDuration: 15,
-  startDate: new Date().toISOString().split('T')[0],
+  startDate: formatDateKey(new Date()),
   selectedRoadmaps: [],
   timeSlotStarts: ['09:00', '14:00'],
   timeSlotEnds: ['12:00', '17:00'],
 };
+
+function getDefaultPlannerPreferences(roadmaps: Roadmap[]): StudyPlannerPreferences {
+  const priorityOrder = [...roadmaps].sort(
+    (left, right) => (left.progressPercent ?? 0) - (right.progressPercent ?? 0)
+  );
+  return {
+    ...DEFAULT_PREFERENCES,
+    selectedRoadmaps: priorityOrder
+      .filter((roadmap) => (roadmap.completedTopics ?? 0) < (roadmap.totalTopics ?? 0))
+      .slice(0, 3)
+      .map((roadmap) => roadmap.id),
+    roadmapPriorities: Object.fromEntries(priorityOrder.map((roadmap, index) => [roadmap.id, index + 1])),
+  };
+}
 
 function SessionCard({
   session,
@@ -233,7 +260,6 @@ function AgendaPanel({
 
 export function StudyPlannerPage() {
   const { user } = useAuth();
-  const navigate = useNavigate();
 
   const [roadmaps, setRoadmaps] = useState<Roadmap[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -248,13 +274,14 @@ export function StudyPlannerPage() {
   const [rescheduleTime, setRescheduleTime] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [timeSlotError, setTimeSlotError] = useState<string | null>(null);
 
   const weekStart = useMemo(() => {
-    const base = getWeekStartDate(new Date(plannerData?.preferences?.startDate ?? new Date()));
+    const base = getWeekStartDate(new Date());
     base.setDate(base.getDate() + weekOffset * 7);
     return base;
-  }, [weekOffset, plannerData?.preferences?.startDate]);
+  }, [weekOffset]);
 
   useEffect(() => {
     if (!user) return;
@@ -271,36 +298,72 @@ export function StudyPlannerPage() {
         if (cancelled) return;
         setRoadmaps(loadedRoadmaps);
         setTopics(loadedTopics);
+        const defaultPreferences = getDefaultPlannerPreferences(loadedRoadmaps);
         if (loadedPlanner) {
-          const savedPreferences = loadedPlanner.preferences;
+          const savedPreferences = loadedPlanner.preferences ?? DEFAULT_PREFERENCES;
+          const savedStarts = savedPreferences.timeSlotStarts ?? [];
+          const savedEnds = savedPreferences.timeSlotEnds ?? [];
+          const legacyWindows = (savedPreferences.preferredTimeSlots ?? [])
+            .map((slot) => slot.split('-', 2) as [string, string])
+            .filter(([start, end]) => Boolean(start && end));
+          const hasSavedTimeSlots = savedStarts.length > 0 && savedStarts.length === savedEnds.length;
+          const timeSlotStarts = hasSavedTimeSlots
+            ? savedStarts
+            : legacyWindows.length > 0
+              ? legacyWindows.map(([start]) => start)
+              : defaultPreferences.timeSlotStarts;
+          const timeSlotEnds = hasSavedTimeSlots
+            ? savedEnds
+            : legacyWindows.length > 0
+              ? legacyWindows.map(([, end]) => end)
+              : defaultPreferences.timeSlotEnds;
+          const roadmapIds = new Set(loadedRoadmaps.map((roadmap) => roadmap.id));
+          const savedRoadmaps = (savedPreferences.selectedRoadmaps ?? [])
+            .filter((roadmapId) => roadmapIds.has(roadmapId));
+          const selectedRoadmaps = savedRoadmaps.length > 0
+            ? savedRoadmaps
+            : defaultPreferences.selectedRoadmaps;
           const normalizedPreferences: StudyPlannerPreferences = {
-            ...DEFAULT_PREFERENCES,
+            ...defaultPreferences,
             ...savedPreferences,
             availableDays: savedPreferences?.availableDays?.length
               ? savedPreferences.availableDays
-              : DEFAULT_PREFERENCES.availableDays,
-            timeSlotStarts: savedPreferences?.timeSlotStarts?.length
-              ? savedPreferences.timeSlotStarts
-              : DEFAULT_PREFERENCES.timeSlotStarts,
-            timeSlotEnds: savedPreferences?.timeSlotEnds?.length
-              ? savedPreferences.timeSlotEnds
-              : DEFAULT_PREFERENCES.timeSlotEnds,
-            selectedRoadmaps: savedPreferences?.selectedRoadmaps?.length
-              ? savedPreferences.selectedRoadmaps
-              : loadedRoadmaps
-                  .filter((roadmap) => (roadmap.completedTopics ?? 0) < (roadmap.totalTopics ?? 0))
-                  .slice(0, 3)
-                  .map((roadmap) => roadmap.id),
-            roadmapPriorities: savedPreferences?.roadmapPriorities
-              ? savedPreferences.roadmapPriorities
-              : Object.fromEntries(
-                  loadedRoadmaps
-                    .sort((left, right) => (left.progressPercent ?? 0) - (right.progressPercent ?? 0))
-                    .map((roadmap, index) => [roadmap.id, index + 1])
-                ),
+              : defaultPreferences.availableDays,
+            timeSlotStarts,
+            timeSlotEnds,
+            preferredTimeSlots: timeSlotStarts.map((start, index) => `${start}-${timeSlotEnds[index]}`),
+            selectedRoadmaps,
+            roadmapPriorities: {
+              ...defaultPreferences.roadmapPriorities,
+              ...(savedPreferences.roadmapPriorities ?? {}),
+            },
           };
-          setPlannerData({ ...loadedPlanner, preferences: normalizedPreferences });
+          const legacyWeekStartDate = loadedPlanner.weekStartDate
+            || savedPreferences.startDate
+            || formatDateKey(getWeekStartDate(new Date()));
+          const normalizedWeekStartDate = formatDateKey(
+            getWeekStartDate(parseDateKey(legacyWeekStartDate))
+          );
+          const normalizedPlanner: StudyPlannerData = {
+            ...loadedPlanner,
+            preferences: normalizedPreferences,
+            sessions: normalizeStudyPlannerSessions(loadedPlanner.sessions ?? [], normalizedWeekStartDate),
+            weekStartDate: normalizedWeekStartDate,
+          };
+          setPlannerData(normalizedPlanner);
           setEditPreferences(normalizedPreferences);
+        } else {
+          const now = new Date().toISOString();
+          const initialPlanner: StudyPlannerData = {
+            userId: user.uid,
+            preferences: defaultPreferences,
+            sessions: [],
+            weekStartDate: formatDateKey(getWeekStartDate(new Date())),
+            createdAt: now,
+            updatedAt: now,
+          };
+          setPlannerData(initialPlanner);
+          setEditPreferences(defaultPreferences);
         }
       } catch (err) {
         if (!cancelled) setError('Failed to load study planner data.');
@@ -313,53 +376,41 @@ export function StudyPlannerPage() {
     return () => { cancelled = true; };
   }, [user?.uid]);
 
-  const week = useMemo(() => {
-    if (!plannerData || roadmaps.length === 0 || topics.length === 0) return null;
-    return generateWeeklyTimetable(plannerData.preferences, roadmaps, topics, weekStart);
-  }, [plannerData, roadmaps, topics, weekStart]);
-
   const preferences = plannerData?.preferences ?? DEFAULT_PREFERENCES;
 
+  const week = useMemo(
+    () => plannerData ? getStudyPlannerWeek(plannerData.sessions ?? [], weekStart) : null,
+    [plannerData, weekStart]
+  );
+
   const timeSlots = useMemo(() => {
-    const slots: string[] = [];
-    // Use the new timeSlotStarts and timeSlotEnds from editPreferences
-    const starts = editPreferences.timeSlotStarts;
-    const ends = editPreferences.timeSlotEnds;
-    for (let i = 0; i < starts.length && i < ends.length; i++) {
-      const start = starts[i];
-      const end = ends[i];
-      if (!start || !end) continue;
-      const startMin = parseTime(start) * 60;
-      const endMin = parseTime(end) * 60;
-      const duration = endMin - startMin;
-      if (duration <= 0) continue;
-      const numSessions = Math.floor(duration / (editPreferences.sessionDuration + editPreferences.breakDuration));
-      let current = startMin;
-      for (let j = 0; j < numSessions; j++) {
-        const sessionStart = current;
-        const sessionEnd = sessionStart + editPreferences.sessionDuration;
-        slots.push(
-          `${formatTime(sessionStart / 60)}-${formatTime(sessionEnd / 60)}`
-        );
-        current = sessionEnd + editPreferences.breakDuration;
+    return getStudyTimeSlots(preferences);
+  }, [preferences]);
+
+  const timetableSlots = useMemo(() => {
+    const slotsByStart = new Map(timeSlots.map((slot) => [slot.slice(0, 5), slot]));
+    Object.values(week?.sessionsByDay ?? {}).flat().forEach((session) => {
+      if (!slotsByStart.has(session.startTime)) {
+        slotsByStart.set(session.startTime, `${session.startTime}-${session.endTime}`);
       }
-    }
-    return slots;
-  }, [editPreferences.timeSlotStarts, editPreferences.timeSlotEnds, editPreferences.sessionDuration, editPreferences.breakDuration]);
+    });
+    return Array.from(slotsByStart.values())
+      .sort((left, right) => left.slice(0, 5).localeCompare(right.slice(0, 5)));
+  }, [timeSlots, week]);
 
   // Helper: Calculate weekly hours
   const calculateWeeklyHours = (prefs: StudyPlannerPreferences): number => {
     let totalMinutes = 0;
-    for (let i = 0; i < editPreferences.timeSlotStarts.length && i < editPreferences.timeSlotEnds.length; i++) {
-      const start = editPreferences.timeSlotStarts[i];
-      const end = editPreferences.timeSlotEnds[i];
+    for (let i = 0; i < prefs.timeSlotStarts.length && i < prefs.timeSlotEnds.length; i++) {
+      const start = prefs.timeSlotStarts[i];
+      const end = prefs.timeSlotEnds[i];
       if (!start || !end) continue;
       const startMin = parseTime(start) * 60;
       const endMin = parseTime(end) * 60;
       const duration = endMin - startMin;
       if (duration > 0) totalMinutes += duration;
     }
-    const totalHours = (totalMinutes / 60) * editPreferences.availableDays.length;
+    const totalHours = (totalMinutes / 60) * prefs.availableDays.length;
     return Math.round(totalHours * 10) / 10;
   };
 
@@ -493,48 +544,81 @@ export function StudyPlannerPage() {
     );
   };
 
-  const handleSavePreferences = async () => {
-    if (!user || !plannerData) return;
+  const persistPlannerUpdate = async (
+    updated: StudyPlannerData,
+    failureMessage: string
+  ): Promise<boolean> => {
+    if (!user) return false;
     setSaving(true);
+    setActionError(null);
     try {
-      const updated = { ...plannerData, preferences: editPreferences };
-      setPlannerData(updated);
       await saveStudyPlannerData(user.uid, updated);
-      setShowPreferences(false);
-    } catch (err) {
-      setError('Failed to save preferences.');
+      setPlannerData(updated);
+      return true;
+    } catch {
+      setActionError(failureMessage);
+      return false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSavePreferences = async () => {
+    if (!user || !plannerData || !isValid(editPreferences)) return;
+    const updatedPreferences = {
+      ...editPreferences,
+      preferredTimeSlots: editPreferences.timeSlotStarts.map(
+        (start, index) => `${start}-${editPreferences.timeSlotEnds[index]}`
+      ),
+    };
+    const generatedWeek = generateWeeklyTimetable(updatedPreferences, roadmaps, topics, weekStart);
+    const generatedSessions = Object.values(generatedWeek.sessionsByDay).flat();
+    const sessions = mergeGeneratedSessions(
+      plannerData.sessions ?? [],
+      generatedSessions,
+      weekStart
+    );
+    const updated: StudyPlannerData = {
+      ...plannerData,
+      preferences: updatedPreferences,
+      sessions,
+      weekStartDate: formatDateKey(weekStart),
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (await persistPlannerUpdate(updated, 'Failed to save preferences and generate the plan.')) {
+      setEditPreferences(updatedPreferences);
+      setShowPreferences(false);
     }
   };
 
   const handleGenerateSessions = async () => {
-    if (!user || !plannerData || !week) return;
-    setSaving(true);
-    try {
-      const generatedSessions = Object.values(week.sessionsByDay).flat();
-      const mergedSessions = mergeGeneratedSessions(plannerData.sessions || [], generatedSessions);
-      await saveStudyPlannerSessions(user.uid, mergedSessions);
-      const updated = { ...plannerData, sessions: mergedSessions };
-      setPlannerData(updated);
-    } catch (err) {
-      setError('Failed to generate sessions.');
-    } finally {
-      setSaving(false);
-    }
+    if (!user || !plannerData) return;
+    const generatedWeek = generateWeeklyTimetable(preferences, roadmaps, topics, weekStart);
+    const generatedSessions = Object.values(generatedWeek.sessionsByDay).flat();
+    const sessions = mergeGeneratedSessions(
+      plannerData.sessions ?? [],
+      generatedSessions,
+      weekStart
+    );
+    await persistPlannerUpdate(
+      {
+        ...plannerData,
+        sessions,
+        weekStartDate: formatDateKey(weekStart),
+        updatedAt: new Date().toISOString(),
+      },
+      'Failed to generate sessions.'
+    );
   };
 
-  const handleComplete = (sessionId: string) => {
-    if (!week || !user) return;
-    const allSessions = Object.values(week.sessionsByDay).flat();
-    const updated = updateSessionStatus(allSessions, sessionId, 'completed');
-    const newWeek = { ...week, sessionsByDay: {} as Record<number, StudySession[]> };
-    for (const s of updated) {
-      if (!newWeek.sessionsByDay[s.dayOfWeek]) newWeek.sessionsByDay[s.dayOfWeek] = [];
-      newWeek.sessionsByDay[s.dayOfWeek].push(s);
-    }
-    setPlannerData((prev) => prev ? { ...prev, sessions: updated } : null);
-    if (user) saveStudyPlannerSessions(user.uid, updated);
+  const handleComplete = async (sessionId: string) => {
+    if (!plannerData) return;
+    const sessions = updateSessionStatus(plannerData.sessions ?? [], sessionId, 'completed');
+    await persistPlannerUpdate(
+      { ...plannerData, sessions, updatedAt: new Date().toISOString() },
+      'Failed to save session completion.'
+    );
   };
 
   const handleReschedule = (sessionId: string) => {
@@ -544,37 +628,39 @@ export function StudyPlannerPage() {
     if (session) {
       setReschedulingSession(session);
       setRescheduleDay(session.dayOfWeek);
-      setRescheduleTime(session.startTime);
+      setRescheduleTime(`${session.startTime}-${session.endTime}`);
     }
   };
 
-  const handleConfirmReschedule = () => {
-    if (!week || !user || !reschedulingSession || !rescheduleTime) return;
-    const allSessions = Object.values(week.sessionsByDay).flat();
+  const handleConfirmReschedule = async () => {
+    if (!plannerData || !user || !reschedulingSession || !rescheduleTime) return;
     const [newStart, newEnd] = rescheduleTime.split('-');
-    const updated = rescheduleSession(allSessions, reschedulingSession.id, rescheduleDay, newStart, newEnd);
-    const newWeek = { ...week, sessionsByDay: {} as Record<number, StudySession[]> };
-    for (const s of updated) {
-      if (!newWeek.sessionsByDay[s.dayOfWeek]) newWeek.sessionsByDay[s.dayOfWeek] = [];
-      newWeek.sessionsByDay[s.dayOfWeek].push(s);
+    if (!newStart || !newEnd) return;
+    const sessions = rescheduleSession(
+      plannerData.sessions ?? [],
+      reschedulingSession.id,
+      rescheduleDay,
+      newStart,
+      newEnd,
+      weekStart
+    );
+    if (await persistPlannerUpdate(
+      { ...plannerData, sessions, updatedAt: new Date().toISOString() },
+      'Failed to save the rescheduled session.'
+    )) {
+      setReschedulingSession(null);
     }
-    setPlannerData((prev) => prev ? { ...prev, sessions: updated } : null);
-    if (user) saveStudyPlannerSessions(user.uid, updated);
-    setReschedulingSession(null);
   };
 
-  const handleDelete = (sessionId: string) => {
-    if (!week || !user) return;
-    const allSessions = Object.values(week.sessionsByDay).flat();
-    const updated = deleteSession(allSessions, sessionId);
-    const newWeek = { ...week, sessionsByDay: {} as Record<number, StudySession[]> };
-    for (const s of updated) {
-      if (!newWeek.sessionsByDay[s.dayOfWeek]) newWeek.sessionsByDay[s.dayOfWeek] = [];
-      newWeek.sessionsByDay[s.dayOfWeek].push(s);
+  const handleDelete = async (sessionId: string) => {
+    if (!user || !plannerData) return;
+    const sessions = deleteSession(plannerData.sessions ?? [], sessionId);
+    if (await persistPlannerUpdate(
+      { ...plannerData, sessions, updatedAt: new Date().toISOString() },
+      'Failed to delete the session.'
+    )) {
+      setDeleteTarget(null);
     }
-    setPlannerData((prev) => prev ? { ...prev, sessions: updated } : null);
-    if (user) saveStudyPlannerSessions(user.uid, updated);
-    setDeleteTarget(null);
   };
 
   const todayIndex = new Date().getDay();
@@ -586,7 +672,11 @@ export function StudyPlannerPage() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowPreferences(true)}
+            onClick={() => {
+              setEditPreferences(preferences);
+              setActionError(null);
+              setShowPreferences(true);
+            }}
             className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800 sm:text-sm"
           >
             <Settings className="h-4 w-4" aria-hidden="true" />
@@ -604,6 +694,11 @@ export function StudyPlannerPage() {
         </div>
       }
     >
+      {actionError && (
+        <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
+          {actionError}
+        </div>
+      )}
       {loading ? (
         <LoadingSkeleton rows={5} />
       ) : error ? (
@@ -653,7 +748,7 @@ export function StudyPlannerPage() {
                   This week
                 </button>
               )}
-              <button onClick={() => void handleGenerateSessions()} disabled={saving} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
+              <button onClick={() => void handleGenerateSessions()} disabled={saving || !plannerData} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
                 <RotateCcw className="h-3.5 w-3.5" /> Auto Generate
               </button>
             </div>
@@ -676,8 +771,8 @@ export function StudyPlannerPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {timeSlots.length > 0 ? (
-                      timeSlots.map((slot, slotIdx) => (
+                    {timetableSlots.length > 0 ? (
+                      timetableSlots.map((slot) => (
                         <tr key={slot} className="border-b border-zinc-100 dark:border-zinc-800">
                           <td className="w-24 sticky left-0 z-10 p-2 text-xs text-zinc-500 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-sm whitespace-nowrap">{slot}</td>
                           {DAYS.map((day) => (
@@ -745,7 +840,7 @@ export function StudyPlannerPage() {
         cancelLabel="Cancel"
         destructive
         onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => deleteTarget && handleDelete(deleteTarget)}
+        onConfirm={() => { if (deleteTarget) void handleDelete(deleteTarget); }}
       />
 
       {showPreferences && (
@@ -1018,14 +1113,14 @@ export function StudyPlannerPage() {
                 <input
                   type="time"
                   value={rescheduleTime.split('-')[0]}
-                  onChange={(e) => setRescheduleTime(`${e.target.value}-${addMinutes(e.target.value, editPreferences.sessionDuration)}`)}
+                  onChange={(e) => setRescheduleTime(`${e.target.value}-${addMinutes(e.target.value, reschedulingSession.duration)}`)}
                   className="w-full rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 />
               </div>
             </div>
             <div className="flex justify-end gap-2">
               <button onClick={() => { setReschedulingSession(null); setRescheduleTime(''); }} className="rounded-lg border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800">Cancel</button>
-              <button onClick={handleConfirmReschedule} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Save</button>
+              <button onClick={() => void handleConfirmReschedule()} disabled={saving} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">Save</button>
             </div>
           </div>
         </div>

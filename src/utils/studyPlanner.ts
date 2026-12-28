@@ -50,8 +50,14 @@ export function getWeekEndDate(weekStart: Date): Date {
   return d;
 }
 
+export function parseDateKey(dateKey: string): Date {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  if (!year || !month || !day) return new Date(dateKey);
+  return new Date(year, month - 1, day);
+}
+
 export function formatDateKey(date: Date): string {
-  return date.toISOString().split('T')[0];
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 export function getWeekDates(weekStart: Date): Date[] {
@@ -62,22 +68,26 @@ export function getWeekDates(weekStart: Date): Date[] {
   });
 }
 
-function getAvailableTimeSlots(preferences: StudyPlannerPreferences): string[] {
+export function getStudyTimeSlots(preferences: StudyPlannerPreferences): string[] {
   const slots: string[] = [];
-  for (const slot of preferences.preferredTimeSlots) {
-    const [start, end] = slot.split('-');
+  const configuredWindows = preferences.timeSlotStarts?.length === preferences.timeSlotEnds?.length
+    ? preferences.timeSlotStarts
+        .map((start, index) => [start, preferences.timeSlotEnds[index]] as const)
+        .filter(([start, end]) => Boolean(start && end))
+    : [];
+  const timeWindows = configuredWindows.length > 0
+    ? configuredWindows
+    : preferences.preferredTimeSlots.map((slot) => slot.split('-', 2) as [string, string]);
+
+  for (const [start, end] of timeWindows) {
     const startMin = parseTime(start) * 60;
     const endMin = parseTime(end) * 60;
     const duration = endMin - startMin;
-    const numSessions = Math.floor(duration / (preferences.sessionDuration + preferences.breakDuration));
-    let current = startMin;
-    for (let i = 0; i < numSessions; i++) {
-      const sessionStart = current;
-      const sessionEnd = sessionStart + preferences.sessionDuration;
-      slots.push(
-        `${formatTime(sessionStart / 60)}-${formatTime(sessionEnd / 60)}`
-      );
-      current = sessionEnd + preferences.breakDuration;
+    const interval = preferences.sessionDuration + preferences.breakDuration;
+    if (!Number.isFinite(startMin) || !Number.isFinite(endMin) || duration <= 0 || interval <= 0) continue;
+
+    for (let current = startMin; current + preferences.sessionDuration <= endMin; current += interval) {
+      slots.push(`${formatTime(current / 60)}-${formatTime((current + preferences.sessionDuration) / 60)}`);
     }
   }
   return slots;
@@ -113,7 +123,7 @@ export function generateWeeklyTimetable(
   const weekEnd = getWeekEndDate(weekStart);
   const weekDates = getWeekDates(weekStart);
 
-  const timeSlots = getAvailableTimeSlots(preferences);
+  const timeSlots = getStudyTimeSlots(preferences);
   if (timeSlots.length === 0) {
     return {
       weekStartDate: formatDateKey(weekStart),
@@ -134,8 +144,9 @@ export function generateWeeklyTimetable(
   }
 
   // Sort roadmaps by priority
+  const selectedRoadmapIds = new Set(preferences.selectedRoadmaps ?? []);
   const sortedRoadmaps = roadmaps
-    .filter((r) => roadmapTopics.has(r.id))
+    .filter((roadmap) => selectedRoadmapIds.has(roadmap.id) && roadmapTopics.has(roadmap.id))
     .sort((a, b) => {
       const pa = preferences.roadmapPriorities[a.id] ?? 999;
       const pb = preferences.roadmapPriorities[b.id] ?? 999;
@@ -145,60 +156,68 @@ export function generateWeeklyTimetable(
   const sessionsByDay: Record<number, StudySession[]> = {};
   const roadmapsCovered = new Set<string>();
   let totalMinutes = 0;
+  const completedTopicIds = getCompletedTopicIds(topics);
+  const topicIndexByRoadmap = new Map<string, number>();
+  const datesByDay = new Map(weekDates.map((date) => [date.getDay(), date]));
+  let roadmapIndex = 0;
 
   for (const dayIndex of preferences.availableDays) {
+    const sessionDate = datesByDay.get(dayIndex);
+    if (!sessionDate) continue;
     const daySessions: StudySession[] = [];
-    let slotIndex = 0;
+    const dateKey = formatDateKey(sessionDate);
 
-    // Distribute topics across roadmaps in priority order
-    let roadmapIndex = 0;
-    let topicIndexMap = new Map<string, number>();
+    for (const slot of timeSlots) {
+      let selectedRoadmap: Roadmap | undefined;
+      let selectedTopic: Topic | undefined;
+      let selectedRoadmapIndex = roadmapIndex;
 
-    while (slotIndex < timeSlots.length) {
-      const roadmap = sortedRoadmaps[roadmapIndex % sortedRoadmaps.length];
-      if (!roadmap) break;
+      for (let offset = 0; offset < sortedRoadmaps.length; offset++) {
+        const candidateIndex = (roadmapIndex + offset) % sortedRoadmaps.length;
+        const roadmap = sortedRoadmaps[candidateIndex];
+        const roadmapTopicList = roadmapTopics.get(roadmap.id) ?? [];
+        let topicIndex = topicIndexByRoadmap.get(roadmap.id) ?? 0;
 
-      const roadmapTopicList = roadmapTopics.get(roadmap.id)!;
-      const topicIdx = topicIndexMap.get(roadmap.id) ?? 0;
+        while (
+          topicIndex < roadmapTopicList.length &&
+          !isTopicUnlocked(roadmapTopicList[topicIndex], completedTopicIds, topics)
+        ) {
+          topicIndex++;
+        }
 
-      if (topicIdx >= roadmapTopicList.length) {
-        // No more topics for this roadmap, remove from rotation
-        sortedRoadmaps.splice(roadmapIndex % sortedRoadmaps.length, 1);
-        if (sortedRoadmaps.length === 0) break;
-        continue;
+        topicIndexByRoadmap.set(roadmap.id, topicIndex);
+        if (topicIndex < roadmapTopicList.length) {
+          selectedRoadmap = roadmap;
+          selectedTopic = roadmapTopicList[topicIndex];
+          selectedRoadmapIndex = candidateIndex;
+          break;
+        }
       }
 
-      const topic = roadmapTopicList[topicIdx];
-      const completedTopicIds = getCompletedTopicIds(topics);
+      if (!selectedRoadmap || !selectedTopic) break;
 
-      if (!isTopicUnlocked(topic, completedTopicIds, topics)) {
-        // Topic locked, try next topic in same roadmap
-        topicIndexMap.set(roadmap.id, topicIdx + 1);
-        continue;
-      }
-
-      const [startTime, endTime] = timeSlots[slotIndex].split('-');
+      const [startTime, endTime] = slot.split('-');
       const session: StudySession = {
-        id: `session_${roadmap.id}_${topic.id}_${weekStart.getTime()}_${slotIndex}`,
-        roadmapId: roadmap.id,
-        topicId: topic.id,
+        id: `session_${dateKey}_${selectedRoadmap.id}_${selectedTopic.id}_${startTime}`,
+        date: dateKey,
+        roadmapId: selectedRoadmap.id,
+        topicId: selectedTopic.id,
         dayOfWeek: dayIndex,
         startTime,
         endTime,
         duration: preferences.sessionDuration,
-        topicTitle: topic.title,
-        roadmapTitle: roadmap.title,
+        topicTitle: selectedTopic.title,
+        roadmapTitle: selectedRoadmap.title,
         status: 'scheduled',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
 
       daySessions.push(session);
-      roadmapsCovered.add(roadmap.id);
+      roadmapsCovered.add(selectedRoadmap.id);
       totalMinutes += preferences.sessionDuration;
-      slotIndex++;
-      topicIndexMap.set(roadmap.id, topicIdx + 1);
-      roadmapIndex++;
+      topicIndexByRoadmap.set(selectedRoadmap.id, (topicIndexByRoadmap.get(selectedRoadmap.id) ?? 0) + 1);
+      roadmapIndex = (selectedRoadmapIndex + 1) % sortedRoadmaps.length;
     }
 
     if (daySessions.length > 0) {
@@ -220,6 +239,58 @@ export function getSessionsForDay(
   dayIndex: number
 ): StudySession[] {
   return week.sessionsByDay[dayIndex] ?? [];
+}
+
+export function normalizeStudyPlannerSessions(
+  sessions: StudySession[],
+  legacyWeekStartDate: string
+): StudySession[] {
+  const legacyWeekStart = getWeekStartDate(parseDateKey(legacyWeekStartDate));
+  return sessions.map((session) => {
+    if (session.date) return session;
+    const sessionDate = new Date(legacyWeekStart);
+    sessionDate.setDate(sessionDate.getDate() + ((session.dayOfWeek + 6) % 7));
+    return { ...session, date: formatDateKey(sessionDate) };
+  });
+}
+
+export function getSessionsForDate(sessions: StudySession[], date: Date): StudySession[] {
+  const dateKey = formatDateKey(date);
+  return sessions
+    .filter((session) => session.date === dateKey)
+    .sort((left, right) => left.startTime.localeCompare(right.startTime));
+}
+
+export function getStudyPlannerWeek(sessions: StudySession[], weekStartDate: Date): StudyPlannerWeek {
+  const weekStart = getWeekStartDate(weekStartDate);
+  const weekEnd = getWeekEndDate(weekStart);
+  const startKey = formatDateKey(weekStart);
+  const endKey = formatDateKey(weekEnd);
+  const sessionsByDay: Record<number, StudySession[]> = {};
+  const roadmapsCovered = new Set<string>();
+  let totalMinutes = 0;
+
+  for (const session of sessions) {
+    if (!session.date || session.date < startKey || session.date > endKey) continue;
+    const sessionDate = parseDateKey(session.date);
+    const dayIndex = sessionDate.getDay();
+    if (!sessionsByDay[dayIndex]) sessionsByDay[dayIndex] = [];
+    sessionsByDay[dayIndex].push(session);
+    roadmapsCovered.add(session.roadmapId);
+    totalMinutes += session.duration;
+  }
+
+  Object.values(sessionsByDay).forEach((daySessions) =>
+    daySessions.sort((left, right) => left.startTime.localeCompare(right.startTime))
+  );
+
+  return {
+    weekStartDate: startKey,
+    weekEndDate: endKey,
+    sessionsByDay,
+    totalHours: Math.round((totalMinutes / 60) * 10) / 10,
+    roadmapsCovered: Array.from(roadmapsCovered),
+  };
 }
 
 export function getDayStats(
@@ -255,15 +326,20 @@ export function rescheduleSession(
   sessionId: string,
   newDayIndex: number,
   newStartTime: string,
-  newEndTime: string
+  newEndTime: string,
+  weekStartDate: Date
 ): StudySession[] {
+  const sessionDate = getWeekDates(getWeekStartDate(weekStartDate))
+    .find((date) => date.getDay() === newDayIndex);
   return sessions.map((s) =>
     s.id === sessionId
       ? {
           ...s,
+          ...(sessionDate ? { date: formatDateKey(sessionDate) } : {}),
           dayOfWeek: newDayIndex,
           startTime: newStartTime,
           endTime: newEndTime,
+          isCustomized: true,
           updatedAt: new Date().toISOString(),
         }
       : s
@@ -277,16 +353,25 @@ export function deleteSession(sessions: StudySession[], sessionId: string): Stud
 export function mergeGeneratedSessions(
   existingSessions: StudySession[],
   generatedSessions: StudySession[],
+  weekStartDate: Date
 ): StudySession[] {
-  const completed = existingSessions.filter((session) => session.status === 'completed');
-  const generatedIds = new Set(generatedSessions.map((session) => session.id));
-  const preservedCompleted = completed.filter((session) => generatedIds.has(session.id));
-  const generatedWithPreservedStatus = generatedSessions.map((session) =>
-    preservedCompleted.find((completedSession) => completedSession.id === session.id)
-      ? preservedCompleted.find((completedSession) => completedSession.id === session.id)!
-      : session
+  const targetWeekStart = formatDateKey(getWeekStartDate(weekStartDate));
+  const isInTargetWeek = (session: StudySession) =>
+    session.date ? formatDateKey(getWeekStartDate(parseDateKey(session.date))) === targetWeekStart : false;
+  const otherWeeks = existingSessions.filter((session) => !isInTargetWeek(session));
+  const currentWeek = existingSessions.filter(isInTargetWeek);
+  const preserved = currentWeek.filter((session) => session.status === 'completed' || session.isCustomized);
+  const preservedByTopic = new Map(
+    preserved.map((session) => [`${session.roadmapId}:${session.topicId}`, session])
   );
+  const generated = generatedSessions.filter(
+    (session) => !preservedByTopic.has(`${session.roadmapId}:${session.topicId}`)
+  );
+  const merged = [...otherWeeks, ...preserved, ...generated];
 
-  const completedOutsideGenerated = completed.filter((session) => !generatedIds.has(session.id));
-  return [...generatedWithPreservedStatus, ...completedOutsideGenerated];
+  return merged.sort((left, right) =>
+    (left.date ?? '').localeCompare(right.date ?? '') ||
+    left.startTime.localeCompare(right.startTime) ||
+    left.id.localeCompare(right.id)
+  );
 }

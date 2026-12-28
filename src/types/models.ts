@@ -379,6 +379,7 @@ export interface StudyPlannerPreferences {
 
 export interface StudySession {
   id: string;
+  date?: string; // ISO date key (YYYY-MM-DD) for the scheduled local day
   roadmapId: string;
   topicId: string;
   dayOfWeek: number; // 0-6
@@ -388,6 +389,7 @@ export interface StudySession {
   topicTitle: string;
   roadmapTitle: string;
   status: 'scheduled' | 'in-progress' | 'completed' | 'skipped';
+  isCustomized?: boolean;
   completedAt?: string;
   createdAt: string;
   updatedAt: string;

@@ -47,6 +47,12 @@ import {
   sortRoadmapsByRecentActivity,
   type RoadmapSortOption,
 } from '../utils/roadmapLibrary';
+import {
+  formatDateKey,
+  getSessionsForDate,
+  getWeekStartDate,
+  normalizeStudyPlannerSessions,
+} from '../utils/studyPlanner';
 
 type InsightTab = 'revision' | 'quiz' | 'topics';
 
@@ -308,16 +314,22 @@ export function StudentDashboardPage() {
         getAllUserTopics(user.uid),
         getAllUserSubtopics(user.uid),
         getUserAttempts(user.uid),
-        getStudyPlannerData(user.uid).catch(() => null),
+        getStudyPlannerData(user.uid),
       ]);
       setRoadmaps(loadedRoadmaps);
       setTopics(loadedTopics);
       setSubtopics(loadedSubtopics);
       setAttempts(loadedAttempts);
-      const today = new Date().getDay();
+      const today = new Date();
+      const plannerWeekStart = loadedPlanner?.weekStartDate
+        ?? loadedPlanner?.preferences?.startDate
+        ?? formatDateKey(getWeekStartDate(today));
+      const plannerSessions = normalizeStudyPlannerSessions(
+        loadedPlanner?.sessions ?? [],
+        plannerWeekStart
+      );
       setTodaySessions(
-        (loadedPlanner?.sessions ?? [])
-          .filter((session) => session.dayOfWeek === today)
+        getSessionsForDate(plannerSessions, today)
           .slice(0, 2),
       );
     } catch (err) {
