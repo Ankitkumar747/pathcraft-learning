@@ -60,7 +60,7 @@ const DAYS = [
 ];
 
 const DEFAULT_PREFERENCES: StudyPlannerPreferences = {
-  availableDays: [1, 2, 3, 4, 5],
+  availableDays: [1, 2, 3, 4, 5, 6, 0],
   studyHoursPerDay: 3,
   preferredTimeSlots: ['09:00-12:00', '14:00-17:00'],
   sessionDuration: 60,
@@ -977,6 +977,9 @@ export function StudyPlannerPage() {
                 {/* Available Days */}
                 <div>
                   <h3 className="mb-3 text-sm font-semibold text-zinc-900 dark:text-white">Study Days</h3>
+                  <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
+                    All days are included by default. Turn off any day to make it a weekly leave day.
+                  </p>
                   <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
                     {DAYS.map((day) => {
                       const enabled = editPreferences.availableDays.includes(day.index);
@@ -984,19 +987,22 @@ export function StudyPlannerPage() {
                         <button
                           key={day.index}
                           type="button"
+                          aria-pressed={enabled}
+                          aria-label={`${day.name}: ${enabled ? 'study day' : 'weekly leave day'}`}
                           onClick={() => setEditPreferences({
                             ...editPreferences,
                             availableDays: enabled
                               ? editPreferences.availableDays.filter((d) => d !== day.index)
                               : [...editPreferences.availableDays, day.index].sort((a, b) => a - b),
                           })}
-                          className={`flex min-h-10 min-w-0 items-center justify-center rounded-[var(--app-control-radius)] border px-1 py-2 text-sm font-medium transition-colors ${
+                          className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[var(--app-control-radius)] border px-1 py-1 text-xs font-medium transition-colors ${
                             enabled
                               ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
                               : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800'
                           }`}
                         >
-                          {day.short}
+                          <span>{day.short}</span>
+                          <span className="text-[9px] opacity-75">{enabled ? 'Study' : 'Leave'}</span>
                         </button>
                       );
                     })}
