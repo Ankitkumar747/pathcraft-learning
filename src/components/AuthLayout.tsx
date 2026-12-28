@@ -26,7 +26,7 @@ export function AuthLayout({
   usePageMetadata(`${pageTitle} | PathCraft Learning`, description);
 
   return (
-    <div className="min-h-dvh bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+    <div className="auth-page-shell min-h-dvh bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
       <a
         href="#auth-main-content"
         className="sr-only z-[100] rounded-lg bg-white px-3 py-2 text-sm font-semibold text-indigo-700 focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline focus:outline-2 focus:outline-indigo-600"

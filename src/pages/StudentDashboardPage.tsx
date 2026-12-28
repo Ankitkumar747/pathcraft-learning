@@ -90,6 +90,45 @@ function formatAttemptDate(value: unknown): string | null {
     : null;
 }
 
+function CountUpValue({ value }: { value: string }) {
+  const [displayValue, setDisplayValue] = useState(() => value.replace(/\d+/g, '0'));
+  const displayValueRef = useRef(displayValue);
+
+  useEffect(() => {
+    const numbers = value.match(/\d+/g);
+    if (!numbers || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      displayValueRef.current = value;
+      setDisplayValue(value);
+      return;
+    }
+
+    const targets = numbers.map(Number);
+    const starts = (displayValueRef.current.match(/\d+/g) || []).map(Number);
+    const startTime = performance.now();
+    let frame = 0;
+    const duration = 650;
+
+    const update = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const easedProgress = 1 - (1 - progress) ** 3;
+      let numberIndex = 0;
+      const nextValue = value.replace(/\d+/g, () => {
+        const index = numberIndex++;
+        const start = starts[index] ?? 0;
+        return String(Math.round(start + (targets[index] - start) * easedProgress));
+      });
+      displayValueRef.current = nextValue;
+      setDisplayValue(nextValue);
+      if (progress < 1) frame = requestAnimationFrame(update);
+    };
+
+    frame = requestAnimationFrame(update);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+
+  return <>{displayValue}</>;
+}
+
 function RecentRoadmapItem({
   roadmap,
   topics,
@@ -123,7 +162,7 @@ function RecentRoadmapItem({
           aria-valuemax={100}
           aria-valuenow={progress}
         >
-          <div className="h-full rounded-full bg-blue-600 dark:bg-blue-500" style={{ width: `${progress}%` }} />
+          <div className="progress-fill h-full rounded-full bg-blue-600 dark:bg-blue-500" style={{ width: `${progress}%` }} />
         </div>
         <span className="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{progress}%</span>
         <Link
@@ -880,12 +919,13 @@ export function StudentDashboardPage() {
                       iconClass: 'text-amber-600 dark:text-amber-400',
                       iconBackground: 'bg-amber-50 dark:bg-amber-950/40',
                     },
-                  ].map((stat) => {
+                  ].map((stat, index) => {
                     const Icon = stat.icon;
                     return (
                       <div
                         key={stat.label}
-                        className="flex min-h-[82px] items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:px-4"
+                        className="dashboard-card dashboard-stagger flex min-h-[82px] items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:px-4"
+                        style={{ animationDelay: `${index * 55}ms` }}
                       >
                         <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${stat.iconBackground}`}>
                           <Icon className={`h-5 w-5 shrink-0 ${stat.iconClass}`} aria-hidden="true" />
@@ -895,7 +935,7 @@ export function StudentDashboardPage() {
                             {stat.label}
                           </p>
                           <p className="mt-0.5 text-[26px] font-semibold leading-7 tabular-nums text-zinc-950 dark:text-white">
-                            {stat.value}
+                            <CountUpValue value={stat.value} />
                           </p>
                         </div>
                       </div>
@@ -904,7 +944,10 @@ export function StudentDashboardPage() {
                 </section>
 
                 <div className="grid min-h-[11rem] grid-cols-1 gap-3 xl:col-span-12 xl:min-h-0 xl:grid-cols-12">
-                  <section className="flex min-h-[11rem] flex-col gap-4 rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 to-white p-4 dark:border-blue-900/70 dark:from-blue-950/40 dark:to-zinc-900 sm:p-5 xl:col-span-8 xl:min-h-0">
+                  <section
+                    className="dashboard-card dashboard-stagger flex min-h-[11rem] flex-col gap-4 rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 to-white p-4 dark:border-blue-900/70 dark:from-blue-950/40 dark:to-zinc-900 sm:p-5 xl:col-span-8 xl:min-h-0"
+                    style={{ animationDelay: '240ms' }}
+                  >
                     {todaySessions.length > 0 ? (
                       <>
                         <div className="flex min-w-0 items-start justify-between gap-3">
@@ -1051,7 +1094,7 @@ export function StudentDashboardPage() {
                               aria-valuenow={currentRoadmapProgress}
                             >
                               <div
-                                className="h-full rounded-full bg-blue-600 transition-all dark:bg-blue-500"
+                                className="progress-fill h-full rounded-full bg-blue-600 dark:bg-blue-500"
                                 style={{ width: `${currentRoadmapProgress}%` }}
                               />
                             </div>
@@ -1084,7 +1127,8 @@ export function StudentDashboardPage() {
 
                   <section
                     aria-labelledby="weekly-activity-title"
-                    className="flex min-h-[11rem] flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-5 xl:col-span-4 xl:min-h-0"
+                    className="dashboard-card dashboard-stagger flex min-h-[11rem] flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-5 xl:col-span-4 xl:min-h-0"
+                    style={{ animationDelay: '295ms' }}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <h2
@@ -1104,7 +1148,7 @@ export function StudentDashboardPage() {
                         .join(', ')}`}
                       className="mt-2 grid min-h-[112px] flex-1 grid-cols-7 items-end gap-2"
                     >
-                      {weeklyActivity.map((day) => {
+                      {weeklyActivity.map((day, index) => {
                         const barHeight =
                           day.count === 0
                             ? 3
@@ -1121,8 +1165,8 @@ export function StudentDashboardPage() {
                             <div className="flex min-h-0 w-full flex-1 items-end overflow-hidden rounded-t bg-zinc-50 dark:bg-zinc-950/50">
                               <div
                                 aria-hidden="true"
-                                className={`w-full rounded-t ${day.count > 0 ? 'bg-blue-600 dark:bg-blue-500' : 'bg-zinc-300 dark:bg-zinc-700'}`}
-                                style={{ height: `${barHeight}%` }}
+                                className={`activity-bar w-full rounded-t ${day.count > 0 ? 'bg-blue-600 dark:bg-blue-500' : 'bg-zinc-300 dark:bg-zinc-700'}`}
+                                style={{ height: `${barHeight}%`, animationDelay: `${index * 45}ms` }}
                               />
                             </div>
                             <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
@@ -1136,7 +1180,10 @@ export function StudentDashboardPage() {
                 </div>
 
                 <div className="grid min-h-[16rem] min-w-0 grid-cols-1 gap-3 xl:col-span-12 xl:min-h-0 xl:grid-cols-12">
-                  <section className="flex min-h-[16rem] min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-4 xl:col-span-8 xl:min-h-0 xl:p-3">
+                  <section
+                    className="dashboard-card dashboard-stagger flex min-h-[16rem] min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-4 xl:col-span-8 xl:min-h-0 xl:p-3"
+                    style={{ animationDelay: '350ms' }}
+                  >
                     <div className="mb-1 flex shrink-0 items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
                         <h2 className="text-base font-semibold text-zinc-950 dark:text-white">My Roadmaps</h2>
@@ -1173,7 +1220,8 @@ export function StudentDashboardPage() {
 
                   <section
                     aria-labelledby="learning-insights-title"
-                    className="flex min-h-[16rem] min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-4 xl:col-span-4 xl:min-h-0"
+                    className="dashboard-card dashboard-stagger flex min-h-[16rem] min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-4 xl:col-span-4 xl:min-h-0"
+                    style={{ animationDelay: '405ms' }}
                   >
                     <div className="flex shrink-0 items-center justify-between gap-2">
                       <h2
