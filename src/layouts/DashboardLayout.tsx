@@ -36,6 +36,7 @@ interface DashboardLayoutProps {
   navigationGuard?: (target: string) => boolean;
   fullHeightContent?: boolean;
   disableTutorWidget?: boolean;
+  examMode?: boolean;
   primaryAction?:
     | React.ReactNode
     | ((
@@ -61,6 +62,7 @@ export function AppShell({
   navigationGuard,
   fullHeightContent = false,
   disableTutorWidget = false,
+  examMode = false,
   primaryAction,
   learningContext,
   learningPanel,
@@ -93,10 +95,10 @@ export function AppShell({
   const showCurrentLearning = isLearningRoute && Boolean(learningContext);
   const learningPanelVisible =
     showCurrentLearning && Boolean(learningPanel) && learningPanelOpen && !focusMode && !tutorOpen;
-  const contextualTutorVisible = showCurrentLearning && tutorOpen && !focusMode;
+  const contextualTutorVisible = !examMode && showCurrentLearning && tutorOpen && !focusMode;
   const hasLearningWorkspace = isLearningRoute && Boolean(learningPanel);
   const showTutorTrigger =
-    !isLearningRoute && location.pathname !== '/assistant' && !hideTutorAction;
+    !examMode && !isLearningRoute && location.pathname !== '/assistant' && !hideTutorAction;
   const activeSubtopicTitle =
     learningContext?.subtopics.find((item) => item.id === learningContext.activeSubtopicId)?.title || null;
   const routeNavigation = resolveRouteNavigation(
@@ -115,6 +117,12 @@ export function AppShell({
     if (location.pathname === '/assistant') setTutorOpen(true);
     else setTutorOpen(false);
   }, [location.pathname, isLearningRoute]);
+
+  useEffect(() => {
+    if (!examMode) return;
+    setMobileOpen(false);
+    setTutorOpen(false);
+  }, [examMode]);
 
   useEffect(() => {
     if (!learningPanelVisible) return;
@@ -266,6 +274,7 @@ export function AppShell({
     <div
       data-learning-panel-open={learningPanelVisible ? 'true' : 'false'}
       data-focus-mode={focusMode ? 'true' : 'false'}
+      data-exam-mode={examMode ? 'true' : 'false'}
       onClickCapture={(event) => {
         if (!navigationGuard) return;
         const anchor = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href]');
@@ -283,7 +292,7 @@ export function AppShell({
         Skip to main content
       </a>
 
-      {mobileOpen && (
+      {!examMode && mobileOpen && (
         <button
           type="button"
           className="fixed inset-0 z-50 cursor-default bg-slate-950/45 lg:hidden"
@@ -292,20 +301,23 @@ export function AppShell({
         />
       )}
 
-      <aside
-        className={`${
-          mobileOpen
-            ? 'fixed inset-y-0 left-0 z-[60] flex w-72 max-w-[85vw]'
-            : 'hidden'
-        } h-dvh shrink-0 flex-col overflow-visible border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950 lg:relative lg:z-40 lg:flex lg:max-w-none ${
-          collapsed ? 'lg:w-[68px]' : 'lg:w-64'
-        }`}
-      >
-        <NavContent />
-      </aside>
+      {!examMode && (
+        <aside
+          className={`${
+            mobileOpen
+              ? 'fixed inset-y-0 left-0 z-[60] flex w-72 max-w-[85vw]'
+              : 'hidden'
+          } h-dvh shrink-0 flex-col overflow-visible border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950 lg:relative lg:z-40 lg:flex lg:max-w-none ${
+            collapsed ? 'lg:w-[68px]' : 'lg:w-64'
+          }`}
+        >
+          <NavContent />
+        </aside>
+      )}
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <GlobalNavbar
+        {!examMode && (
+          <GlobalNavbar
           backTo={routeNavigation.backTo}
           backLabel={routeNavigation.backLabel}
           backIconOnly={routeNavigation.backIconOnly}
@@ -354,7 +366,8 @@ export function AppShell({
               )}
             </>
           }
-        />
+          />
+        )}
 
         <main
           id="main-content"
@@ -407,26 +420,28 @@ export function AppShell({
                 <div className={contextualTutorVisible ? 'hidden' : 'block h-full min-h-0'}>
                   {learningPanel}
                 </div>
-                <div className={contextualTutorVisible ? 'block h-full min-h-0' : 'hidden'}>
-                  <AIAssistantWidget
-                    open={tutorOpen}
-                    onOpenChange={setTutorOpen}
-                    presentation="contextual"
-                    context={
-                      learningContext
-                        ? {
-                            roadmapId: learningContext.roadmap.id,
-                            topicId: learningContext.topic.id,
-                            topicTitle: learningContext.topic.title,
-                            subtopicTitle:
-                              learningContext.subtopics.find(
-                                (item) => item.id === learningContext.activeSubtopicId
-                              )?.title || '',
-                          }
-                        : undefined
-                    }
-                  />
-                </div>
+                {!examMode && (
+                  <div className={contextualTutorVisible ? 'block h-full min-h-0' : 'hidden'}>
+                    <AIAssistantWidget
+                      open={tutorOpen}
+                      onOpenChange={setTutorOpen}
+                      presentation="contextual"
+                      context={
+                        learningContext
+                          ? {
+                              roadmapId: learningContext.roadmap.id,
+                              topicId: learningContext.topic.id,
+                              topicTitle: learningContext.topic.title,
+                              subtopicTitle:
+                                learningContext.subtopics.find(
+                                  (item) => item.id === learningContext.activeSubtopicId
+                                )?.title || '',
+                            }
+                          : undefined
+                      }
+                    />
+                  </div>
+                )}
               </aside>
             </div>
           ) : (
@@ -435,7 +450,7 @@ export function AppShell({
         </main>
       </div>
 
-      {user && !disableTutorWidget && !showCurrentLearning && (
+      {user && !examMode && !disableTutorWidget && !showCurrentLearning && (
         <AIAssistantWidget
           open={tutorOpen}
           onOpenChange={setTutorOpen}

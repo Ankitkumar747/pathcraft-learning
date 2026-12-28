@@ -110,6 +110,15 @@ const fakeAssessmentService = {
   saveProgress: async () => {
     assessmentCalls.push('progress');
   },
+  recordViolation: async () => {
+    assessmentCalls.push('violation');
+    return {
+      violationCount: 1,
+      violationLimit: 3,
+      duplicate: false,
+      shouldAutoSubmit: false,
+    };
+  },
   gradeAssessment: async () => {
     assessmentCalls.push('grade');
     return { attemptId: 'test-attempt' };
@@ -565,6 +574,10 @@ test('assessment restoration, draft saving, and grading stay independent of AI q
     assessmentId: 'assessment1',
     answers: { q_1: 1 },
   });
+  const violation = await requestApi('/api/assessments/violation', 'alice', {
+    assessmentId: 'assessment1',
+    violationId: 'incident_123',
+  });
   const grade = await requestApi('/api/assessments/grade', 'alice', {
     assessmentId: 'assessment1',
     answers: { q_1: 1 },
@@ -572,8 +585,9 @@ test('assessment restoration, draft saving, and grading stay independent of AI q
 
   assert.equal(restore.status, 200);
   assert.equal(progress.status, 200);
+  assert.equal(violation.status, 200);
   assert.equal(grade.status, 200);
-  assert.deepEqual(assessmentCalls, ['restore', 'progress', 'grade']);
+  assert.deepEqual(assessmentCalls, ['restore', 'progress', 'violation', 'grade']);
   assert.equal(reservationCalls.length, 0);
 });
 
@@ -1335,6 +1349,28 @@ test('request validation bounds skill, topic, and assessment inputs and rejects 
     getRequestValidationFailure('/api/assessments/grade', {
       assessmentId: 'assessment1',
       answers: { q_1: 9 },
+    })?.code,
+    'INVALID_INPUT',
+  );
+  assert.equal(
+    getRequestValidationFailure('/api/assessments/grade', {
+      assessmentId: 'assessment1',
+      answers: {},
+      autoSubmit: true,
+    }),
+    null,
+  );
+  assert.equal(
+    getRequestValidationFailure('/api/assessments/grade', {
+      assessmentId: 'assessment1',
+      answers: {},
+    })?.code,
+    'INVALID_INPUT',
+  );
+  assert.equal(
+    getRequestValidationFailure('/api/assessments/violation', {
+      assessmentId: 'assessment1',
+      violationId: 'bad',
     })?.code,
     'INVALID_INPUT',
   );

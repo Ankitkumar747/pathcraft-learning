@@ -416,6 +416,7 @@ export const apiClient = {
       passingScore: number;
       questions: AssessmentQuestion[];
       answers: Record<string, number>;
+      violationCount: number;
       expiresAt: string;
     }>('/api/ai/generate-assessment', payload);
   },
@@ -427,6 +428,7 @@ export const apiClient = {
         passingScore: number;
         questions: AssessmentQuestion[];
         answers: Record<string, number>;
+        violationCount: number;
         expiresAt: string;
       } | null;
     }>('/api/assessments/restore', payload);
@@ -439,9 +441,22 @@ export const apiClient = {
     return postJson<{ ok: boolean }>('/api/assessments/progress', payload);
   },
 
+  recordAssessmentViolation(payload: {
+    assessmentId: string;
+    violationId: string;
+  }) {
+    return postJson<{
+      violationCount: number;
+      violationLimit: number;
+      duplicate: boolean;
+      shouldAutoSubmit: boolean;
+    }>('/api/assessments/violation', payload);
+  },
+
   gradeAssessment(payload: {
     assessmentId: string;
     answers: Record<string, number>;
+    autoSubmit?: boolean;
   }) {
     return postJson<{
       assessmentId: string;

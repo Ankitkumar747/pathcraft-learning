@@ -16,6 +16,7 @@ type RouteSchema =
   | 'assistant'
   | 'assessment-restore'
   | 'assessment-progress'
+  | 'assessment-violation'
   | 'assessment-grade';
 
 const routeSchemas: Record<string, RouteSchema> = {
@@ -27,6 +28,7 @@ const routeSchemas: Record<string, RouteSchema> = {
   '/api/ai/assistant': 'assistant',
   '/api/assessments/restore': 'assessment-restore',
   '/api/assessments/progress': 'assessment-progress',
+  '/api/assessments/violation': 'assessment-violation',
   '/api/assessments/grade': 'assessment-grade',
 };
 
@@ -295,12 +297,29 @@ export function getRequestValidationFailure(
         : invalid('Provide a valid topic ID.');
 
     case 'assessment-progress':
-    case 'assessment-grade':
       return hasOnlyKeys(body, ['assessmentId', 'answers']) &&
         typeof body.assessmentId === 'string' &&
         DOCUMENT_ID_PATTERN.test(body.assessmentId) &&
-        validateAnswers(body.answers, schema === 'assessment-progress')
+        validateAnswers(body.answers, true)
         ? null
         : invalid('Assessment ID and valid answer selections are required.');
+
+    case 'assessment-grade':
+      return hasOnlyKeys(body, ['assessmentId', 'answers', 'autoSubmit']) &&
+        typeof body.assessmentId === 'string' &&
+        DOCUMENT_ID_PATTERN.test(body.assessmentId) &&
+        (body.autoSubmit === undefined || typeof body.autoSubmit === 'boolean') &&
+        validateAnswers(body.answers, body.autoSubmit === true)
+        ? null
+        : invalid('Assessment ID and valid answer selections are required.');
+
+    case 'assessment-violation':
+      return hasOnlyKeys(body, ['assessmentId', 'violationId']) &&
+        typeof body.assessmentId === 'string' &&
+        DOCUMENT_ID_PATTERN.test(body.assessmentId) &&
+        typeof body.violationId === 'string' &&
+        /^[a-zA-Z0-9_-]{8,80}$/.test(body.violationId)
+        ? null
+        : invalid('Assessment ID and a valid violation ID are required.');
   }
 }

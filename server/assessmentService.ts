@@ -81,8 +81,19 @@ export interface AssessmentSession {
   passingScore: number;
   questions: AssessmentQuestion[];
   answers: Record<string, number>;
+  violationCount: number;
   expiresAt: string;
 }
+
+export interface AssessmentViolationResult {
+  violationCount: number;
+  violationLimit: number;
+  duplicate: boolean;
+  shouldAutoSubmit: boolean;
+}
+
+const MAX_ASSESSMENT_VIOLATIONS = 3;
+const VIOLATION_ID_PATTERN = /^[a-zA-Z0-9_-]{8,80}$/;
 
 export interface AssessmentGrade {
   assessmentId: string;
@@ -503,6 +514,10 @@ export class AssessmentService {
       passingScore: session.passingScore as number,
       questions: answerKey.map(toClientQuestion),
       answers: (session.draftAnswers || {}) as Record<string, number>,
+      violationCount:
+        typeof session.violationCount === 'number' && Number.isInteger(session.violationCount)
+          ? Math.min(Math.max(session.violationCount, 0), MAX_ASSESSMENT_VIOLATIONS)
+          : 0,
       expiresAt: new Date(toMillis(session.expiresAt)).toISOString(),
     };
   }
@@ -581,6 +596,8 @@ export class AssessmentService {
         passingScore: currentEligibility.topic.passingScore,
         answerKey,
         draftAnswers: {},
+        violationCount: 0,
+        violationIncidentIds: [],
         status: 'active',
         createdAt: FieldValue.serverTimestamp(),
         expiresAt,
@@ -590,6 +607,7 @@ export class AssessmentService {
         passingScore: currentEligibility.topic.passingScore,
         answerKey,
         draftAnswers: {},
+        violationCount: 0,
         expiresAt,
       });
     });
@@ -626,10 +644,73 @@ export class AssessmentService {
     });
   }
 
+  async recordViolation(
+    userId: string,
+    assessmentId: string,
+    violationId: string,
+  ): Promise<AssessmentViolationResult> {
+    assertValidAssessmentId(assessmentId);
+    if (!VIOLATION_ID_PATTERN.test(violationId)) {
+      throw new AssessmentServiceError('A valid violation ID is required.', 400);
+    }
+
+    const sessionRef = this.db.collection('assessmentSessions').doc(assessmentId);
+    return this.db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(sessionRef);
+      if (!snapshot.exists || snapshot.data()?.userId !== userId) {
+        throw new AssessmentServiceError('Assessment session not found.', 404);
+      }
+      const session = snapshot.data()!;
+      if (session.status !== 'active' || toMillis(session.expiresAt) <= Date.now()) {
+        throw new AssessmentServiceError('This assessment session is no longer active.', 409);
+      }
+
+      const roadmapId = typeof session.roadmapId === 'string' ? session.roadmapId : '';
+      if (!isValidDocumentId(roadmapId)) {
+        throw new AssessmentServiceError('The roadmap for this assessment is unavailable.', 409);
+      }
+      const roadmapSnapshot = await transaction.get(this.db.collection('roadmaps').doc(roadmapId));
+      if (
+        !roadmapSnapshot.exists ||
+        roadmapSnapshot.data()?.userId !== userId ||
+        roadmapSnapshot.data()?.deletionStatus
+      ) {
+        throw new AssessmentServiceError('This roadmap is being deleted. Assessment actions are unavailable.', 409);
+      }
+
+      const violationCount =
+        typeof session.violationCount === 'number' && Number.isInteger(session.violationCount)
+          ? Math.min(Math.max(session.violationCount, 0), MAX_ASSESSMENT_VIOLATIONS)
+          : 0;
+      const incidentIds = Array.isArray(session.violationIncidentIds)
+        ? (session.violationIncidentIds as unknown[]).filter((value): value is string => typeof value === 'string')
+        : [];
+      const duplicate = incidentIds.includes(violationId);
+      const nextCount = duplicate
+        ? violationCount
+        : Math.min(violationCount + 1, MAX_ASSESSMENT_VIOLATIONS);
+
+      if (!duplicate && violationCount < MAX_ASSESSMENT_VIOLATIONS) {
+        transaction.update(sessionRef, {
+          violationCount: nextCount,
+          violationIncidentIds: [...incidentIds, violationId].slice(-MAX_ASSESSMENT_VIOLATIONS),
+        });
+      }
+
+      return {
+        violationCount: nextCount,
+        violationLimit: MAX_ASSESSMENT_VIOLATIONS,
+        duplicate,
+        shouldAutoSubmit: nextCount >= MAX_ASSESSMENT_VIOLATIONS,
+      };
+    });
+  }
+
   async gradeAssessment(
     userId: string,
     assessmentId: string,
     submittedAnswers: Record<string, unknown>,
+    autoSubmit = false,
   ): Promise<AssessmentGrade> {
     assertValidAssessmentId(assessmentId);
     const sessionRef = this.db.collection('assessmentSessions').doc(assessmentId);
@@ -663,7 +744,20 @@ export class AssessmentService {
       if (session.status !== 'active' || !answerKey || toMillis(session.expiresAt) <= Date.now()) {
         throw new AssessmentServiceError('This assessment session has expired. Start a fresh assessment.', 410);
       }
-      const answers = validateAnswerMap(answerKey, submittedAnswers, true);
+      const violationCount =
+        typeof session.violationCount === 'number' && Number.isInteger(session.violationCount)
+          ? Math.min(Math.max(session.violationCount, 0), MAX_ASSESSMENT_VIOLATIONS)
+          : 0;
+      if (!autoSubmit && violationCount >= MAX_ASSESSMENT_VIOLATIONS) {
+        throw new AssessmentServiceError('This assessment must be submitted automatically after the violation limit.', 409);
+      }
+      if (autoSubmit && violationCount < MAX_ASSESSMENT_VIOLATIONS) {
+        throw new AssessmentServiceError('The automatic submission threshold has not been reached.', 409);
+      }
+      const answerSource = autoSubmit
+        ? (session.draftAnswers as Record<string, unknown> | undefined) || {}
+        : submittedAnswers;
+      const answers = validateAnswerMap(answerKey, answerSource, !autoSubmit);
       const submissionHash = hashAnswerMap(answers);
       const { topic, roadmap, topics } = await this.readEligibleTopic(
         transaction,
@@ -682,7 +776,7 @@ export class AssessmentService {
       let correctCount = 0;
       const weakConcepts = new Set<string>();
       const resultsSummary = answerKey.map((question) => {
-        const selectedIndex = answers[question.id];
+        const selectedIndex = answers[question.id] ?? -1;
         const isCorrect = selectedIndex === question.correctIndex;
         if (isCorrect) correctCount += 1;
         else weakConcepts.add(question.conceptTag);
@@ -690,7 +784,7 @@ export class AssessmentService {
           questionId: question.id,
           prompt: question.prompt,
           selectedIndex,
-          selectedText: question.options[selectedIndex],
+          selectedText: selectedIndex >= 0 ? question.options[selectedIndex] : 'Not answered',
           correctIndex: question.correctIndex,
           correctText: question.options[question.correctIndex],
           isCorrect,

@@ -205,6 +205,53 @@ test('rejects incomplete or invalid answers without recording an attempt', async
   );
 });
 
+test('persists distinct exam violations and server-gates automatic grading at the third strike', async () => {
+  await seedRoadmap([{ id: 'topic1', status: 'unlocked' }]);
+  const { session } = await service.startAssessment('student1', 'topic1', 5);
+  const privateSession = await db.collection('assessmentSessions').doc(session.assessmentId).get();
+  const answerKey = privateSession.data()?.answerKey as GeneratedQuestion[];
+  const savedAnswers = { q_1: answerKey[0].correctIndex };
+  await service.saveProgress('student1', session.assessmentId, savedAnswers);
+
+  const first = await service.recordViolation('student1', session.assessmentId, 'incident_01');
+  const duplicate = await service.recordViolation('student1', session.assessmentId, 'incident_01');
+  assert.equal(first.violationCount, 1);
+  assert.equal(first.duplicate, false);
+  assert.equal(duplicate.violationCount, 1);
+  assert.equal(duplicate.duplicate, true);
+  assert.equal((await service.restoreAssessment('student1', 'topic1'))?.violationCount, 1);
+
+  await assert.rejects(
+    service.gradeAssessment('student1', session.assessmentId, {}, true),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 409,
+  );
+  assert.equal((await db.collection('assessmentAttempts').get()).size, 0);
+  await service.recordViolation('student1', session.assessmentId, 'incident_02');
+  const third = await service.recordViolation('student1', session.assessmentId, 'incident_03');
+  assert.equal(third.violationCount, 3);
+  assert.equal(third.shouldAutoSubmit, true);
+  assert.equal(
+    (await service.recordViolation('student1', session.assessmentId, 'incident_04')).violationCount,
+    3,
+  );
+  assert.equal((await service.restoreAssessment('student1', 'topic1'))?.violationCount, 3);
+  await assert.rejects(
+    service.gradeAssessment('student1', session.assessmentId, savedAnswers),
+    (error: unknown) => error instanceof AssessmentServiceError && error.status === 409,
+  );
+
+  const grade = await service.gradeAssessment('student1', session.assessmentId, {}, true);
+  assert.equal(grade.correctCount, 1);
+  assert.equal(grade.totalQuestions, 5);
+  assert.equal(grade.resultsSummary[0].selectedText, answerKey[0].options[answerKey[0].correctIndex]);
+  assert.ok(grade.resultsSummary.slice(1).every((result) => result.selectedText === 'Not answered'));
+  assert.deepEqual(
+    await service.gradeAssessment('student1', session.assessmentId, savedAnswers, true),
+    grade,
+  );
+  assert.equal((await db.collection('assessmentAttempts').get()).size, 1);
+});
+
 test('assessment generation, progress, restoration, and grading stop once roadmap cleanup begins', async () => {
   await seedRoadmap([{ id: 'topic1', status: 'unlocked' }]);
   const { session } = await service.startAssessment('student1', 'topic1', 5);

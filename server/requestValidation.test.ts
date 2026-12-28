@@ -117,3 +117,43 @@ test('extract-syllabus validates a maximum-size PDF without regex stack overflow
     null,
   );
 });
+
+test('assessment validation allows incomplete auto-submission only and bounds violation IDs', () => {
+  assert.equal(
+    getRequestValidationFailure('/api/assessments/grade', {
+      assessmentId: 'assessment1',
+      answers: {},
+      autoSubmit: true,
+    }),
+    null,
+  );
+  assert.equal(
+    getRequestValidationFailure('/api/assessments/grade', {
+      assessmentId: 'assessment1',
+      answers: {},
+    })?.code,
+    'INVALID_INPUT',
+  );
+  assert.equal(
+    getRequestValidationFailure('/api/assessments/grade', {
+      assessmentId: 'assessment1',
+      answers: { q_1: 0 },
+      autoSubmit: 'true',
+    })?.code,
+    'INVALID_INPUT',
+  );
+  assert.equal(
+    getRequestValidationFailure('/api/assessments/violation', {
+      assessmentId: 'assessment1',
+      violationId: 'incident_01',
+    }),
+    null,
+  );
+  assert.equal(
+    getRequestValidationFailure('/api/assessments/violation', {
+      assessmentId: 'assessment1',
+      violationId: 'x',
+    })?.code,
+    'INVALID_INPUT',
+  );
+});

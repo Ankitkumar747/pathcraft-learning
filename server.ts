@@ -102,7 +102,7 @@ type TokenVerifier = (token: string) => Promise<AuthenticatedUser>;
 
 type AssessmentApi = Pick<
   AssessmentService,
-  'startAssessment' | 'restoreAssessment' | 'saveProgress' | 'gradeAssessment'
+  'startAssessment' | 'restoreAssessment' | 'saveProgress' | 'recordViolation' | 'gradeAssessment'
 > & Partial<Pick<AssessmentService, 'skipPrerequisiteTopics'>>;
 
 export interface ServerDependencies {
@@ -1456,6 +1456,28 @@ Never invent URLs or recommend broad homepages. Keep descriptions to 1 short sen
   });
 
   app.post(
+    '/api/assessments/violation',
+    createBodyValidationMiddleware('/api/assessments/violation'),
+    async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const body = isRecord(req.body) ? req.body : {};
+      if (typeof body.assessmentId !== 'string' || typeof body.violationId !== 'string') {
+        res.status(400).json({ error: 'Assessment ID and violation ID are required.' });
+        return;
+      }
+      res.json(
+        await assessmentService.recordViolation(
+          req.user!.uid,
+          body.assessmentId,
+          body.violationId,
+        ),
+      );
+    } catch (err) {
+      respondAssessmentError(err, res);
+    }
+  });
+
+  app.post(
     '/api/assessments/grade',
     createBodyValidationMiddleware('/api/assessments/grade'),
     async (req: AuthenticatedRequest, res: Response) => {
@@ -1465,7 +1487,14 @@ Never invent URLs or recommend broad homepages. Keep descriptions to 1 short sen
         res.status(400).json({ error: 'Assessment ID and answer selections are required.' });
         return;
       }
-      res.json(await assessmentService.gradeAssessment(req.user!.uid, body.assessmentId, body.answers));
+      res.json(
+        await assessmentService.gradeAssessment(
+          req.user!.uid,
+          body.assessmentId,
+          body.answers,
+          body.autoSubmit === true,
+        ),
+      );
     } catch (err) {
       respondAssessmentError(err, res);
     }

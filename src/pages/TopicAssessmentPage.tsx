@@ -50,6 +50,8 @@ type GradedResult = {
   unlockedTopicTitles: string[];
 };
 
+type ExamViolationSource = 'visibility' | 'fullscreen' | 'copy' | 'cut' | 'paste' | 'contextmenu';
+
 function AnimatedScore({ score }: { score: number }) {
   const [displayScore, setDisplayScore] = useState(0);
 
@@ -93,6 +95,12 @@ function AssessmentConfetti() {
   );
 }
 
+function createViolationId() {
+  return window.crypto?.randomUUID
+    ? window.crypto.randomUUID()
+    : `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+}
+
 export function TopicAssessmentPage() {
   const { roadmapId, topicId } = useParams<{ roadmapId: string; topicId: string }>();
   const navigate = useNavigate();
@@ -116,6 +124,13 @@ export function TopicAssessmentPage() {
   const answersRef = useRef<Record<string, number>>({});
   const progressSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const assessmentStartInProgress = useRef(false);
+  const submittingRef = useRef(false);
+  const examActiveRef = useRef(false);
+  const fullscreenEnteredRef = useRef(false);
+  const submissionSucceededRef = useRef(false);
+  const recentViolationAtRef = useRef({ visibility: 0, fullscreen: 0, cut: 0 });
+  const autoSubmitAttemptedRef = useRef<string | null>(null);
+  const recordViolationRef = useRef<(source: ExamViolationSource) => void>(() => undefined);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [reviewLaterIds, setReviewLaterIds] = useState<Set<string>>(new Set());
   const [submitDialogOpen, setSubmitDialogOpen] = useState(false);
@@ -131,6 +146,9 @@ export function TopicAssessmentPage() {
   const [answerFilter, setAnswerFilter] = useState<'all' | 'correct' | 'incorrect'>('all');
   const [feedbackResources, setFeedbackResources] = useState<LearningResource[]>([]);
   const [loadingFeedbackRes, setLoadingFeedbackRes] = useState(false);
+  const [violationCount, setViolationCount] = useState(0);
+  const [examNotice, setExamNotice] = useState('');
+  const [fullscreenActive, setFullscreenActive] = useState(false);
 
   const loadContext = async () => {
     if (!roadmapId || !topicId || !user) return;
@@ -160,8 +178,19 @@ export function TopicAssessmentPage() {
             answersRef.current = session.answers;
             setAnswers(session.answers);
             setPassingScore(session.passingScore);
+            setViolationCount(session.violationCount || 0);
             setCurrentQuestionIndex(0);
             setGradedResult(null);
+            submissionSucceededRef.current = false;
+            recentViolationAtRef.current = { visibility: 0, fullscreen: 0, cut: 0 };
+            autoSubmitAttemptedRef.current = null;
+            setFullscreenActive(Boolean(document.fullscreenElement));
+            fullscreenEnteredRef.current = Boolean(document.fullscreenElement);
+            setExamNotice(
+              document.fullscreenElement
+                ? ''
+                : 'Assessment resumed. Fullscreen is unavailable until you enable it with a user action.'
+            );
           }
         }
       }
@@ -206,11 +235,57 @@ export function TopicAssessmentPage() {
   const answeredCount = Object.keys(answers).length;
   const unansweredCount = Math.max(0, questions.length - answeredCount);
   const currentQuestion = questions[currentQuestionIndex] || null;
+  const examActive = questions.length > 0 && !gradedResult;
+  examActiveRef.current = examActive;
+
+  const requestFullscreenFromGesture = () => {
+    if (!document.fullscreenEnabled || typeof document.documentElement.requestFullscreen !== 'function') {
+      setExamNotice('Fullscreen is not supported here. You can continue the assessment without it.');
+      return;
+    }
+
+    try {
+      void document.documentElement.requestFullscreen().then(() => {
+        fullscreenEnteredRef.current = Boolean(document.fullscreenElement);
+        setFullscreenActive(Boolean(document.fullscreenElement));
+        setExamNotice(
+          document.fullscreenElement
+            ? ''
+            : 'Fullscreen was not enabled. You can continue the assessment without it.'
+        );
+      }).catch(() => {
+        setExamNotice('Fullscreen permission was denied. You can continue the assessment without it.');
+      });
+    } catch {
+      setExamNotice('Fullscreen permission was denied. You can continue the assessment without it.');
+    }
+  };
+
+  const exitFullscreenWithNotice = (notice: string) => {
+    if (!document.fullscreenElement) return;
+    try {
+      void document.exitFullscreen()
+        .then(() => {
+          fullscreenEnteredRef.current = false;
+          setFullscreenActive(false);
+        })
+        .catch(() => setExamNotice(notice));
+    } catch {
+      setExamNotice(notice);
+    }
+  };
 
   const handleStartAssessment = async () => {
     if (!user || !topic || assessmentStartInProgress.current) return;
+    setExamNotice('');
+    fullscreenEnteredRef.current = false;
+    requestFullscreenFromGesture();
     assessmentStartInProgress.current = true;
     setError(null);
+    setViolationCount(0);
+    recentViolationAtRef.current = { visibility: 0, fullscreen: 0, cut: 0 };
+    submissionSucceededRef.current = false;
+    autoSubmitAttemptedRef.current = null;
     setGradedResult(null);
     answersRef.current = {};
     setAnswers({});
@@ -231,8 +306,12 @@ export function TopicAssessmentPage() {
       answersRef.current = generated.answers;
       setAnswers(generated.answers);
       setPassingScore(generated.passingScore);
+      setViolationCount(generated.violationCount || 0);
+      setFullscreenActive(Boolean(document.fullscreenElement));
+      fullscreenEnteredRef.current = Boolean(document.fullscreenElement);
     } catch (err) {
       setError(formatFriendlyError(err, 'Failed to generate assessment.'));
+      exitFullscreenWithNotice('Assessment could not start. Press Esc to leave fullscreen.');
     } finally {
       assessmentStartInProgress.current = false;
       setGenerating(false);
@@ -270,26 +349,33 @@ export function TopicAssessmentPage() {
     }
   };
 
-  const handleSubmitAssessment = async () => {
-    if (!user || !roadmap || !topic || !assessmentId || submitting) return;
-    if (unansweredCount > 0) {
+  const handleSubmitAssessment = async (automatic = false) => {
+    if (!user || !roadmap || !topic || !assessmentId || submittingRef.current) return;
+    if (!automatic && unansweredCount > 0) {
       setSubmitDialogOpen(true);
       return;
     }
 
     setSubmitDialogOpen(false);
     setError(null);
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       await progressSaveQueue.current;
+      const savedAnswers = { ...answersRef.current };
+      await apiClient.saveAssessmentProgress({ assessmentId, answers: savedAnswers });
       const graded = await apiClient.gradeAssessment({
         assessmentId,
-        answers,
+        answers: savedAnswers,
+        autoSubmit: automatic,
       });
 
+      submissionSucceededRef.current = true;
+      setExamNotice('');
       setGradedResult(graded);
       setResultTab('overview');
       setAnswerFilter('all');
+      exitFullscreenWithNotice('Assessment submitted. Press Esc to leave fullscreen.');
       if (graded.weakConcepts.length > 0 || !graded.passed) {
         void fetchFeedbackResources(graded.weakConcepts, graded.score, '');
       } else {
@@ -297,11 +383,85 @@ export function TopicAssessmentPage() {
       }
       await loadContext();
     } catch (err) {
-      setError(formatFriendlyError(err, 'Unable to submit assessment.'));
+      setError(formatFriendlyError(
+        err,
+        automatic
+          ? 'Automatic submission failed. The session and violation count remain saved; restore your connection and refresh to retry.'
+          : 'Unable to submit assessment.',
+      ));
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
+
+  const handleExamViolation = async (source: ExamViolationSource) => {
+    if (!examActiveRef.current || submittingRef.current || submissionSucceededRef.current || !assessmentId) return;
+    const now = Date.now();
+    if (
+      (source === 'visibility' && now - recentViolationAtRef.current.fullscreen < 750) ||
+      (source === 'fullscreen' && now - recentViolationAtRef.current.visibility < 750) ||
+      (source === 'copy' && now - recentViolationAtRef.current.cut < 500)
+    ) {
+      return;
+    }
+    if (source === 'visibility' || source === 'fullscreen' || source === 'cut') {
+      recentViolationAtRef.current[source] = now;
+    }
+
+    try {
+      const result = await apiClient.recordAssessmentViolation({
+        assessmentId,
+        violationId: createViolationId(),
+      });
+      setViolationCount((count) => Math.max(count, result.violationCount));
+      if (result.shouldAutoSubmit && autoSubmitAttemptedRef.current !== assessmentId) {
+        autoSubmitAttemptedRef.current = assessmentId;
+        await handleSubmitAssessment(true);
+      }
+    } catch (err) {
+      setError(formatFriendlyError(err, 'Unable to save the exam warning. Your assessment remains active.'));
+    }
+  };
+  recordViolationRef.current = (source) => {
+    void handleExamViolation(source);
+  };
+
+  useEffect(() => {
+    if (!examActive) return;
+    if (document.fullscreenElement) {
+      fullscreenEnteredRef.current = true;
+      setFullscreenActive(true);
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') recordViolationRef.current('visibility');
+    };
+    const handleFullscreenChange = () => {
+      const isFullscreen = Boolean(document.fullscreenElement);
+      setFullscreenActive(isFullscreen);
+      if (isFullscreen) {
+        fullscreenEnteredRef.current = true;
+        return;
+      }
+      if (!fullscreenEnteredRef.current) return;
+      fullscreenEnteredRef.current = false;
+      if (!submissionSucceededRef.current) recordViolationRef.current('fullscreen');
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    };
+  }, [examActive]);
+
+  useEffect(() => {
+    if (!examActive || violationCount < 3 || !assessmentId || autoSubmitAttemptedRef.current === assessmentId) return;
+    autoSubmitAttemptedRef.current = assessmentId;
+    void handleSubmitAssessment(true);
+  }, [assessmentId, examActive, violationCount]);
 
   const requestNavigation = (target: string) => {
     if (!hasUnsavedAssessment) return true;
@@ -327,7 +487,7 @@ export function TopicAssessmentPage() {
   };
 
   const saveAnswer = (questionId: string, selectedIndex: number) => {
-    if (!assessmentId) return;
+    if (!assessmentId || submittingRef.current) return;
     const updatedAnswers = { ...answersRef.current, [questionId]: selectedIndex };
     answersRef.current = updatedAnswers;
     setAnswers(updatedAnswers);
@@ -376,6 +536,10 @@ export function TopicAssessmentPage() {
           <span>Answered</span>
           <span className="tabular-nums">{answeredCount}/{questions.length}</span>
         </div>
+        <div className="mt-1 flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400">
+          <span>Unanswered</span>
+          <span className="tabular-nums">{unansweredCount}</span>
+        </div>
         <div
           role="progressbar"
           aria-label="Assessment completion"
@@ -402,6 +566,7 @@ export function TopicAssessmentPage() {
                 <button
                   key={question.id}
                   type="button"
+                  disabled={submitting}
                   onClick={() => setCurrentQuestionIndex(index)}
                   aria-current={current ? 'step' : undefined}
                   aria-label={`Question ${index + 1}${answered ? ', answered' : ', unanswered'}${marked ? ', marked for review' : ''}`}
@@ -431,6 +596,9 @@ export function TopicAssessmentPage() {
       </div>
 
       <footer className="learning-context-footer">
+        <p className="mb-2 text-center text-xs text-zinc-600 dark:text-zinc-400">
+          {unansweredCount} unanswered before submission
+        </p>
         <button
           type="button"
           disabled={submitting}
@@ -454,6 +622,7 @@ export function TopicAssessmentPage() {
             : 'Topic Assessment'
       }
       hideTutorAction
+      examMode={examActive}
       learningContext={
         roadmap && topic
           ? { roadmap, topic, subtopics, activeSubtopicId: null }
@@ -531,6 +700,11 @@ export function TopicAssessmentPage() {
       ) : gradedResult ? (
         <div className="learning-article-container py-7">
           <section className="assessment-results-enter space-y-5">
+            {examNotice && (
+              <p role="status" className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+                {examNotice}
+              </p>
+            )}
             <div className={`assessment-result-summary rounded-xl border p-5 sm:p-6 ${gradedResult.passed ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-800 dark:bg-emerald-950/30' : 'border-amber-200 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/30'}`}>
               {gradedResult.passed && <AssessmentConfetti />}
               <div className="assessment-result-content flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
@@ -794,6 +968,70 @@ export function TopicAssessmentPage() {
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
             </div>
           )}
+          {examNotice && (
+            <p role="status" className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+              {examNotice}
+            </p>
+          )}
+          <div className="assessment-exam-banner mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/80 px-4 py-3 dark:border-indigo-900 dark:bg-indigo-950/30">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="text-xs font-bold uppercase tracking-wide text-indigo-800 dark:text-indigo-200">Exam Mode</span>
+              <span className="text-xs text-zinc-700 dark:text-zinc-300">
+                {answeredCount} answered · {unansweredCount} unanswered
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {!fullscreenActive && (
+                <button
+                  type="button"
+                  onClick={requestFullscreenFromGesture}
+                  className="min-h-9 rounded-lg border border-indigo-300 px-3 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-700 dark:text-indigo-200 dark:hover:bg-indigo-900/50"
+                >
+                  Enable fullscreen
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setNavigatorOpen((open) => !open)}
+                aria-expanded={navigatorOpen}
+                aria-controls="learning-context-panel"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-indigo-300 px-3 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-700 dark:text-indigo-200 dark:hover:bg-indigo-900/50"
+              >
+                <PanelRight className="h-4 w-4" /> Questions
+              </button>
+            </div>
+          </div>
+          {violationCount > 0 && (
+            <div role="alert" aria-live="assertive" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              {violationCount >= 3
+                ? submitting
+                  ? 'Third confirmed exam violation. Your saved answers are being submitted automatically.'
+                  : error
+                    ? 'Third confirmed exam violation. Automatic submission needs to be retried; your session is preserved.'
+                    : 'Third confirmed exam violation. Automatic submission is starting.'
+                : `Warning ${violationCount} of 2: leaving the assessment or using copy, paste, or right-click is not allowed. The third confirmed violation submits the assessment automatically.`}
+            </div>
+          )}
+          <div
+            className="assessment-quiz-content"
+            aria-busy={submitting}
+            onCopy={(event) => {
+              event.preventDefault();
+              recordViolationRef.current('copy');
+            }}
+            onCut={(event) => {
+              event.preventDefault();
+              recordViolationRef.current('cut');
+            }}
+            onPaste={(event) => {
+              event.preventDefault();
+              recordViolationRef.current('paste');
+            }}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              recordViolationRef.current('contextmenu');
+            }}
+          >
           <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
             <div key={currentQuestion.id} className="assessment-question-content">
               <header className="border-b border-zinc-200 px-5 py-4 sm:px-6 dark:border-zinc-800">
@@ -829,6 +1067,7 @@ export function TopicAssessmentPage() {
                           type="radio"
                           name={currentQuestion.id}
                           checked={selected}
+                          disabled={submitting}
                           onChange={() => saveAnswer(currentQuestion.id, optionIndex)}
                           className="mt-1 h-4 w-4 accent-indigo-600"
                         />
@@ -842,7 +1081,7 @@ export function TopicAssessmentPage() {
             <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 px-5 py-4 sm:px-6 dark:border-zinc-800">
               <button
                 type="button"
-                disabled={currentQuestionIndex === 0}
+                disabled={submitting || currentQuestionIndex === 0}
                 onClick={() => setCurrentQuestionIndex((index) => Math.max(0, index - 1))}
                 className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-zinc-300 px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700"
               >
@@ -850,6 +1089,7 @@ export function TopicAssessmentPage() {
               </button>
               <button
                 type="button"
+                disabled={submitting}
                 onClick={() => toggleReviewLater(currentQuestion.id)}
                 className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium ${
                   reviewLaterIds.has(currentQuestion.id)
@@ -862,7 +1102,7 @@ export function TopicAssessmentPage() {
               </button>
               <button
                 type="button"
-                disabled={currentQuestionIndex === questions.length - 1}
+                disabled={submitting || currentQuestionIndex === questions.length - 1}
                 onClick={() => setCurrentQuestionIndex((index) => Math.min(questions.length - 1, index + 1))}
                 className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
               >
@@ -870,6 +1110,7 @@ export function TopicAssessmentPage() {
               </button>
             </footer>
           </section>
+          </div>
           {attempts.length > 0 && (
             <section className="mt-5 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
               <h2 className="mb-3 text-sm font-bold">Attempt History</h2>
@@ -930,7 +1171,17 @@ export function TopicAssessmentPage() {
               <p className="mt-1 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
                 Choose one answer for each question. You can move between questions and mark items for later review. Submit only when you are ready.
               </p>
+              <ul className="mt-3 list-disc space-y-1 pl-5 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
+                <li>Fullscreen is requested when you start. If your browser denies it or does not support it, you can continue without fullscreen.</li>
+                <li>Switching tabs, leaving fullscreen, copying, cutting, pasting, or right-clicking during the quiz counts as a violation.</li>
+                <li>The first two confirmed violations show warnings. A third automatically submits your saved answers.</li>
+              </ul>
             </div>
+            {examNotice && (
+              <p role="status" className="mx-auto mt-4 max-w-md rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-left text-sm text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+                {examNotice}
+              </p>
+            )}
             <div className="mt-6 flex flex-col-reverse justify-center gap-3 sm:flex-row">
               <Link
                 to={`/roadmaps/${roadmap.id}/topics/${topic.id}`}
