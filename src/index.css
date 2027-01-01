@@ -2541,6 +2541,18 @@ textarea[aria-invalid='true'] {
   line-height: 1.25;
 }
 
+.lesson-transition {
+  width: 100%;
+}
+
+.lesson-transition .lesson-header,
+.lesson-transition .lesson-sections-container,
+.lesson-transition .lesson-reading,
+.lesson-transition .lesson-article {
+  width: 100%;
+  max-width: none;
+}
+
 @media (max-width: 640px) {
   .lesson-primary-section {
     margin: 20px 0;
