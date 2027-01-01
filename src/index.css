@@ -78,6 +78,10 @@
     --app-gradient-dot: rgb(79 70 229 / 0.045);
     --app-control-radius: 0.65rem;
     --app-motion-page-duration: 420ms;
+    --app-motion-control-duration: 180ms;
+    --app-motion-card-duration: 260ms;
+    --app-motion-dialog-duration: 240ms;
+    --app-motion-stagger: 45ms;
     --app-motion-page-easing: cubic-bezier(0.22, 1, 0.36, 1);
     --app-scrollbar-thumb: #cbd5e1;
     --app-scrollbar-thumb-hover: #94a3b8;
@@ -378,8 +382,8 @@
     visibility: visible;
   }
 
-  .workspace-background [role='tab'][aria-selected='true'] {
-    animation: tab-selection-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  .spatial-motion-enabled :is([role='tab'][aria-selected='true'], button[aria-pressed='true']) {
+    animation: tab-selection-enter var(--app-motion-dialog-duration) var(--app-motion-page-easing) backwards;
   }
 
   .workspace-background [role='menu'] {
@@ -435,11 +439,13 @@
     animation: overlay-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
-  dialog[open] {
-    animation: dialog-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  dialog[open], .motion-dialog, .study-planner-session-dialog {
+    animation: dialog-enter var(--app-motion-dialog-duration) var(--app-motion-page-easing) backwards;
   }
 
-  dialog[open]::backdrop {
+  dialog[open]::backdrop,
+  .motion-dialog-backdrop,
+  .study-planner-session-backdrop {
     animation: backdrop-enter 220ms ease-out both;
   }
 
@@ -638,14 +644,6 @@
 
   .lesson-completion-check-done {
     animation: lesson-completion-check 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  .study-planner-session-backdrop {
-    animation: drawer-backdrop-enter 180ms ease-out both;
-  }
-
-  .study-planner-session-dialog {
-    animation: dialog-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .study-planner-session-check {
@@ -1425,7 +1423,7 @@
   }
 
   .landing-preview-reveal[data-landing-revealed='true'] .landing-preview-progress {
-    animation: landing-progress-fill 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: progress-fill-enter 560ms var(--app-motion-page-easing) both;
     transform-origin: left center;
   }
 
@@ -1487,7 +1485,7 @@
       box-shadow: 0 8px 18px -14px rgb(15 23 42 / 0.55);
     }
 
-    .landing-template-card:hover {
+    .landing-template-card:not([data-spatial-card]):hover {
       transform: translateY(-2px);
       border-color: color-mix(in srgb, var(--app-primary) 28%, var(--app-border));
       box-shadow: 0 12px 24px -18px rgb(15 23 42 / 0.5);
@@ -1560,6 +1558,8 @@
     isolation: isolate;
   }
 
+  .spatial-motion-layer[hidden] { display: none; }
+
   .spatial-motion-layer {
     position: fixed;
     /* Above opaque cards, but bounded to main and always click-through. */
@@ -1574,7 +1574,7 @@
   }
 
   /* Dialogs, menus and exam interactions must never be obscured by decoration. */
-  .spatial-motion-enabled:has(dialog[open], [role="dialog"][aria-modal="true"], [role="menu"]) > .spatial-motion-layer {
+  .spatial-motion-enabled:has(dialog[open], .motion-dialog-backdrop, [role="dialog"][aria-modal="true"]:not([hidden]), [role="menu"]:not([hidden])) > .spatial-motion-layer {
     opacity: 0;
   }
 
@@ -1597,11 +1597,11 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    opacity: 0.44;
+    opacity: 0.48;
   }
 
   .dark .spatial-ambient-canvas {
-    opacity: 0.54;
+    opacity: 0.58;
   }
 
   .spatial-cursor-spotlight {
@@ -1627,14 +1627,14 @@
     opacity: 0.16;
   }
 
-  .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card) {
+  .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card, .lesson-resource-row) {
     position: relative;
     isolation: isolate;
-    transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 160ms ease, box-shadow 160ms ease;
+    transition: transform var(--app-motion-card-duration) var(--app-motion-page-easing),
+      border-color var(--app-motion-control-duration) ease, box-shadow var(--app-motion-control-duration) ease;
   }
 
-  .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card)::after {
+  .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card, .lesson-resource-row)::after {
     position: absolute;
     z-index: 0;
     inset: 0;
@@ -1655,29 +1655,29 @@
       transform: perspective(850px) rotateX(var(--spatial-rotate-x, 0deg)) rotateY(var(--spatial-rotate-y, 0deg)) translateY(-3px);
     }
 
-    .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card).spatial-card-active::after {
+    .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card, .lesson-resource-row).spatial-card-active::after {
       opacity: 0.68;
     }
 
-    .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card).spatial-card-active {
+    .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card, .lesson-resource-row).spatial-card-active {
       box-shadow: 0 12px 24px -18px color-mix(in srgb, var(--app-primary) 48%, transparent);
     }
 
-    .spatial-motion-enabled :is(article, a, button)[data-spatial-card="panel"].spatial-card-active {
+    .spatial-motion-enabled :is([data-spatial-card="panel"], .dashboard-card:not([data-spatial-card="tilt"]), .surface-card, .lesson-resource-row).spatial-card-active {
       transform: translateY(-2px);
     }
 
-    .spatial-motion-enabled [data-spatial-magnetic]:not(:disabled) {
+    .spatial-motion-enabled :is(.spatial-magnetic, [data-spatial-magnetic]):not(:disabled):not([aria-disabled="true"]) {
       translate: var(--spatial-button-x, 0px) var(--spatial-button-y, 0px);
     }
   }
 
-  [data-spatial-card="tilt"] > :first-child {
+  [data-spatial-card="tilt"] [data-motion-icon] {
     transition: scale 260ms var(--app-motion-page-easing);
   }
 
   @media (hover: hover) and (pointer: fine) {
-    [data-spatial-card="tilt"].spatial-card-active > :first-child {
+    [data-spatial-card="tilt"].spatial-card-active [data-motion-icon] {
       scale: 1.06;
     }
   }
@@ -1687,10 +1687,10 @@
     animation-delay: 0ms;
   }
 
-  .spatial-motion-enabled [data-motion-group] > :nth-child(2) { animation-delay: 45ms; }
-  .spatial-motion-enabled [data-motion-group] > :nth-child(3) { animation-delay: 90ms; }
-  .spatial-motion-enabled [data-motion-group] > :nth-child(4) { animation-delay: 135ms; }
-  .spatial-motion-enabled [data-motion-group] > :nth-child(n+5) { animation-delay: 180ms; }
+  .spatial-motion-enabled [data-motion-group] > :nth-child(2) { animation-delay: var(--app-motion-stagger); }
+  .spatial-motion-enabled [data-motion-group] > :nth-child(3) { animation-delay: calc(var(--app-motion-stagger) * 2); }
+  .spatial-motion-enabled [data-motion-group] > :nth-child(4) { animation-delay: calc(var(--app-motion-stagger) * 3); }
+  .spatial-motion-enabled [data-motion-group] > :nth-child(n+5) { animation-delay: calc(var(--app-motion-stagger) * 4); }
 
   .spatial-fallback-field {
     position: absolute;
@@ -1726,14 +1726,11 @@
     to { transform: rotate(360deg); }
   }
 
-  .spatial-motion-enabled .spatial-magnetic {
+  .spatial-motion-enabled :is(.spatial-magnetic, [data-spatial-magnetic]) {
     position: relative;
-    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      translate 180ms var(--app-motion-page-easing), color 160ms ease, background-color 160ms ease, border-color 160ms ease,
-      box-shadow 160ms ease;
   }
 
-  .spatial-motion-enabled .spatial-magnetic::after {
+  .spatial-motion-enabled :is(.spatial-magnetic, [data-spatial-magnetic])::after {
     position: absolute;
     inset: 0;
     border-radius: inherit;
@@ -1745,8 +1742,8 @@
     pointer-events: none;
   }
 
-  .spatial-motion-enabled .spatial-magnetic:hover::after,
-  .spatial-motion-enabled .spatial-magnetic:focus-visible::after {
+  .spatial-motion-enabled :is(.spatial-magnetic, [data-spatial-magnetic]):not(:disabled):not([aria-disabled="true"]):hover::after,
+  .spatial-motion-enabled :is(.spatial-magnetic, [data-spatial-magnetic]):not(:disabled):not([aria-disabled="true"]):focus-visible::after {
     animation: spatial-button-sweep 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
@@ -1994,13 +1991,39 @@ button:not([class~='inset-0']):not([class*='h-14'][class*='w-14']) {
   border-radius: var(--app-control-radius);
 }
 
-button:not(:disabled) {
-  transition-property: color, background-color, border-color, box-shadow, transform;
-  transition-duration: 180ms;
-  transition-timing-function: ease-out;
+/* Shared motion overrides transition-colors utilities without altering component layout. */
+.spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card, .lesson-resource-row) {
+  transition: transform var(--app-motion-card-duration) var(--app-motion-page-easing),
+    background-color var(--app-motion-control-duration) ease, color var(--app-motion-control-duration) ease,
+    border-color var(--app-motion-control-duration) ease, box-shadow var(--app-motion-control-duration) ease;
 }
 
-button:active:not(:disabled):not([class~='inset-0']) {
+button:not(:disabled),
+.spatial-motion-enabled :where(a[class*='rounded-']:not([aria-disabled='true']):not([data-spatial-card]):not(.dashboard-card):not(.surface-card)) {
+  transition-property: color, background-color, border-color, box-shadow, transform, translate;
+  transition-duration: var(--app-motion-control-duration);
+  transition-timing-function: var(--app-motion-page-easing);
+}
+
+.spatial-motion-enabled :is(.spatial-magnetic, [data-spatial-magnetic]):not(:disabled):not([aria-disabled='true']) {
+  transition: transform var(--app-motion-control-duration) var(--app-motion-page-easing),
+    translate var(--app-motion-control-duration) var(--app-motion-page-easing),
+    color var(--app-motion-control-duration) ease, background-color var(--app-motion-control-duration) ease,
+    border-color var(--app-motion-control-duration) ease, box-shadow var(--app-motion-control-duration) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .spatial-motion-enabled :is(.spatial-magnetic, [data-spatial-magnetic]):not(:disabled):not([aria-disabled='true']):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px -14px color-mix(in srgb, var(--app-primary) 65%, transparent);
+  }
+  .spatial-motion-enabled :is(.spatial-magnetic, [data-spatial-magnetic]):not(:disabled):not([aria-disabled='true']):active {
+    transform: scale(0.975);
+  }
+}
+
+button:active:not(:disabled):not([class~='inset-0']),
+.spatial-motion-enabled a[class*='rounded-']:not([aria-disabled='true']):not([data-spatial-card]):active {
   transform: scale(0.975);
 }
 
@@ -3277,40 +3300,28 @@ textarea[aria-invalid='true'] {
 }
 
 @media (hover: hover) {
-  .workspace-background main button[class*='bg-blue-']:not(:disabled):hover,
-  .workspace-background main button[class*='bg-indigo-']:not(:disabled):hover {
-    transform: translateY(-1px);
-  }
-
   .workspace-background aside nav a:not([aria-current='page']):hover {
     transform: translateX(2px);
   }
 
-  .workspace-background main .surface-card:hover {
+  .workspace-background:not(.spatial-motion-enabled) main .surface-card:hover {
     transform: translateY(-2px);
     box-shadow: 0 12px 24px -16px rgb(15 23 42 / 0.44);
   }
 
   .workspace-background main
-    article[class*='rounded']:not(.dashboard-card):not(.roadmap-topic-card):hover {
+    article[class*='rounded']:not([data-spatial-card]):not(.dashboard-card):not(.roadmap-topic-card):hover {
     transform: translateY(-2px);
     box-shadow: 0 12px 24px -16px rgb(15 23 42 / 0.44);
   }
 
-  .dashboard-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 14px 28px -17px rgb(15 23 42 / 0.46);
-  }
-
-  .roadmap-topic-card:hover {
+  .roadmap-topic-card:not([data-spatial-card]):hover {
     transform: translateY(-2px);
     box-shadow: 0 12px 22px -16px rgb(15 23 42 / 0.44);
   }
 
   .lesson-resource-row:hover {
-    transform: translateY(-2px);
     background-color: color-mix(in srgb, var(--app-primary) 3%, var(--app-surface));
-    box-shadow: 0 8px 18px -16px rgb(15 23 42 / 0.45);
   }
 }
 
@@ -3344,16 +3355,22 @@ textarea[aria-invalid='true'] {
   }
 
   .spatial-motion-enabled [data-spatial-card="tilt"].spatial-card-active,
-  .spatial-motion-enabled :is(article, a, button)[data-spatial-card="panel"].spatial-card-active {
+  .spatial-motion-enabled :is([data-spatial-card="panel"], .dashboard-card:not([data-spatial-card="tilt"]), .surface-card, .lesson-resource-row).spatial-card-active {
     transform: none;
   }
 
-  [data-spatial-card="tilt"].spatial-card-active > :first-child {
+  [data-spatial-card="tilt"].spatial-card-active [data-motion-icon] {
     scale: none;
   }
 
-  .spatial-motion-enabled [data-spatial-magnetic] {
+  .spatial-motion-enabled :is(.spatial-magnetic, [data-spatial-magnetic]) {
     translate: none;
+  }
+
+  button:active:not(:disabled),
+  .spatial-motion-enabled a[class*="rounded-"]:active,
+  .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card, .lesson-resource-row, .spatial-magnetic, [data-spatial-magnetic]):is(:hover, :active, .spatial-card-active) {
+    transform: none !important;
   }
 }
 

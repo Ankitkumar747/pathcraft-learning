@@ -520,7 +520,7 @@ export function AIAssistantWidget({
           type="button"
           onClick={() => void startNewConversation()}
           disabled={conversationLoading || availableTopics.length === 0}
-          className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+          className="spatial-magnetic inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
         >
           <Plus className="h-4 w-4" /> New Conversation
         </button>
@@ -609,7 +609,7 @@ export function AIAssistantWidget({
           <MessageSquare className="mb-3 h-9 w-9 text-indigo-600 dark:text-indigo-400" />
           <h2 className="font-semibold text-zinc-950 dark:text-white">Create a roadmap first</h2>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">The tutor uses your roadmap and topic to give focused help.</p>
-          <Link to="/create-roadmap" onClick={() => setOpen(false)} className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Create Roadmap</Link>
+          <Link to="/create-roadmap" onClick={() => setOpen(false)} className="spatial-magnetic mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Create Roadmap</Link>
         </div>
       ) : (
         <>
@@ -670,7 +670,7 @@ export function AIAssistantWidget({
                     type="submit"
                     aria-label="Send message"
                     disabled={!conversationMatchesContext || conversationLoading || !input.trim() || sending || !activeTopic}
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+                    className="spatial-magnetic flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
                   >
                     {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                   </button>

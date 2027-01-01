@@ -105,7 +105,7 @@ export function RoadmapLibraryCard({
           aria-valuetext={`${progress}% complete`}
         >
           <div
-            className="h-full rounded-full bg-blue-600 transition-[width] motion-reduce:transition-none dark:bg-blue-500"
+            className="progress-fill h-full rounded-full bg-blue-600 dark:bg-blue-500"
             style={{ width: `${progress}%` }}
           />
         </div>

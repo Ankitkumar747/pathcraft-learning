@@ -9,6 +9,7 @@ import {
 } from '../components/AuthLayout';
 import { BrandHomeLink } from '../components/BrandHomeLink';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { SpatialMotionLayer } from '../components/spatial/SpatialMotionLayer';
 import { useAuth } from '../context/AuthContext';
 import { formatFriendlyError } from '../utils/errorFormat';
 import { isRouteWithinPath, resolveSafeReturnRoute } from '../utils/routeNavigation';
@@ -120,7 +121,8 @@ export function AdminLoginPage() {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="auth-page-shell spatial-motion-enabled relative isolate flex min-h-dvh flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <SpatialMotionLayer />
       <a
         href="#admin-login-main"
         className="sr-only z-[100] rounded-lg bg-white px-3 py-2 text-sm font-semibold text-indigo-700 focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline focus:outline-2 focus:outline-indigo-600"
@@ -145,7 +147,7 @@ export function AdminLoginPage() {
         <AppearanceControl collapsed={false} compact />
       </header>
 
-      <main id="admin-login-main" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-8">
+      <main id="admin-login-main" tabIndex={-1} className="auth-page-main flex flex-1 items-center justify-center px-4 py-8">
         {authLoading || signingIn ? (
           <section aria-label="Checking administrator access" className="w-full max-w-[420px] rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900 sm:p-8">
             <LoadingSkeleton rows={3} />
@@ -177,7 +179,7 @@ export function AdminLoginPage() {
               type="button"
               disabled={submitting}
               onClick={() => void handleSignOut()}
-              className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+              className="spatial-magnetic mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
             >
               {submitting && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {submitting ? 'Signing out…' : 'Sign out and use an admin account'}
@@ -249,7 +251,7 @@ export function AdminLoginPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
+                className="spatial-magnetic inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitting ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <LogIn className="h-4 w-4" aria-hidden="true" />}
                 <span>{submitting ? 'Signing in…' : 'Sign In'}</span>

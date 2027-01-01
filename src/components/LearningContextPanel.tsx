@@ -262,7 +262,7 @@ export function LearningContextPanel({
           <Link
             to={`/roadmaps/${topic.roadmapId}/topics/${topic.id}/assessment`}
             state={{ from: `/roadmaps/${topic.roadmapId}/topics/${topic.id}` }}
-            className="mt-3 inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            className="spatial-magnetic mt-3 inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
           >
             {topic.status === 'completed' ? 'Open assessment history' : 'Take topic assessment'}
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

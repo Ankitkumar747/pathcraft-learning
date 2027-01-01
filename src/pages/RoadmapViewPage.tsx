@@ -391,7 +391,7 @@ export function RoadmapViewPage() {
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   isCompleted
                     ? 'border border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/30'
-                    : 'bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400'
+                    : 'spatial-magnetic bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400'
                 }`}
               >
                 {actionLabel}
@@ -638,7 +638,7 @@ export function RoadmapViewPage() {
                 <Link
                   to={`/roadmaps/${roadmap.id}/topics/${nextTopic.id}`}
                   state={{ from: `/roadmaps/${roadmap.id}` }}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:bg-blue-500 dark:hover:bg-blue-400 dark:focus-visible:ring-offset-zinc-950 sm:self-center"
+                  className="spatial-magnetic inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:bg-blue-500 dark:hover:bg-blue-400 dark:focus-visible:ring-offset-zinc-950 sm:self-center"
                 >
                   Continue Learning
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />

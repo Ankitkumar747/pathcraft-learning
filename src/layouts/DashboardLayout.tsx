@@ -287,11 +287,9 @@ export function AppShell({
         if (!target || target.startsWith('#')) return;
         if (!navigationGuard(target)) event.preventDefault();
       }}
-      className={`workspace-background relative isolate flex h-dvh flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex-row ${
-        spatialMotionEnabled ? 'spatial-motion-enabled' : ''
-      }`}
+      className="workspace-background spatial-motion-enabled relative isolate flex h-dvh flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex-row"
     >
-      {spatialMotionEnabled && <SpatialMotionLayer />}
+      <SpatialMotionLayer key={spatialMotionEnabled ? 'ambient' : 'interaction'} ambient={spatialMotionEnabled} />
       <a
         href="#main-content"
         className="sr-only fixed left-4 top-4 z-[100] rounded-lg bg-white px-4 py-2 text-sm font-semibold text-blue-700 shadow-lg focus:not-sr-only dark:bg-zinc-900 dark:text-blue-300"

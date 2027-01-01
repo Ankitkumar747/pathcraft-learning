@@ -67,7 +67,7 @@ export function CreateRoadmapHubPage() {
             <Link
               to="/create-roadmap/skill"
               state={{ from: '/create-roadmap' }}
-              className="mt-4 inline-flex min-h-9 w-fit items-center gap-2 rounded-[var(--app-control-radius)] bg-indigo-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+              className="spatial-magnetic mt-4 inline-flex min-h-9 w-fit items-center gap-2 rounded-[var(--app-control-radius)] bg-indigo-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
             >
               Create skill roadmap
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -88,7 +88,7 @@ export function CreateRoadmapHubPage() {
             <Link
               to="/create-roadmap/syllabus"
               state={{ from: '/create-roadmap' }}
-              className="mt-4 inline-flex min-h-9 w-fit items-center gap-2 rounded-[var(--app-control-radius)] bg-indigo-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+              className="spatial-magnetic mt-4 inline-flex min-h-9 w-fit items-center gap-2 rounded-[var(--app-control-radius)] bg-indigo-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
             >
               Create academic roadmap
               <ArrowRight className="h-4 w-4" aria-hidden="true" />

@@ -115,7 +115,7 @@ export function SurfaceCard({
   className = '',
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
-  return <div data-spatial-card="" className={`surface-card ${className}`} {...props} />;
+  return <div data-spatial-card="panel" className={`surface-card ${className}`} {...props} />;
 }
 
 export function StatusMessage({

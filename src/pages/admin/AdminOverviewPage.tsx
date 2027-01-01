@@ -79,6 +79,7 @@ function MetricCard({
           {detail && <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">{detail}</p>}
         </div>
         <Icon
+          data-motion-icon=""
           aria-hidden="true"
           className="h-4 w-4 shrink-0 text-zinc-400 transition-colors group-hover:text-blue-600 dark:group-hover:text-blue-400"
         />

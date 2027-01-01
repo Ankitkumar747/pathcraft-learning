@@ -1566,7 +1566,7 @@ export function TopicLearningPage() {
                         type="button"
                         disabled={isLoadingResources}
                         onClick={() => void handleGenerateResources()}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                        className="spatial-magnetic inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
                       >
                         <Search className="h-3.5 w-3.5" />
                         <span>Find new resources</span>
@@ -1624,7 +1624,7 @@ export function TopicLearningPage() {
                       type="button"
                       disabled={isLoadingResources}
                       onClick={() => void handleGenerateResources()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                      className="spatial-magnetic inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
                     >
                       <Search className="h-3.5 w-3.5" />
                       <span>Find new resources</span>
@@ -1638,7 +1638,7 @@ export function TopicLearningPage() {
                       type="button"
                       disabled={isLoadingResources}
                       onClick={() => void handleGenerateResources()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                      className="spatial-magnetic inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
                     >
                       <Search className="h-3.5 w-3.5" />
                       <span>Find new resources</span>
@@ -1859,12 +1859,12 @@ export function TopicLearningPage() {
 
       {/* Resource Issue Report Modal */}
       {reportTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
+        <div className="motion-dialog-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="resource-report-heading">
           <form
             onSubmit={handleReportSubmit}
-            className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+            className="motion-dialog max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
           >
-            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+            <h3 id="resource-report-heading" className="text-lg font-bold text-slate-900 dark:text-slate-100">
               Report Link
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
