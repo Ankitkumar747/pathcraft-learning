@@ -757,7 +757,11 @@ export function RoadmapViewPage() {
               <div className="roadmap-path relative ml-3 sm:ml-4">
                 {prerequisiteTopics.length > 0 && (
                   <section className="roadmap-stage-enter relative pb-3 pl-6 sm:pl-8">
-                    <span className="absolute -left-[13px] top-2 inline-flex h-6 w-6 items-center justify-center rounded-full border border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                    <span
+                      aria-hidden="true"
+                      className="roadmap-milestone absolute -left-[13px] top-2 inline-flex h-6 w-6 items-center justify-center rounded-full border border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                      style={{ animationDelay: '140ms' }}
+                    >
                       <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
                     </span>
                     <button
@@ -841,13 +845,14 @@ export function RoadmapViewPage() {
                     >
                       <span
                         aria-hidden="true"
-                        className={`absolute -left-[13px] top-2 inline-flex h-6 min-w-6 items-center justify-center rounded-full border px-1 text-[10px] font-semibold tabular-nums ${
+                        className={`roadmap-milestone absolute -left-[13px] top-2 inline-flex h-6 min-w-6 items-center justify-center rounded-full border px-1 text-[10px] font-semibold tabular-nums ${
                           isComplete
                             ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                             : hasUnlocked
                               ? 'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300'
                               : 'border-zinc-300 bg-white text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-400'
                         }`}
+                        style={{ animationDelay: `${Math.min(stageIndex, 6) * 55 + 140}ms` }}
                       >
                         {milestoneNumber}
                       </span>

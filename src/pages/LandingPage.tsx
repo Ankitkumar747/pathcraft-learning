@@ -398,6 +398,10 @@ export function LandingPage() {
 
       <main id="main-content" tabIndex={-1}>
         <section className="landing-hero-gradient border-b border-zinc-200 dark:border-zinc-800">
+          <span aria-hidden="true" className="landing-hero-orbit" />
+          <span aria-hidden="true" className="landing-hero-orbit landing-hero-orbit-secondary" />
+          <span aria-hidden="true" className="landing-hero-particle landing-hero-particle-one" />
+          <span aria-hidden="true" className="landing-hero-particle landing-hero-particle-two" />
           <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-2 lg:gap-14 lg:py-20">
             <div className="max-w-2xl">
               <p className="landing-hero-enter inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200" style={{ animationDelay: '0ms' }}>

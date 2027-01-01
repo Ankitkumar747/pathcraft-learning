@@ -112,7 +112,7 @@ function CountUpValue({ value }: { value: string }) {
     const starts = (displayValueRef.current.match(/\d+/g) || []).map(Number);
     const startTime = performance.now();
     let frame = 0;
-    const duration = 650;
+    const duration = 850;
 
     const update = (now: number) => {
       const progress = Math.min(1, (now - startTime) / duration);
