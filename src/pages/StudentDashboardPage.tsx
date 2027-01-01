@@ -559,7 +559,7 @@ export function StudentDashboardPage() {
                 { label: 'Total Roadmaps', count: roadmaps.length, icon: Compass },
                 { label: 'Skill Roadmaps', count: skillRoadmapCount, icon: BookOpen },
                 { label: 'Academic Roadmaps', count: academicRoadmapCount, icon: GraduationCap },
-              ].map((item) => {
+              ].map((item, index) => {
                 const Icon = item.icon;
                 return (
                   <div
@@ -913,7 +913,7 @@ export function StudentDashboardPage() {
                       iconClass: 'text-amber-600 dark:text-amber-400',
                       iconBackground: 'bg-amber-50 dark:bg-amber-950/40',
                     },
-                  ].map((stat) => {
+                  ].map((stat, index) => {
                     const Icon = stat.icon;
                     return (
                       <div
