@@ -291,7 +291,7 @@ export function AppShell({
         spatialMotionEnabled ? 'spatial-motion-enabled' : ''
       }`}
     >
-      {spatialMotionEnabled && <SpatialMotionLayer />}
+      <SpatialMotionLayer key={spatialMotionEnabled ? 'ambient' : 'interaction'} ambient={spatialMotionEnabled} />
       <a
         href="#main-content"
         className="sr-only fixed left-4 top-4 z-[100] rounded-lg bg-white px-4 py-2 text-sm font-semibold text-blue-700 shadow-lg focus:not-sr-only dark:bg-zinc-900 dark:text-blue-300"

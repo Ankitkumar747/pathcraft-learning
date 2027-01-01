@@ -668,6 +668,8 @@
     isolation: isolate;
   }
 
+  .spatial-motion-layer[hidden] { display: none; }
+
   .spatial-motion-layer {
     position: fixed;
     /* Above opaque cards, but bounded to main and always click-through. */
@@ -681,7 +683,7 @@
   }
 
   /* Dialogs, menus and exam interactions must never be obscured by decoration. */
-  .spatial-motion-enabled:has(dialog[open], [role="dialog"][aria-modal="true"], [role="menu"]) > .spatial-motion-layer {
+  .spatial-motion-enabled:has(dialog[open], .motion-dialog-backdrop, [role="dialog"][aria-modal="true"]:not([hidden]), [role="menu"]:not([hidden])) > .spatial-motion-layer {
     opacity: 0;
   }
 
@@ -732,12 +734,12 @@
     opacity: 0.16;
   }
 
-  .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card) {
+  .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card, .lesson-resource-row) {
     position: relative;
     isolation: isolate;
   }
 
-  .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card)::after {
+  .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card, .lesson-resource-row)::after {
     position: absolute;
     z-index: 0;
     inset: 0;

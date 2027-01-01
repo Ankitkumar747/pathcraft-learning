@@ -628,7 +628,7 @@ export function LandingPage() {
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">
                   Public roadmap previews are not available right now. You can still create a personalized roadmap.
                 </p>
-                <Link to="/create-roadmap" className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700">
+                <Link to="/create-roadmap" className="spatial-magnetic mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700">
                   Create Your Roadmap
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>

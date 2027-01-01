@@ -30,6 +30,7 @@ import {
 import { getUserRoadmaps, getAllUserTopics } from '../services/firestoreService';
 import type { Roadmap, Topic, StudyPlannerData, StudySession, StudyPlannerPreferences } from '../types/models';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { CountUpValue } from '../components/spatial/CountUpValue';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { MOTION_VARIANTS } from '../motion/motion';
 import {
@@ -726,7 +727,7 @@ export function StudyPlannerPage() {
           <Target className="mx-auto h-12 w-12 text-zinc-400 dark:text-zinc-500" />
           <h2 className="mt-4 text-xl font-semibold text-zinc-900 dark:text-white">No roadmaps yet</h2>
           <p className="mt-2 text-zinc-500 dark:text-zinc-400">Create a roadmap first to start planning your study schedule.</p>
-          <Link to="/create-roadmap" className="mt-6 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+          <Link to="/create-roadmap" className="spatial-magnetic mt-6 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
             <Plus className="h-4 w-4" /> Create Roadmap
           </Link>
         </div>
@@ -735,7 +736,7 @@ export function StudyPlannerPage() {
           <Target className="mx-auto h-12 w-12 text-indigo-500 dark:text-indigo-400" />
           <h2 className="mt-4 text-xl font-semibold text-zinc-900 dark:text-white">Configure your study planner</h2>
           <p className="mt-2 text-zinc-500 dark:text-zinc-400">Open preferences to set available days, time slots, and session duration.</p>
-          <button onClick={() => setShowPreferences(true)} className="mt-6 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+          <button onClick={() => setShowPreferences(true)} className="spatial-magnetic mt-6 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
             <Settings className="h-4 w-4" /> Open Preferences
           </button>
         </div>
@@ -749,12 +750,12 @@ export function StudyPlannerPage() {
               { label: 'Completed Sessions', value: completedSessions, detail: 'finished this week', Icon: CheckCircle2, iconStyle: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300' },
             ].map(({ label, value, detail, Icon, iconStyle }) => (
               <article key={label} data-spatial-card="tilt" className="flex min-w-0 items-center gap-2.5 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900 sm:gap-3 sm:p-4">
-                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${iconStyle}`}>
+                <span data-motion-icon="" className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${iconStyle}`}>
                   <Icon className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-[10px] font-medium text-zinc-500 dark:text-zinc-400 sm:text-xs">{label}</p>
-                  <p className="text-lg font-bold leading-6 text-zinc-950 dark:text-white sm:text-xl">{value}</p>
+                  <p className="text-lg font-bold leading-6 text-zinc-950 dark:text-white sm:text-xl"><CountUpValue value={String(value)} /></p>
                   <p className="hidden truncate text-[10px] text-zinc-400 sm:block dark:text-zinc-500">{detail}</p>
                 </div>
               </article>
@@ -995,8 +996,8 @@ export function StudyPlannerPage() {
       />
 
       {showPreferences && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4">
-          <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="motion-dialog-backdrop fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4">
+          <div className="motion-dialog flex max-h-[calc(100dvh-2rem)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950">
             {/* Fixed Header */}
             <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
               <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Study Preferences</h2>
@@ -1239,7 +1240,7 @@ export function StudyPlannerPage() {
               <button onClick={() => setShowPreferences(false)} className="flex-1 rounded-lg border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 sm:flex-none dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800">
                 Cancel
               </button>
-              <button onClick={handleSavePreferences} disabled={saving || !isValid(editPreferences)} className="inline-flex flex-1 items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 sm:flex-none">
+              <button onClick={handleSavePreferences} disabled={saving || !isValid(editPreferences)} className="spatial-magnetic inline-flex flex-1 items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 sm:flex-none">
                 <Save className="mr-1.5 h-4 w-4" /> Generate Plan
               </button>
             </div>
@@ -1249,8 +1250,8 @@ export function StudyPlannerPage() {
       )}
 
       {reschedulingSession && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white dark:bg-zinc-950 shadow-2xl p-6">
+        <div className="motion-dialog-backdrop fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4">
+          <div className="motion-dialog w-full max-w-md rounded-xl bg-white dark:bg-zinc-950 shadow-2xl p-6">
             <h3 className="mb-4 text-lg font-semibold text-zinc-900 dark:text-white">Reschedule Session</h3>
             <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">{reschedulingSession.topicTitle}</p>
             <p className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">{reschedulingSession.roadmapTitle} · {reschedulingSession.startTime}–{reschedulingSession.endTime}</p>
@@ -1277,7 +1278,7 @@ export function StudyPlannerPage() {
             </div>
             <div className="flex justify-end gap-2">
               <button onClick={() => { setReschedulingSession(null); setRescheduleTime(''); }} className="rounded-lg border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800">Cancel</button>
-              <button onClick={() => void handleConfirmReschedule()} disabled={saving} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">Save</button>
+              <button onClick={() => void handleConfirmReschedule()} disabled={saving} className="spatial-magnetic rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">Save</button>
             </div>
           </div>
         </div>

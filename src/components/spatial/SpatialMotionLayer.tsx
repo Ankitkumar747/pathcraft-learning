@@ -11,7 +11,7 @@ import { createSpatialRenderer, disposeSpatialScene, readThemeColor, useSpatialS
 const DESKTOP_PARTICLE_COUNT = 210;
 const MOBILE_PARTICLE_COUNT = 95;
 
-export function SpatialMotionLayer() {
+export function SpatialMotionLayer({ ambient = true }: { ambient?: boolean }) {
   const layerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -45,13 +45,15 @@ export function SpatialMotionLayer() {
     const queueBounds = () => {
       if (!boundsFrame) boundsFrame = requestAnimationFrame(syncBounds);
     };
-    syncBounds();
-    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(queueBounds);
+    if (ambient) syncBounds();
+    const resizeObserver = !ambient || typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(queueBounds);
     resizeObserver?.observe(content);
     resizeObserver?.observe(scope);
-    window.addEventListener('resize', queueBounds, { passive: true });
-    window.addEventListener('scroll', queueBounds, { passive: true, capture: true });
-    scope.addEventListener('animationend', queueBounds);
+    if (ambient) {
+      window.addEventListener('resize', queueBounds, { passive: true });
+      window.addEventListener('scroll', queueBounds, { passive: true, capture: true });
+      scope.addEventListener('animationend', queueBounds);
+    }
     let activeCard: HTMLElement | null = null;
     let activeButton: HTMLElement | null = null;
 
@@ -78,12 +80,14 @@ export function SpatialMotionLayer() {
         clearButton();
         return;
       }
-      const bounds = layer.getBoundingClientRect();
-      spotlight.style.left = `${event.clientX - bounds.left}px`;
-      spotlight.style.top = `${event.clientY - bounds.top}px`;
-      spotlight.classList.toggle('spatial-cursor-spotlight-visible', content.contains(target));
+      if (ambient) {
+        const bounds = layer.getBoundingClientRect();
+        spotlight.style.left = `${event.clientX - bounds.left}px`;
+        spotlight.style.top = `${event.clientY - bounds.top}px`;
+        spotlight.classList.toggle('spatial-cursor-spotlight-visible', content.contains(target));
+      }
 
-      const card = target.closest<HTMLElement>('[data-spatial-card], .dashboard-card, .surface-card');
+      const card = target.closest<HTMLElement>('[data-spatial-card], .dashboard-card, .surface-card, .lesson-resource-row');
       if (card !== activeCard) {
         clearCard();
         activeCard = card;
@@ -101,7 +105,7 @@ export function SpatialMotionLayer() {
         activeCard.classList.add('spatial-card-active');
       }
 
-      const button = target.closest<HTMLElement>('[data-spatial-magnetic]');
+      const button = target.closest<HTMLElement>('.spatial-magnetic:not(:disabled):not([aria-disabled="true"]), [data-spatial-magnetic]:not(:disabled):not([aria-disabled="true"])');
       if (button !== activeButton) {
         clearButton();
         activeButton = button;
@@ -153,7 +157,7 @@ export function SpatialMotionLayer() {
       clearCard();
       clearButton();
     };
-  }, []);
+  }, [ambient]);
 
   const ready = useSpatialScene(canvasRef, (THREE, canvas) => {
     const renderer = createSpatialRenderer(THREE, canvas);
@@ -188,13 +192,13 @@ export function SpatialMotionLayer() {
     const wireMeshes = [
       { geometry: new THREE.IcosahedronGeometry(2.1, 1), position: [-8, 3, -12] as const, size: 1 },
       { geometry: new THREE.OctahedronGeometry(1.7, 0), position: [8, -3, -15] as const, size: 1 },
-      { geometry: new THREE.TorusKnotGeometry(1.1, 0.025, 72, 5), position: [1, 6, -20] as const, size: 1 },
+      { geometry: new THREE.TorusKnotGeometry(1.1, 0.025, 72, 5), position: [0, 0, -18] as const, size: 1 },
     ].map(({ geometry, position, size }, index) => {
       const material = new THREE.MeshBasicMaterial({
         color: 0x818cf8,
         wireframe: true,
         transparent: true,
-        opacity: index === 1 ? 0.19 : 0.22,
+        opacity: index === 1 ? 0.25 : 0.30,
         depthWrite: false,
       });
       wireMaterials.push(material);

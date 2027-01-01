@@ -550,6 +550,7 @@ export function StudentDashboardPage() {
             </div>
 
             <section
+              data-motion-group=""
               aria-label="Roadmap counts"
               aria-busy={loading}
               className="grid grid-cols-1 gap-2 sm:grid-cols-3"
@@ -558,7 +559,7 @@ export function StudentDashboardPage() {
                 { label: 'Total Roadmaps', count: roadmaps.length, icon: Compass },
                 { label: 'Skill Roadmaps', count: skillRoadmapCount, icon: BookOpen },
                 { label: 'Academic Roadmaps', count: academicRoadmapCount, icon: GraduationCap },
-              ].map((item, index) => {
+              ].map((item) => {
                 const Icon = item.icon;
                 return (
                   <div
@@ -567,7 +568,7 @@ export function StudentDashboardPage() {
                     className={`dashboard-card dashboard-stagger ${MOTION_VARIANTS.card.stat} flex min-h-[68px] items-center gap-3 rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900/80`}
                     data-motion-index={index}
                   >
-                    <Icon className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                    <Icon data-motion-icon="" className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
                     <div className="min-w-0">
                       <p className="text-xs text-zinc-500 dark:text-zinc-400">{item.label}</p>
                       <p className="mt-0.5 text-lg font-semibold leading-5 tabular-nums text-zinc-950 dark:text-white">
@@ -757,7 +758,7 @@ export function StudentDashboardPage() {
                     <Link
                       to="/create-roadmap/skill"
                       state={{ from: roadmapListReturnTo }}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      className="spatial-magnetic inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                     >
                       <Plus className="h-4 w-4" aria-hidden="true" />
                       Create Skill Roadmap
@@ -798,7 +799,7 @@ export function StudentDashboardPage() {
                       <Link
                         to={roadmapModeFilter === 'academic' ? '/create-roadmap/syllabus' : '/create-roadmap/skill'}
                         state={{ from: roadmapListReturnTo }}
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        className="spatial-magnetic inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                       >
                         <Plus className="h-4 w-4" aria-hidden="true" />
                         Create {roadmapModeFilter === 'academic' ? 'Academic' : 'Skill'} Roadmap
@@ -879,6 +880,7 @@ export function StudentDashboardPage() {
             ) : (
               <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 xl:grid-cols-12 xl:grid-rows-[auto_max-content_minmax(16rem,1fr)]">
                 <section
+                  data-motion-group=""
                   aria-label="Overview statistics"
                   className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:col-span-12"
                 >
@@ -911,7 +913,7 @@ export function StudentDashboardPage() {
                       iconClass: 'text-amber-600 dark:text-amber-400',
                       iconBackground: 'bg-amber-50 dark:bg-amber-950/40',
                     },
-                  ].map((stat, index) => {
+                  ].map((stat) => {
                     const Icon = stat.icon;
                     return (
                       <div
@@ -920,7 +922,7 @@ export function StudentDashboardPage() {
                         className={`dashboard-card dashboard-stagger ${MOTION_VARIANTS.card.stat} flex min-h-[82px] items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:px-4`}
                         data-motion-index={index}
                       >
-                        <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${stat.iconBackground}`}>
+                        <span data-motion-icon="" className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${stat.iconBackground}`}>
                           {stat.label === 'Overall Progress' ? (
                             <RoadmapProgressScene
                               progress={stats.progressPct}
@@ -1434,7 +1436,7 @@ export function StudentDashboardPage() {
                                 aria-valuenow={stats.progressPct}
                               >
                                 <div
-                                  className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
+                                  className="progress-fill h-full rounded-full bg-blue-600 dark:bg-blue-500"
                                   style={{ width: `${stats.progressPct}%` }}
                                 />
                               </div>
