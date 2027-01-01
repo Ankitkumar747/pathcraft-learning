@@ -172,7 +172,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
                 isCollapsed ? 'justify-center px-0' : 'gap-3 px-3'
               } ${
                 active
-                  ? 'border-transparent border-l-2 border-l-blue-600 bg-blue-50 font-semibold text-zinc-950 dark:border-l-blue-400 dark:bg-blue-950/40 dark:text-white'
+                  ? 'border-transparent bg-blue-50 font-semibold text-zinc-950 dark:bg-blue-950/40 dark:text-white'
                   : 'border-transparent font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 hover:text-zinc-950 dark:hover:bg-zinc-900/60 dark:hover:text-zinc-100'
               }`}
             >

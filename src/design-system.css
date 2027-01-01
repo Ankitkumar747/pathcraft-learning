@@ -1,0 +1,269 @@
+:root {
+  --app-background: #f7f8fc;
+  --app-surface: #ffffff;
+  --app-surface-raised: #f5f7fc;
+  --app-border: #dfe5f0;
+  --app-glass-border: color-mix(in srgb, var(--app-border) 82%, var(--app-primary) 18%);
+  --app-glass-surface: color-mix(in srgb, var(--app-surface) 86%, transparent);
+  --app-glass-raised: color-mix(in srgb, var(--app-surface-raised) 90%, transparent);
+  --app-glass-highlight: rgb(255 255 255 / 0.72);
+  --app-text: #172033;
+  --app-muted: #59677e;
+  --app-primary: #4f46e5;
+  --app-primary-hover: #4338ca;
+  --app-gradient-indigo: #e0e7ff;
+  --app-gradient-lavender: #ede9fe;
+  --app-gradient-blue: #dbeafe;
+  --app-control-radius: 0.65rem;
+  --app-radius-card: 0.875rem;
+  --app-space-label: 0.25rem;
+  --app-space-control: 0.5rem;
+  --app-space-card: 0.75rem;
+  --app-space-section: 1rem;
+  --app-blur-surface: 13px;
+  --app-blur-navigation: 18px;
+  --app-scrollbar-thumb: #cbd5e1;
+  --app-scrollbar-thumb-hover: #94a3b8;
+  --app-ambient-background:
+    radial-gradient(ellipse at 10% 8%, color-mix(in srgb, var(--app-gradient-lavender) 74%, transparent), transparent 38%),
+    radial-gradient(ellipse at 92% 17%, color-mix(in srgb, var(--app-gradient-blue) 70%, transparent), transparent 36%),
+    radial-gradient(ellipse at 54% 102%, color-mix(in srgb, var(--app-gradient-indigo) 48%, transparent), transparent 42%),
+    linear-gradient(142deg, #f8fafc 0%, #f4f6ff 56%, #f8fbff 100%);
+  --app-primary-gradient: linear-gradient(128deg, #4f46e5 0%, #6366f1 54%, #4338ca 100%);
+  --app-primary-gradient-hover: linear-gradient(128deg, #4338ca 0%, #4f46e5 55%, #3730a3 100%);
+  --app-shadow-surface: 0 14px 36px -28px rgb(38 48 78 / 0.38);
+  --app-shadow-navigation: 0 16px 38px -32px rgb(38 48 78 / 0.42);
+  --app-shadow-hover: 0 16px 32px -24px rgb(38 48 78 / 0.42);
+  --app-shadow-hover-accent: 0 16px 30px -23px color-mix(in srgb, var(--app-primary) 55%, transparent);
+  --app-shadow-primary-button: 0 10px 24px -15px color-mix(in srgb, var(--app-primary) 72%, transparent);
+  --app-shadow-nav-item-hover: inset 0 1px 0 var(--app-glass-highlight), 0 8px 18px -14px color-mix(in srgb, var(--app-primary) 56%, transparent);
+}
+
+.dark {
+  --app-background: #0b1120;
+  --app-surface: #111827;
+  --app-surface-raised: #1a2537;
+  --app-border: #29364d;
+  --app-glass-border: color-mix(in srgb, var(--app-border) 82%, var(--app-primary) 18%);
+  --app-glass-surface: color-mix(in srgb, var(--app-surface) 82%, transparent);
+  --app-glass-raised: color-mix(in srgb, var(--app-surface-raised) 87%, transparent);
+  --app-glass-highlight: rgb(255 255 255 / 0.075);
+  --app-text: #f8fafc;
+  --app-muted: #a3aec2;
+  --app-primary: #818cf8;
+  --app-primary-hover: #6366f1;
+  --app-gradient-indigo: #1e1b4b;
+  --app-gradient-lavender: #251b40;
+  --app-gradient-blue: #102441;
+  --app-scrollbar-thumb: #475569;
+  --app-scrollbar-thumb-hover: #64748b;
+  --app-ambient-background:
+    radial-gradient(ellipse at 10% 8%, color-mix(in srgb, var(--app-primary) 18%, transparent), transparent 38%),
+    radial-gradient(ellipse at 92% 17%, color-mix(in srgb, #0ea5e9 13%, transparent), transparent 36%),
+    radial-gradient(ellipse at 54% 102%, color-mix(in srgb, #7c3aed 12%, transparent), transparent 42%),
+    linear-gradient(142deg, #0b1120 0%, #111827 56%, #0c1527 100%);
+  --app-primary-gradient: linear-gradient(128deg, #4f46e5 0%, #6366f1 54%, #818cf8 100%);
+  --app-primary-gradient-hover: linear-gradient(128deg, #4338ca 0%, #4f46e5 55%, #6366f1 100%);
+  --app-shadow-surface: 0 18px 42px -30px rgb(0 0 0 / 0.76);
+  --app-shadow-navigation: 0 18px 44px -32px rgb(0 0 0 / 0.78);
+  --app-shadow-hover: 0 18px 36px -26px rgb(0 0 0 / 0.82);
+  --app-shadow-hover-accent: 0 16px 32px -23px color-mix(in srgb, var(--app-primary) 60%, transparent);
+  --app-shadow-primary-button: 0 10px 26px -14px color-mix(in srgb, var(--app-primary) 78%, transparent);
+  --app-shadow-nav-item-hover: inset 0 1px 0 var(--app-glass-highlight), 0 8px 18px -13px color-mix(in srgb, var(--app-primary) 62%, transparent);
+}
+
+.spatial-app-shell {
+  background-color: var(--app-background);
+  background-image: var(--app-ambient-background);
+  color: var(--app-text);
+}
+
+.spatial-app-content > :is(.landing-route, .workspace-background, .auth-page-shell),
+.spatial-app-content .workspace-background main,
+.spatial-app-content .landing-hero-gradient {
+  background-color: transparent;
+  background-image: none;
+}
+
+.spatial-app-content :is(
+  .workspace-background > aside,
+  .workspace-background > div > header,
+  .landing-route > header,
+  .auth-page-header,
+  .workspace-mobile-drawer
+) {
+  border-color: var(--app-glass-border);
+  background-color: var(--app-glass-raised);
+  backdrop-filter: blur(var(--app-blur-navigation)) saturate(125%);
+  box-shadow: var(--app-shadow-navigation), inset 0 1px 0 var(--app-glass-highlight);
+}
+
+.spatial-app-content .auth-brand-gradient {
+  border-color: var(--app-glass-border);
+  background:
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--app-primary) 10%, var(--app-glass-raised)),
+      color-mix(in srgb, var(--app-gradient-blue) 14%, var(--app-glass-raised))
+    );
+  backdrop-filter: blur(var(--app-blur-navigation)) saturate(125%);
+}
+
+.spatial-app-content :is(
+  .dashboard-card,
+  .surface-card,
+  .roadmap-topic-card,
+  .planner-day-column,
+  .assessment-question-card,
+  .auth-panel,
+  .landing-product-preview,
+  [data-spatial-card='panel'],
+  [data-spatial-card='tilt'],
+  [class~='rounded-xl'][class~='border'][class~='bg-white'],
+  [class~='rounded-2xl'][class~='border'][class~='bg-white'],
+  [class~='rounded-xl'][class~='border'][class~='bg-white/80']
+):not(button):not(input):not(select):not(textarea) {
+  border-color: var(--app-glass-border);
+  border-radius: var(--app-radius-card);
+  background-color: var(--app-glass-surface);
+  backdrop-filter: blur(var(--app-blur-surface)) saturate(118%);
+  box-shadow: var(--app-shadow-surface), inset 0 1px 0 var(--app-glass-highlight);
+}
+
+.spatial-app-content :is(.landing-route, .workspace-background) article[class*='rounded'][class*='border'] {
+  border-color: var(--app-glass-border);
+  background-color: var(--app-glass-surface);
+  backdrop-filter: blur(var(--app-blur-surface)) saturate(118%);
+  box-shadow: var(--app-shadow-surface), inset 0 1px 0 var(--app-glass-highlight);
+}
+
+.spatial-app-content .dashboard-card[class*='bg-gradient'] {
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--app-primary) 10%, transparent),
+    color-mix(in srgb, var(--app-gradient-blue) 8%, transparent)
+  );
+}
+
+.spatial-app-content .landing-preview-stage {
+  border-color: color-mix(in srgb, var(--app-glass-border) 76%, transparent);
+  background-color: color-mix(in srgb, var(--app-glass-raised) 68%, transparent);
+}
+
+.spatial-app-content .workspace-background aside nav a[aria-current='page'] {
+  border-color: color-mix(in srgb, var(--app-primary) 18%, transparent);
+  border-left-color: transparent;
+  background-color: color-mix(in srgb, var(--app-primary) 10%, var(--app-glass-raised));
+  box-shadow: inset 0 1px 0 var(--app-glass-highlight);
+}
+
+.spatial-app-content .workspace-background aside nav a:not([aria-current='page']):hover {
+  background-color: color-mix(in srgb, var(--app-primary) 6%, var(--app-glass-raised));
+}
+
+.spatial-app-content .workspace-background aside nav a:is(:hover, :focus-visible) {
+  border-color: color-mix(in srgb, var(--app-primary) 24%, var(--app-glass-border));
+  box-shadow: var(--app-shadow-nav-item-hover);
+}
+
+.spatial-app-content .workspace-background aside nav a[aria-current='page']:is(:hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--app-primary) 15%, var(--app-glass-raised));
+}
+
+.spatial-app-content :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([aria-invalid='true']) {
+  border-color: var(--app-glass-border);
+  background-color: color-mix(in srgb, var(--app-glass-raised) 94%, var(--app-primary) 6%);
+  color: var(--app-text);
+  box-shadow: inset 0 1px 0 var(--app-glass-highlight);
+}
+
+.spatial-app-content :is(button, a)[data-spatial-magnetic],
+.spatial-app-content :is(button, a).motion-button--primary,
+.spatial-app-content button[class~='bg-blue-600'],
+.spatial-app-content a[class~='bg-blue-600'],
+.spatial-app-content button[class~='bg-indigo-600'],
+.spatial-app-content a[class~='bg-indigo-600'] {
+  border-color: transparent;
+  background-color: var(--app-primary);
+  background-image: var(--app-primary-gradient);
+  box-shadow: var(--app-shadow-primary-button);
+}
+
+.spatial-app-content :is(button, a)[data-spatial-magnetic]:is(:hover, :focus-visible),
+.spatial-app-content :is(button, a).motion-button--primary:is(:hover, :focus-visible),
+.spatial-app-content button[class~='bg-blue-600']:is(:hover, :focus-visible),
+.spatial-app-content a[class~='bg-blue-600']:is(:hover, :focus-visible),
+.spatial-app-content button[class~='bg-indigo-600']:is(:hover, :focus-visible),
+.spatial-app-content a[class~='bg-indigo-600']:is(:hover, :focus-visible) {
+  background-image: var(--app-primary-gradient-hover);
+  box-shadow: var(--app-shadow-primary-button);
+}
+
+.spatial-app-content :is(button.motion-button--secondary, button[class*='border-zinc'][class*='bg-white']) {
+  border-color: var(--app-glass-border);
+  background-color: var(--app-glass-raised);
+  box-shadow: inset 0 1px 0 var(--app-glass-highlight);
+}
+
+.spatial-app-content :is(.page-title, .section-title) {
+  color: var(--app-text);
+}
+
+.spatial-app-content .page-header {
+  gap: var(--app-space-section);
+}
+
+.spatial-app-content .section-header {
+  gap: var(--app-space-card);
+}
+
+.spatial-app-content .page-title {
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+.spatial-app-content .page-description {
+  margin-top: var(--app-space-control);
+}
+
+.spatial-app-content .section-description {
+  margin-top: var(--app-space-label);
+}
+
+.spatial-app-content :is(.page-description, .section-description) {
+  color: var(--app-muted);
+}
+
+.spatial-app-content dialog[open] {
+  border-color: var(--app-glass-border);
+  background-color: var(--app-glass-raised);
+  color: var(--app-text);
+  backdrop-filter: blur(var(--app-blur-surface)) saturate(120%);
+  box-shadow: var(--app-shadow-navigation), inset 0 1px 0 var(--app-glass-highlight);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --app-glass-surface: var(--app-surface);
+    --app-glass-raised: var(--app-surface-raised);
+  }
+
+  .spatial-app-content :is(
+    .workspace-background > aside,
+    .workspace-background > div > header,
+    .landing-route > header,
+    .auth-page-header,
+    .workspace-mobile-drawer,
+    .dashboard-card,
+    .surface-card,
+    .roadmap-topic-card,
+    .planner-day-column,
+    .assessment-question-card,
+    .auth-panel,
+    .landing-product-preview,
+    [data-spatial-card='panel'],
+    [data-spatial-card='tilt']
+  ) {
+    backdrop-filter: none;
+  }
+}

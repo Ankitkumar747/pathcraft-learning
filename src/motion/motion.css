@@ -51,7 +51,7 @@
   --motion-intensity-panel-lift: 2px;
   --motion-intensity-button-lift: 1px;
   --motion-intensity-button-press: 0.975;
-  --motion-intensity-nav-shift: 2px;
+  --motion-intensity-nav-shift: 4px;
   --motion-intensity-answer-lift: 1px;
   --motion-intensity-magnetic-limit: 4px;
   --motion-intensity-spotlight-size: 520px;
@@ -624,12 +624,12 @@ dialog[open]::backdrop {
   @keyframes nav-indicator-enter {
     from {
       opacity: 0.35;
-      transform: translateY(-50%) scaleY(0.2);
+      transform: scaleY(0.2);
     }
 
     to {
       opacity: 1;
-      transform: translateY(-50%) scaleY(1);
+      transform: scaleY(1);
     }
   }
 
@@ -948,6 +948,16 @@ button {
     gap var(--motion-duration-standard) var(--motion-easing-emphasized);
 }
 
+.workspace-background aside nav a > svg {
+  transition:
+    color var(--motion-duration-interaction) var(--motion-easing-standard),
+    transform var(--motion-duration-interaction) var(--motion-easing-emphasized);
+}
+
+.workspace-background aside nav a:is(:hover, :focus-visible) > svg {
+  transform: translateX(2px) scale(1.08);
+}
+
 .motion-tab[aria-selected='true'],
 .workspace-background [role='tab'][aria-selected='true'] {
   animation: tab-selection-enter var(--motion-duration-dialog) var(--motion-easing-emphasized) both;
@@ -997,50 +1007,6 @@ dialog[open] {
   pointer-events: none;
 }
 
-.spatial-app-content > :is(.landing-route, .workspace-background, .auth-page-shell),
-.spatial-app-content .workspace-background main,
-.spatial-app-content .landing-hero-gradient {
-  background-color: transparent;
-  background-image: none;
-}
-
-.spatial-app-content .auth-brand-gradient {
-  background-color: var(--app-glass-surface);
-  backdrop-filter: blur(16px) saturate(120%);
-}
-
-.spatial-app-content .workspace-background > aside,
-.spatial-app-content .workspace-background > div > header,
-.spatial-app-content .landing-route > header,
-.spatial-app-content .auth-page-header,
-.spatial-app-content .workspace-mobile-drawer {
-  background-color: var(--app-glass-raised);
-  backdrop-filter: blur(16px) saturate(120%);
-}
-
-.spatial-app-content :is(
-  .dashboard-card,
-  .surface-card,
-  .roadmap-topic-card,
-  .planner-day-column,
-  .assessment-question-card,
-  [data-spatial-card='panel'],
-  [class~='rounded-xl'][class~='border'][class~='bg-white'],
-  [class~='rounded-2xl'][class~='border'][class~='bg-white'],
-  [class~='rounded-xl'][class~='border'][class~='bg-white/80']
-):not(button):not(input):not(select):not(textarea) {
-  background-color: var(--app-glass-surface);
-  backdrop-filter: blur(12px) saturate(115%);
-}
-
-.spatial-app-content .dashboard-card[class*='bg-gradient'] {
-  background-image: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--app-primary) 8%, transparent),
-    transparent
-  );
-}
-
 @media (hover: hover) {
   .motion-card--stat:hover,
   .motion-card--content:hover,
@@ -1051,7 +1017,7 @@ dialog[open] {
   .roadmap-topic-card:hover,
   .lesson-resource-row:hover {
     transform: translateY(calc(-1 * var(--motion-intensity-panel-lift)));
-    box-shadow: 0 12px 24px -16px rgb(15 23 42 / 0.44);
+    box-shadow: var(--app-shadow-hover);
   }
 
   .motion-card--stat:hover,
@@ -1067,7 +1033,7 @@ dialog[open] {
     transform: translateY(calc(-1 * var(--motion-intensity-button-lift)));
   }
 
-  .workspace-background aside nav a:not([aria-current='page']):hover {
+  .workspace-background aside nav a:is(:hover, :focus-visible) {
     transform: translateX(var(--motion-intensity-nav-shift));
   }
 
@@ -1100,7 +1066,7 @@ dialog[open] {
   }
 
   .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card).spatial-card-active {
-    box-shadow: 0 12px 24px -18px color-mix(in srgb, var(--app-primary) var(--motion-intensity-card-shadow), transparent);
+    box-shadow: var(--app-shadow-hover-accent);
   }
 
   .spatial-motion-enabled :is(article, a, button)[data-spatial-card='panel'].spatial-card-active {
@@ -1166,4 +1132,8 @@ button:active:not(:disabled):not([class~='inset-0']) {
     translate: none !important;
   }
 
+  .workspace-background aside nav a:is(:hover, :focus-visible),
+  .workspace-background aside nav a:is(:hover, :focus-visible) > svg {
+    transform: none !important;
+  }
 }
