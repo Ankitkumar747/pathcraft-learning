@@ -198,7 +198,10 @@ function DayColumn({
   recentlyCompletedSessionId: string | null;
 }) {
   return (
-    <section className={`flex min-w-0 flex-col rounded-xl border ${isToday ? 'border-indigo-300 bg-indigo-50/50 ring-1 ring-indigo-200 dark:border-indigo-800 dark:bg-indigo-950/20 dark:ring-indigo-900' : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}`}>
+    <section
+      className={`planner-day-column flex min-w-0 flex-col rounded-xl border ${isToday ? 'border-indigo-300 bg-indigo-50/50 ring-1 ring-indigo-200 dark:border-indigo-800 dark:bg-indigo-950/20 dark:ring-indigo-900' : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}`}
+      style={{ animationDelay: `${day.index * 24}ms` }}
+    >
       <header className={`flex min-h-[4.25rem] flex-col justify-center border-b px-2 py-2 ${isToday ? 'border-indigo-200 bg-indigo-100/50 dark:border-indigo-900 dark:bg-indigo-950/30' : 'border-zinc-100 dark:border-zinc-800'}`}>
         <div className="flex items-center justify-between gap-1">
           <span className="text-xs font-bold uppercase tracking-wide text-zinc-800 dark:text-zinc-100">{day.short}</span>

@@ -559,12 +559,18 @@ export function StudentDashboardPage() {
         className={`mx-auto flex min-w-0 w-full max-w-[1400px] flex-col gap-3 ${
           showRoadmapList
             ? 'h-full min-h-0 p-4 sm:px-6 lg:px-9'
-            : 'min-h-full xl:h-full xl:min-h-0'
+            : 'relative isolate min-h-full xl:h-full xl:min-h-0'
         }`}
       >
+        {!showRoadmapList && (
+          <div aria-hidden="true" className="dashboard-ambient-layer">
+            <span className="dashboard-ambient-orb dashboard-ambient-orb-primary" />
+            <span className="dashboard-ambient-orb dashboard-ambient-orb-secondary" />
+          </div>
+        )}
         {showRoadmapList ? (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="dashboard-stagger flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <h1 className="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-white">
                   {roadmapListTitle}
@@ -592,12 +598,13 @@ export function StudentDashboardPage() {
                 { label: 'Total Roadmaps', count: roadmaps.length, icon: Compass },
                 { label: 'Skill Roadmaps', count: skillRoadmapCount, icon: BookOpen },
                 { label: 'Academic Roadmaps', count: academicRoadmapCount, icon: GraduationCap },
-              ].map((item) => {
+              ].map((item, index) => {
                 const Icon = item.icon;
                 return (
                   <div
                     key={item.label}
-                    className="flex min-h-[68px] items-center gap-3 rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900/80"
+                    className="dashboard-stagger flex min-h-[68px] items-center gap-3 rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900/80"
+                    style={{ animationDelay: `${80 + index * 70}ms` }}
                   >
                     <Icon className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
                     <div className="min-w-0">
@@ -615,7 +622,10 @@ export function StudentDashboardPage() {
               })}
             </section>
 
-            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <div
+              className="dashboard-stagger flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between"
+              style={{ animationDelay: '290ms' }}
+            >
               <label className="relative block min-w-0 flex-1 xl:max-w-md">
                 <Search
                   className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
@@ -744,7 +754,10 @@ export function StudentDashboardPage() {
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-2">
+            <div
+              className="dashboard-stagger flex items-center justify-between gap-2"
+              style={{ animationDelay: '360ms' }}
+            >
               <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 {loading
                   ? 'Loading roadmaps'
