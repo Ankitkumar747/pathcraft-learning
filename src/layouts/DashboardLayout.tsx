@@ -297,7 +297,7 @@ export function AppShell({
       {!examMode && mobileOpen && (
         <button
           type="button"
-          className="fixed inset-0 z-50 cursor-default bg-slate-950/45 lg:hidden"
+          className="workspace-drawer-backdrop fixed inset-0 z-50 cursor-default bg-slate-950/45 lg:hidden"
           onClick={closeMobileNavigation}
           aria-label="Close navigation menu"
         />
@@ -307,7 +307,7 @@ export function AppShell({
         <aside
           className={`${
             mobileOpen
-              ? 'fixed inset-y-0 left-0 z-[60] flex w-72 max-w-[85vw]'
+              ? 'workspace-mobile-drawer fixed inset-y-0 left-0 z-[60] flex w-72 max-w-[85vw]'
               : 'hidden'
           } h-dvh shrink-0 flex-col overflow-visible border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950 lg:relative lg:z-40 lg:flex lg:max-w-none ${
             collapsed ? 'lg:w-[68px]' : 'lg:w-64'

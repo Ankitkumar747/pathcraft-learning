@@ -233,6 +233,22 @@
     animation: page-enter 240ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
   }
 
+  .auth-brand-gradient > div {
+    animation: section-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .auth-page-main > section > * {
+    animation: section-enter 340ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+
+  .auth-page-main > section > :nth-child(2) {
+    animation-delay: 50ms;
+  }
+
+  .auth-page-main > section > :nth-child(3) {
+    animation-delay: 100ms;
+  }
+
   .workspace-background main .dashboard-card {
     transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease,
       transform 180ms ease, box-shadow 180ms ease;
@@ -243,8 +259,41 @@
       border-color 220ms ease, color 220ms ease;
   }
 
+  .workspace-background nav a,
+  .workspace-background [role='tab'],
+  .workspace-background [role='menuitem'] {
+    transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease,
+      box-shadow 180ms ease, transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .workspace-background [role='menu'] {
+    transform-origin: bottom left;
+  }
+
+  .workspace-background main .page-header {
+    animation: section-enter 360ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+
+  .workspace-background main .surface-card,
+  .workspace-background main article[class*='rounded']:not(.dashboard-card):not(.roadmap-topic-card) {
+    transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease,
+      transform 180ms ease, box-shadow 180ms ease;
+  }
+
   .workspace-background main:not(.learning-main-shell) > * {
     animation: page-enter 240ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+
+  .workspace-drawer-backdrop {
+    animation: drawer-backdrop-enter 180ms ease-out both;
+  }
+
+  .workspace-mobile-drawer {
+    animation: mobile-drawer-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .workspace-right-drawer {
+    animation: right-drawer-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .workspace-background [role='menu'],
@@ -605,77 +654,123 @@
       transform: translateY(6px);
     }
 
-    @keyframes landing-fade-up {
-      from {
-        opacity: 0;
-        transform: translateY(12px);
-      }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
+  @keyframes section-enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
     }
 
-    @keyframes landing-gradient-drift {
-      0%,
-      100% {
-        transform: translate3d(-0.5%, 0, 0) scale(1);
-      }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 
-      50% {
-        transform: translate3d(1%, 1%, 0) scale(1.02);
-      }
+  @keyframes mobile-drawer-enter {
+    from {
+      opacity: 0.7;
+      transform: translateX(-10px);
     }
 
-    @keyframes landing-preview-float {
-      0%,
-      100% {
-        transform: translateY(0);
-      }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
 
-      50% {
-        transform: translateY(-5px);
-      }
+  @keyframes right-drawer-enter {
+    from {
+      opacity: 0.7;
+      transform: translateX(10px);
     }
 
-    @keyframes landing-progress-fill {
-      from {
-        transform: scaleX(0);
-      }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
 
-      to {
-        transform: scaleX(1);
-      }
+  @keyframes drawer-backdrop-enter {
+    from {
+      opacity: 0;
     }
 
-    @keyframes landing-checkmark-pop {
-      0% {
-        opacity: 0.45;
-        transform: scale(0.7);
-      }
+    to {
+      opacity: 1;
+    }
+  }
 
-      75% {
-        opacity: 1;
-        transform: scale(1.15);
-      }
-
-      100% {
-        opacity: 1;
-        transform: scale(1);
-      }
+  @keyframes landing-fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
     }
 
-    @keyframes landing-mobile-menu-enter {
-      from {
-        opacity: 0;
-        transform: translateY(-5px);
-      }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
+  @keyframes landing-gradient-drift {
+    0%,
+    100% {
+      transform: translate3d(-0.5%, 0, 0) scale(1);
+    }
+
+    50% {
+      transform: translate3d(1%, 1%, 0) scale(1.02);
+    }
+  }
+
+  @keyframes landing-preview-float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+
+    50% {
+      transform: translateY(-5px);
+    }
+  }
+
+  @keyframes landing-progress-fill {
+    from {
+      transform: scaleX(0);
+    }
+
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  @keyframes landing-checkmark-pop {
+    0% {
+      opacity: 0.45;
+      transform: scale(0.7);
+    }
+
+    75% {
+      opacity: 1;
+      transform: scale(1.15);
+    }
+
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes landing-mobile-menu-enter {
+    from {
+      opacity: 0;
+      transform: translateY(-5px);
     }
 
     to {
@@ -2535,6 +2630,7 @@ textarea:focus-visible {
   .tutor-history {
     display: flex;
     flex-shrink: 0;
+    animation: learning-panel-enter 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
 
   .tutor-history-open {
@@ -2550,6 +2646,21 @@ textarea:focus-visible {
   .workspace-background main button[class*='bg-blue-']:not(:disabled):hover,
   .workspace-background main button[class*='bg-indigo-']:not(:disabled):hover {
     transform: translateY(-1px);
+  }
+
+  .workspace-background aside nav a:not([aria-current='page']):hover {
+    transform: translateX(2px);
+  }
+
+  .workspace-background main .surface-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px -16px rgb(15 23 42 / 0.42);
+  }
+
+  .workspace-background main
+    article[class*='rounded']:not(.dashboard-card):not(.roadmap-topic-card):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px -16px rgb(15 23 42 / 0.42);
   }
 
   .dashboard-card:hover {

@@ -261,7 +261,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
       </aside>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="workspace-drawer-backdrop fixed inset-0 z-50 flex lg:hidden">
           <button
             type="button"
             className="fixed inset-0 cursor-default bg-zinc-950/60 backdrop-blur-xs"
@@ -275,7 +275,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
             aria-modal="true"
             aria-label="Admin navigation"
             tabIndex={-1}
-            className="relative z-10 h-full w-72 max-w-[85vw] overflow-hidden border-r border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
+            className="workspace-mobile-drawer relative z-10 h-full w-72 max-w-[85vw] overflow-hidden border-r border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
           >
             <button
               ref={mobileCloseRef}

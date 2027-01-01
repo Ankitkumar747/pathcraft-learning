@@ -720,9 +720,9 @@ export function AIAssistantWidget({
           {chatBody}
         </section>
         {mobileHistoryOpen && (
-          <div className="fixed inset-0 z-[80] flex lg:hidden">
+          <div className="workspace-drawer-backdrop fixed inset-0 z-[80] flex lg:hidden">
             <button type="button" aria-label="Close conversation history" onClick={() => setMobileHistoryOpen(false)} className="absolute inset-0 bg-zinc-950/40" />
-            <aside className="relative z-10 flex h-full w-[min(300px,85vw)] flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+            <aside className="workspace-mobile-drawer relative z-10 flex h-full w-[min(300px,85vw)] flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
               {historyList}
             </aside>
           </div>
@@ -754,7 +754,7 @@ export function AIAssistantWidget({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[70] flex justify-end bg-zinc-950/35">
+    <div className="workspace-drawer-backdrop fixed inset-0 z-[70] flex justify-end bg-zinc-950/35">
       <button type="button" className="absolute inset-0 cursor-default" onClick={() => setOpen(false)} aria-label="Close AI Tutor drawer" />
       <section
         aria-label="PathCraft AI Tutor chat"
@@ -762,7 +762,7 @@ export function AIAssistantWidget({
         role="dialog"
         tabIndex={-1}
         ref={drawerRef}
-        className="relative flex h-dvh w-full flex-col overflow-hidden border-l border-zinc-200 bg-white shadow-2xl shadow-zinc-950/20 dark:border-zinc-700 dark:bg-zinc-950 sm:max-w-[430px]"
+        className="workspace-right-drawer relative flex h-dvh w-full flex-col overflow-hidden border-l border-zinc-200 bg-white shadow-2xl shadow-zinc-950/20 dark:border-zinc-700 dark:bg-zinc-950 sm:max-w-[430px]"
       >
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
           <div className="flex min-w-0 items-center gap-2.5">
