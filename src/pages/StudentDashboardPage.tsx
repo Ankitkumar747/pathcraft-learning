@@ -950,7 +950,7 @@ export function StudentDashboardPage() {
                     return (
                       <div
                         key={stat.label}
-                        data-spatial-card=""
+                        data-spatial-card="tilt"
                         className="dashboard-card dashboard-stagger flex min-h-[82px] items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:px-4"
                         style={{ animationDelay: `${index * 55}ms` }}
                       >

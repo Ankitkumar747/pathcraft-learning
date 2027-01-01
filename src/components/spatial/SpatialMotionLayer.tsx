@@ -15,21 +15,34 @@ export function SpatialMotionLayer() {
     if (!layer || !spotlight) return;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const scope = layer.closest('.spatial-motion-enabled');
     let activeCard: HTMLElement | null = null;
     let activeButton: HTMLElement | null = null;
 
     const clearCard = () => {
       activeCard?.classList.remove('spatial-card-active');
-      if (activeCard) activeCard.style.transform = '';
+      activeCard?.style.removeProperty('--spatial-pointer-x');
+      activeCard?.style.removeProperty('--spatial-pointer-y');
+      activeCard?.style.removeProperty('--spatial-rotate-x');
+      activeCard?.style.removeProperty('--spatial-rotate-y');
       activeCard = null;
     };
 
     const clearButton = () => {
-      if (activeButton) activeButton.style.transform = '';
+      activeButton?.style.removeProperty('--spatial-button-x');
+      activeButton?.style.removeProperty('--spatial-button-y');
       activeButton = null;
     };
 
     const handlePointerMove = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || !scope?.contains(target) || event.pointerType !== 'mouse' || reducedMotion.matches || !finePointer.matches) {
+        spotlight.classList.remove('spatial-cursor-spotlight-visible');
+        clearCard();
+        clearButton();
+        return;
+      }
       const bounds = layer.getBoundingClientRect();
       spotlight.style.left = `${event.clientX - bounds.left}px`;
       spotlight.style.top = `${event.clientY - bounds.top}px`;
@@ -38,14 +51,7 @@ export function SpatialMotionLayer() {
         event.pointerType === 'mouse' && !reducedMotion.matches
       );
 
-      const target = event.target instanceof Element ? event.target : null;
-      if (event.pointerType !== 'mouse' || reducedMotion.matches || !target) {
-        clearCard();
-        clearButton();
-        return;
-      }
-
-      const card = target.closest<HTMLElement>('[data-spatial-card], .dashboard-card');
+      const card = target.closest<HTMLElement>('[data-spatial-card], .dashboard-card, .surface-card');
       if (card !== activeCard) {
         clearCard();
         activeCard = card;
@@ -58,7 +64,8 @@ export function SpatialMotionLayer() {
         const rotateX = (0.5 - y) * 8;
         activeCard.style.setProperty('--spatial-pointer-x', `${x * 100}%`);
         activeCard.style.setProperty('--spatial-pointer-y', `${y * 100}%`);
-        activeCard.style.transform = `perspective(700px) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg) translateY(-4px)`;
+        activeCard.style.setProperty('--spatial-rotate-x', `${rotateX.toFixed(2)}deg`);
+        activeCard.style.setProperty('--spatial-rotate-y', `${rotateY.toFixed(2)}deg`);
         activeCard.classList.add('spatial-card-active');
       }
 
@@ -71,7 +78,8 @@ export function SpatialMotionLayer() {
         const buttonBounds = activeButton.getBoundingClientRect();
         const x = Math.max(-4, Math.min(4, (event.clientX - (buttonBounds.left + buttonBounds.width / 2)) * 0.12));
         const y = Math.max(-4, Math.min(4, (event.clientY - (buttonBounds.top + buttonBounds.height / 2)) * 0.14));
-        activeButton.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+        activeButton.style.setProperty('--spatial-button-x', `${x.toFixed(1)}px`);
+        activeButton.style.setProperty('--spatial-button-y', `${y.toFixed(1)}px`);
       }
     };
 
@@ -83,7 +91,7 @@ export function SpatialMotionLayer() {
     };
 
     const handleReducedMotion = () => {
-      if (!reducedMotion.matches) return;
+      if (!reducedMotion.matches && finePointer.matches) return;
       spotlight.classList.remove('spatial-cursor-spotlight-visible');
       clearCard();
       clearButton();
@@ -92,10 +100,19 @@ export function SpatialMotionLayer() {
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerout', handlePointerOut);
     reducedMotion.addEventListener('change', handleReducedMotion);
+    finePointer.addEventListener('change', handleReducedMotion);
+    const clearPointer = () => {
+      spotlight.classList.remove('spatial-cursor-spotlight-visible');
+      clearCard();
+      clearButton();
+    };
+    window.addEventListener('blur', clearPointer);
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerout', handlePointerOut);
       reducedMotion.removeEventListener('change', handleReducedMotion);
+      finePointer.removeEventListener('change', handleReducedMotion);
+      window.removeEventListener('blur', clearPointer);
       clearCard();
       clearButton();
     };
@@ -205,6 +222,7 @@ export function SpatialMotionLayer() {
   return (
     <div ref={layerRef} className="spatial-motion-layer" aria-hidden="true">
       <div className={`spatial-ambient-fallback${ready ? ' spatial-ambient-fallback-ready' : ''}`} />
+      {!ready && <div className="spatial-fallback-field"><span /><span /></div>}
       <canvas ref={canvasRef} className="spatial-ambient-canvas" />
       <div className="spatial-cursor-spotlight" />
     </div>

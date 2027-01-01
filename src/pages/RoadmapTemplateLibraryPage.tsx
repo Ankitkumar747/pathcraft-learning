@@ -307,7 +307,7 @@ export function RoadmapTemplateLibraryPage() {
           </StatusMessage>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            <div data-motion-group="" className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
               {pageTemplates.map((template) => {
                 const isAcademic = template.mode === 'academic';
                 const isExpanded = expandedId === template.id;
@@ -317,6 +317,7 @@ export function RoadmapTemplateLibraryPage() {
                 return (
                   <article
                     key={template.id}
+                    data-spatial-card="panel"
                     className="flex min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5"
                   >
                     <div className="flex-1">

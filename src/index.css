@@ -1421,7 +1421,7 @@
   }
 
   .landing-route [data-landing-revealed='true'] {
-    animation: page-enter var(--app-motion-page-duration) var(--app-motion-page-easing) both;
+    animation: page-enter var(--app-motion-page-duration) var(--app-motion-page-easing) backwards;
   }
 
   .landing-preview-reveal[data-landing-revealed='true'] .landing-preview-progress {
@@ -1613,17 +1613,14 @@
     opacity: 0.7;
   }
 
-  .spatial-motion-enabled [data-spatial-card],
-  .spatial-motion-enabled .dashboard-card {
+  .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card) {
     position: relative;
     isolation: isolate;
-    transform-style: preserve-3d;
     transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
       border-color 160ms ease, box-shadow 160ms ease;
   }
 
-  .spatial-motion-enabled [data-spatial-card]::after,
-  .spatial-motion-enabled .dashboard-card::after {
+  .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card)::after {
     position: absolute;
     z-index: 0;
     inset: 0;
@@ -1639,31 +1636,78 @@
     transition: opacity 180ms ease;
   }
 
-  .spatial-motion-enabled [data-spatial-card].spatial-card-active,
-  .spatial-motion-enabled .dashboard-card.spatial-card-active {
-    will-change: transform;
+  @media (hover: hover) and (pointer: fine) {
+    .spatial-motion-enabled [data-spatial-card="tilt"].spatial-card-active {
+      transform: perspective(850px) rotateX(var(--spatial-rotate-x, 0deg)) rotateY(var(--spatial-rotate-y, 0deg)) translateY(-3px);
+    }
+
+    .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card).spatial-card-active::after {
+      opacity: 0.68;
+    }
+
+    .spatial-motion-enabled [data-spatial-magnetic]:not(:disabled) {
+      translate: var(--spatial-button-x, 0px) var(--spatial-button-y, 0px);
+    }
   }
 
-  .spatial-motion-enabled [data-spatial-card].spatial-card-active::after,
-  .spatial-motion-enabled .dashboard-card.spatial-card-active::after {
-    opacity: 0.68;
+  .spatial-motion-enabled [data-motion-group] > * {
+    animation: page-enter var(--app-motion-page-duration) var(--app-motion-page-easing) backwards;
+    animation-delay: 0ms;
+  }
+
+  .spatial-motion-enabled [data-motion-group] > :nth-child(2) { animation-delay: 45ms; }
+  .spatial-motion-enabled [data-motion-group] > :nth-child(3) { animation-delay: 90ms; }
+  .spatial-motion-enabled [data-motion-group] > :nth-child(4) { animation-delay: 135ms; }
+  .spatial-motion-enabled [data-motion-group] > :nth-child(n+5) { animation-delay: 180ms; }
+
+  .spatial-fallback-field {
+    position: absolute;
+    inset: -8%;
+    overflow: hidden;
+    opacity: 0.42;
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--app-primary) 65%, transparent) 1px, transparent 1.6px);
+    background-size: 52px 57px;
+    mask-image: radial-gradient(ellipse, black 0%, transparent 76%);
+    animation: spatial-gradient-drift 22s ease-in-out infinite alternate;
+  }
+
+  .spatial-fallback-field span {
+    position: absolute;
+    width: min(30vw, 340px);
+    aspect-ratio: 1;
+    border: 1px solid color-mix(in srgb, var(--app-gradient-lavender) 48%, transparent);
+    border-radius: 34%;
+    top: 14%;
+    left: 12%;
+    animation: spatial-orbit 38s linear infinite;
+  }
+
+  .spatial-fallback-field span + span {
+    top: 56%;
+    left: 72%;
+    border-color: color-mix(in srgb, var(--app-gradient-blue) 48%, transparent);
+    animation-duration: 54s;
+    animation-direction: reverse;
+  }
+
+  @keyframes spatial-orbit {
+    to { transform: rotate(360deg); }
   }
 
   .spatial-motion-enabled .spatial-magnetic {
     position: relative;
     transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      color 160ms ease, background-color 160ms ease, border-color 160ms ease,
+      translate 180ms var(--app-motion-page-easing), color 160ms ease, background-color 160ms ease, border-color 160ms ease,
       box-shadow 160ms ease;
   }
 
   .spatial-motion-enabled .spatial-magnetic::after {
     position: absolute;
-    top: -25%;
-    bottom: -25%;
-    left: -45%;
-    width: 34%;
-    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.34), transparent);
-    clip-path: inset(0 round 0.65rem);
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.34) 50%, transparent 65%);
+    background-size: 250% 100%;
+    background-position: 100% 0;
     content: '';
     opacity: 0;
     pointer-events: none;
@@ -1730,6 +1774,15 @@
     justify-content: center;
   }
 
+  .spatial-tutor-avatar-animated:not(.spatial-tutor-avatar-ready) .spatial-tutor-avatar-fallback svg {
+    animation: spatial-avatar-float 3.8s ease-in-out infinite alternate;
+  }
+
+  @keyframes spatial-avatar-float {
+    from { transform: translateY(-2px); }
+    to { transform: translateY(2px); }
+  }
+
   .spatial-tutor-avatar-ready .spatial-tutor-avatar-fallback {
     opacity: 0;
   }
@@ -1740,10 +1793,10 @@
   }
 
   @keyframes spatial-button-sweep {
-    0% { opacity: 0; transform: translateX(0) skewX(-18deg); }
+    0% { opacity: 0; background-position: 100% 0; }
     15%,
     82% { opacity: 1; }
-    100% { opacity: 0; transform: translateX(480%) skewX(-18deg); }
+    100% { opacity: 0; background-position: 0 0; }
   }
 
   .page-container {
@@ -3248,10 +3301,18 @@ textarea[aria-invalid='true'] {
     display: none;
   }
 
-  .spatial-motion-enabled [data-spatial-card],
-  .spatial-motion-enabled .spatial-magnetic {
-    transform: none !important;
-    will-change: auto;
+  .spatial-fallback-field,
+  .spatial-fallback-field span,
+  .spatial-tutor-avatar-animated:not(.spatial-tutor-avatar-ready) .spatial-tutor-avatar-fallback svg {
+    animation: none;
+  }
+
+  .spatial-motion-enabled [data-spatial-card="tilt"].spatial-card-active {
+    transform: none;
+  }
+
+  .spatial-motion-enabled [data-spatial-magnetic] {
+    translate: none;
   }
 }
 

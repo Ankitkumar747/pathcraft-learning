@@ -99,7 +99,7 @@ export function TutorAvatar3D({
 
   return (
     <span
-      className={`spatial-tutor-avatar${ready ? ' spatial-tutor-avatar-ready' : ''} ${className}`}
+      className={`spatial-tutor-avatar${ready ? ' spatial-tutor-avatar-ready' : ''}${animate ? ' spatial-tutor-avatar-animated' : ''} ${className}`}
       style={{ width: size, height: size }}
       aria-hidden="true"
     >

@@ -274,7 +274,7 @@ export function CreateSkillRoadmapPage() {
                 </ul>
               </StatusMessage>
             )}
-            <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+            <div data-spatial-card="panel" className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
               <div className="flex flex-col gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-800 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
@@ -421,6 +421,7 @@ export function CreateSkillRoadmapPage() {
           <>
             <form
               onSubmit={handleGenerate}
+              data-spatial-card="panel"
               className="space-y-4 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5"
             >
               <fieldset disabled={generating} className="space-y-4 disabled:opacity-80">

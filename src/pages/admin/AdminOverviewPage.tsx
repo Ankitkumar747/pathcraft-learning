@@ -87,11 +87,11 @@ function MetricCard({
   const className =
     'group rounded-xl border border-zinc-200 bg-white p-4 transition-colors dark:border-zinc-800 dark:bg-zinc-900';
   return to ? (
-    <Link to={to} className={`${className} hover:border-blue-300 hover:bg-blue-50/40 dark:hover:border-blue-800 dark:hover:bg-blue-950/20`}>
+    <Link to={to} data-spatial-card="tilt" className={`${className} hover:border-blue-300 hover:bg-blue-50/40 dark:hover:border-blue-800 dark:hover:bg-blue-950/20`}>
       {content}
     </Link>
   ) : (
-    <div className={className}>{content}</div>
+    <div data-spatial-card="tilt" className={className}>{content}</div>
   );
 }
 
@@ -177,7 +177,7 @@ export function AdminOverviewPage() {
           </StatusMessage>
         ) : (
           <>
-            <section aria-label="Platform metrics" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <section data-motion-group="" aria-label="Platform metrics" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <MetricCard to="/admin/users" label="Registered users" value={stats.totalUsers} icon={Users} />
               <MetricCard
                 label="Learner-created roadmaps"
@@ -267,7 +267,7 @@ export function AdminOverviewPage() {
                   Open an admin workspace to review and maintain its records.
                 </p>
               </div>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div data-motion-group="" className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {managementLinks.map((item) => {
                   const Icon = item.icon;
                   const count = stats[item.countKey];
@@ -275,6 +275,7 @@ export function AdminOverviewPage() {
                     <Link
                       key={item.to}
                       to={item.to}
+                      data-spatial-card="panel"
                       className="group flex items-center justify-between gap-4 rounded-xl border border-zinc-200 bg-white p-4 transition-colors hover:border-blue-300 hover:bg-blue-50/40 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-blue-800 dark:hover:bg-blue-950/20"
                     >
                       <div className="flex min-w-0 items-center gap-3">

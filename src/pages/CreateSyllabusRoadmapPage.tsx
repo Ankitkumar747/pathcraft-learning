@@ -633,7 +633,7 @@ export function CreateSyllabusRoadmapPage() {
                 </ul>
               </StatusMessage>
             )}
-            <header className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+            <header data-spatial-card="panel" className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
@@ -670,7 +670,7 @@ export function CreateSyllabusRoadmapPage() {
             </header>
 
             {reviewed.prerequisiteConcepts.length > 0 && (
-              <section className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 dark:border-indigo-900 dark:bg-indigo-950/20 sm:p-5">
+              <section data-spatial-card="panel" className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 dark:border-indigo-900 dark:bg-indigo-950/20 sm:p-5">
                 <div className="mb-3">
                   <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
                     Optional prerequisite bridge
@@ -938,6 +938,7 @@ export function CreateSyllabusRoadmapPage() {
           <section aria-labelledby="syllabus-configuration-title" className="space-y-4">
             <form
               onSubmit={handleExtract}
+              data-spatial-card="panel"
               className="space-y-4 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5"
             >
               <div>

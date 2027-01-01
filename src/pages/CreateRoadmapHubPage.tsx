@@ -52,8 +52,8 @@ export function CreateRoadmapHubPage() {
           description="What would you like to learn today?"
         />
 
-        <section aria-label="Roadmap creation options" className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <article className="flex min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+        <section data-motion-group="" aria-label="Roadmap creation options" className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <article data-spatial-card="panel" className="flex min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
             <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
               <Code2 className="h-5 w-5" aria-hidden="true" />
             </span>
@@ -74,7 +74,7 @@ export function CreateRoadmapHubPage() {
             </Link>
           </article>
 
-          <article className="flex min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+          <article data-spatial-card="panel" className="flex min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
             <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
               <GraduationCap className="h-5 w-5" aria-hidden="true" />
             </span>

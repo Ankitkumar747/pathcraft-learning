@@ -154,6 +154,7 @@ function SessionCard({
     <button
       type="button"
       onClick={() => onSelect(session)}
+      data-spatial-card="panel"
       aria-label={`View ${session.topicTitle} session details`}
       className={`w-full min-w-0 rounded-lg border border-l-4 p-2 text-left transition duration-150 hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${roadmapColor.border} ${roadmapColor.accent} ${roadmapColor.background}`}
     >
@@ -199,6 +200,7 @@ function DayColumn({
 }) {
   return (
     <section
+      data-spatial-card="panel"
       className={`planner-day-column flex min-w-0 flex-col rounded-xl border ${isToday ? 'border-indigo-300 bg-indigo-50/50 ring-1 ring-indigo-200 dark:border-indigo-800 dark:bg-indigo-950/20 dark:ring-indigo-900' : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}`}
       style={{ animationDelay: `${day.index * 24}ms` }}
     >
@@ -738,14 +740,14 @@ export function StudyPlannerPage() {
         </div>
       ) : (
         <div className="flex min-w-0 flex-none flex-col gap-3 md:min-h-0 md:flex-1">
-          <section className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3" aria-label="Weekly study summary">
+          <section data-motion-group="" className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3" aria-label="Weekly study summary">
             {[
               { label: 'Study Time', value: `${week.totalHours}h`, detail: 'planned this week', Icon: Clock, iconStyle: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-300' },
               { label: 'Roadmaps', value: week.roadmapsCovered.length, detail: 'in this plan', Icon: Target, iconStyle: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300' },
               { label: 'Total Sessions', value: weekSessions.length, detail: 'scheduled this week', Icon: Calendar, iconStyle: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300' },
               { label: 'Completed Sessions', value: completedSessions, detail: 'finished this week', Icon: CheckCircle2, iconStyle: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300' },
             ].map(({ label, value, detail, Icon, iconStyle }) => (
-              <article key={label} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900 sm:gap-3 sm:p-4">
+              <article key={label} data-spatial-card="tilt" className="flex min-w-0 items-center gap-2.5 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900 sm:gap-3 sm:p-4">
                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${iconStyle}`}>
                   <Icon className="h-4 w-4" aria-hidden="true" />
                 </span>

@@ -44,7 +44,7 @@ export function RoadmapLibraryCard({
 
   return (
     <article
-      data-spatial-card=""
+      data-spatial-card="panel"
       className={`flex min-w-0 flex-col gap-3 rounded-xl border border-zinc-200 bg-white transition-colors hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900/80 dark:hover:border-zinc-700 ${
         displayMode === 'grid'
           ? 'p-4'

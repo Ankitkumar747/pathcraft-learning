@@ -543,7 +543,7 @@ export function LandingPage() {
                   key={title}
                   data-landing-reveal=""
                   style={{ animationDelay: `${index * 65}ms` }}
-                  data-spatial-card=""
+                  data-spatial-card="tilt"
                   className="landing-scroll-reveal rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
                 >
                   <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
@@ -585,7 +585,7 @@ export function LandingPage() {
                     key={template.id}
                     data-landing-reveal=""
                     style={{ animationDelay: `${index * 65}ms` }}
-                    data-spatial-card=""
+                    data-spatial-card="tilt"
                     className="landing-template-card landing-scroll-reveal flex min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5"
                   >
                     <div className="flex items-center gap-2 text-xs font-medium text-indigo-700 dark:text-indigo-300">
