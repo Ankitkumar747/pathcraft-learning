@@ -800,11 +800,6 @@ dialog[open]::backdrop {
       box-shadow var(--motion-duration-fast) var(--motion-easing-standard);
 }
 
-  .spatial-motion-enabled .spatial-magnetic:hover::after,
-  .spatial-motion-enabled .spatial-magnetic:focus-visible::after {
-    animation: spatial-button-sweep var(--motion-duration-shine) var(--motion-easing-emphasized) both;
-}
-
   .spatial-progress-fallback circle {
     transition: stroke-dashoffset var(--motion-duration-data) var(--motion-easing-emphasized);
 }
@@ -910,13 +905,27 @@ button {
     box-shadow var(--motion-duration-fast) var(--motion-easing-standard);
 }
 
-.motion-button--primary,
-[data-spatial-magnetic] {
+:where(
+  button:not(:disabled),
+  a[data-spatial-magnetic]:not([aria-disabled='true']),
+  a.spatial-magnetic:not([aria-disabled='true']),
+  a.motion-button--primary:not([aria-disabled='true']),
+  a[role='button']:not([aria-disabled='true']),
+  a[class~='bg-blue-600']:not([aria-disabled='true']),
+  a[class~='bg-indigo-600']:not([aria-disabled='true'])
+) {
   position: relative;
 }
 
-.motion-button--primary::after,
-[data-spatial-magnetic]::after {
+:where(
+  button:not(:disabled),
+  a[data-spatial-magnetic]:not([aria-disabled='true']),
+  a.spatial-magnetic:not([aria-disabled='true']),
+  a.motion-button--primary:not([aria-disabled='true']),
+  a[role='button']:not([aria-disabled='true']),
+  a[class~='bg-blue-600']:not([aria-disabled='true']),
+  a[class~='bg-indigo-600']:not([aria-disabled='true'])
+)::after {
   position: absolute;
   inset: 0;
   border-radius: inherit;
@@ -928,10 +937,15 @@ button {
   pointer-events: none;
 }
 
-.motion-button--primary:hover::after,
-.motion-button--primary:focus-visible::after,
-[data-spatial-magnetic]:hover::after,
-[data-spatial-magnetic]:focus-visible::after {
+:where(
+  button:not(:disabled),
+  a[data-spatial-magnetic]:not([aria-disabled='true']),
+  a.spatial-magnetic:not([aria-disabled='true']),
+  a.motion-button--primary:not([aria-disabled='true']),
+  a[role='button']:not([aria-disabled='true']),
+  a[class~='bg-blue-600']:not([aria-disabled='true']),
+  a[class~='bg-indigo-600']:not([aria-disabled='true'])
+):is(:hover, :focus-visible)::after {
   animation: spatial-button-sweep var(--motion-duration-shine) var(--motion-easing-emphasized) both;
 }
 
