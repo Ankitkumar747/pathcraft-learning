@@ -124,7 +124,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition-colors group-hover:bg-blue-700">
             <ShieldCheck className="h-[18px] w-[18px]" aria-hidden="true" />
           </span>
-          <span className={isCollapsed ? 'lg:sr-only' : ''}>
+          <span data-sidebar-label>
             <span className="block">PathCraft Admin</span>
             <span className="block text-[10px] font-semibold tracking-[0.14em] text-zinc-500 dark:text-zinc-400">
               PLATFORM MANAGEMENT
@@ -166,6 +166,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
               to={item.to}
               onClick={() => setMobileOpen(false)}
               aria-current={active ? 'page' : undefined}
+              aria-label={isCollapsed ? item.label : undefined}
               title={isCollapsed ? item.label : undefined}
               className={`flex items-center rounded-xl border py-2.5 text-sm transition-colors whitespace-nowrap ${
                 isCollapsed ? 'justify-center px-0' : 'gap-3 px-3'
@@ -181,7 +182,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
                 }`}
                 aria-hidden="true"
               />
-              <span className={isCollapsed ? 'lg:sr-only' : ''}>{item.label}</span>
+              <span data-sidebar-label>{item.label}</span>
             </Link>
           );
         })}
@@ -253,6 +254,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
       </a>
 
       <aside
+        data-sidebar-collapsed={collapsed ? 'true' : 'false'}
         className={`hidden h-full shrink-0 overflow-hidden border-r border-zinc-200 bg-white transition-[width] duration-200 dark:border-zinc-800 dark:bg-zinc-950 lg:block ${
           collapsed ? 'w-[4.5rem]' : 'w-64'
         }`}

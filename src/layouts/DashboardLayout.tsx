@@ -194,7 +194,7 @@ export function AppShell({
           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition-colors group-hover:bg-blue-700">
             <Compass className="h-[18px] w-[18px]" aria-hidden="true" />
           </span>
-          <span className={collapsed ? 'lg:hidden' : ''}>
+          <span data-sidebar-label>
             <span className="block">PathCraft</span>
             <span className="block text-[10px] font-semibold tracking-[0.14em] text-zinc-500 dark:text-zinc-400">
               PERSONALIZED LEARNING
@@ -230,9 +230,9 @@ export function AppShell({
               onClick={closeMobileNavigation}
               aria-current={active ? 'page' : undefined}
               aria-label={collapsed ? item.label : undefined}
-              title={collapsed ? item.label : undefined}
+              data-tooltip={collapsed ? item.label : undefined}
               className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors ${
-                collapsed ? 'lg:justify-center lg:px-2' : ''
+                collapsed ? 'lg:justify-center lg:gap-0 lg:px-2' : ''
               } ${
                 active
                   ? 'border-transparent border-l-2 border-l-blue-600 bg-blue-50 font-semibold text-zinc-950 dark:border-l-blue-400 dark:bg-blue-950/40 dark:text-white'
@@ -245,7 +245,7 @@ export function AppShell({
                   active ? 'text-blue-600 dark:text-blue-400' : 'text-zinc-400 dark:text-zinc-500'
                 }`}
               />
-              <span className={collapsed ? 'lg:hidden' : ''}>{item.label}</span>
+              <span data-sidebar-label>{item.label}</span>
             </Link>
           );
         })}
@@ -305,6 +305,7 @@ export function AppShell({
 
       {!examMode && (
         <aside
+          data-sidebar-collapsed={collapsed ? 'true' : 'false'}
           className={`${
             mobileOpen
               ? 'workspace-mobile-drawer fixed inset-y-0 left-0 z-[60] flex w-72 max-w-[85vw]'

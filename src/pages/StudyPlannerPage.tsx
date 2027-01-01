@@ -135,10 +135,12 @@ function SessionCard({
   session,
   roadmapColor,
   onSelect,
+  recentlyCompleted,
 }: {
   session: StudySession;
   roadmapColor: (typeof ROADMAP_COLORS)[number];
   onSelect: (session: StudySession) => void;
+  recentlyCompleted: boolean;
 }) {
   const statusLabel = session.status === 'completed'
     ? 'Completed'
@@ -162,7 +164,12 @@ function SessionCard({
       <p className="mt-1 truncate text-xs font-semibold leading-4 text-zinc-900 dark:text-white">{session.topicTitle}</p>
       <p className={`mt-0.5 truncate text-[10px] leading-4 ${roadmapColor.label}`}>{session.roadmapTitle}</p>
       <span className={`mt-1 inline-flex items-center gap-1 rounded-full bg-white/70 px-1.5 py-0.5 text-[9px] font-medium dark:bg-black/20 ${session.status === 'completed' ? 'text-emerald-700 dark:text-emerald-300' : 'text-zinc-600 dark:text-zinc-300'}`}>
-        {session.status === 'completed' && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
+        {session.status === 'completed' && (
+          <CheckCircle2
+            className={`h-3 w-3 ${recentlyCompleted ? 'study-planner-session-check' : ''}`}
+            aria-hidden="true"
+          />
+        )}
         {statusLabel}
       </span>
     </button>
@@ -178,6 +185,7 @@ function DayColumn({
   isRestDay,
   roadmapColorById,
   onSelectSession,
+  recentlyCompletedSessionId,
 }: {
   day: { index: number; name: string; short: string };
   date: Date;
@@ -187,6 +195,7 @@ function DayColumn({
   isRestDay: boolean;
   roadmapColorById: Map<string, (typeof ROADMAP_COLORS)[number]>;
   onSelectSession: (session: StudySession) => void;
+  recentlyCompletedSessionId: string | null;
 }) {
   return (
     <section className={`flex min-w-0 flex-col rounded-xl border ${isToday ? 'border-indigo-300 bg-indigo-50/50 ring-1 ring-indigo-200 dark:border-indigo-800 dark:bg-indigo-950/20 dark:ring-indigo-900' : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}`}>
@@ -210,6 +219,7 @@ function DayColumn({
               session={session}
               roadmapColor={roadmapColorById.get(session.roadmapId) ?? ROADMAP_COLORS[0]}
               onSelect={onSelectSession}
+              recentlyCompleted={recentlyCompletedSessionId === session.id}
             />
           ))
         ) : isRestDay ? (
@@ -240,6 +250,7 @@ export function StudyPlannerPage() {
   const [showPreferences, setShowPreferences] = useState(false);
   const [editPreferences, setEditPreferences] = useState<StudyPlannerPreferences>(DEFAULT_PREFERENCES);
   const [selectedSession, setSelectedSession] = useState<StudySession | null>(null);
+  const [recentlyCompletedSessionId, setRecentlyCompletedSessionId] = useState<string | null>(null);
   const [selectedMobileDay, setSelectedMobileDay] = useState(todayIndex);
   const [reschedulingSession, setReschedulingSession] = useState<StudySession | null>(null);
   const [rescheduleDay, setRescheduleDay] = useState<number>(0);
@@ -248,6 +259,12 @@ export function StudyPlannerPage() {
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [timeSlotError, setTimeSlotError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!recentlyCompletedSessionId) return;
+    const timeoutId = window.setTimeout(() => setRecentlyCompletedSessionId(null), 1200);
+    return () => window.clearTimeout(timeoutId);
+  }, [recentlyCompletedSessionId]);
 
   const weekStart = useMemo(() => {
     const base = getWeekStartDate(new Date());
@@ -606,10 +623,12 @@ export function StudyPlannerPage() {
   const handleComplete = async (sessionId: string) => {
     if (!plannerData) return;
     const sessions = updateSessionStatus(plannerData.sessions ?? [], sessionId, 'completed');
-    await persistPlannerUpdate(
+    if (await persistPlannerUpdate(
       { ...plannerData, sessions, updatedAt: new Date().toISOString() },
       'Failed to save session completion.'
-    );
+    )) {
+      setRecentlyCompletedSessionId(sessionId);
+    }
   };
 
   const handleReschedule = (sessionId: string) => {
@@ -812,6 +831,7 @@ export function StudyPlannerPage() {
                 isRestDay={!preferences.availableDays.includes(day.index)}
                 roadmapColorById={roadmapColorById}
                 onSelectSession={setSelectedSession}
+                recentlyCompletedSessionId={recentlyCompletedSessionId}
               />
             ))}
           </div>
@@ -828,6 +848,7 @@ export function StudyPlannerPage() {
                 isRestDay={!preferences.availableDays.includes(day.index)}
                 roadmapColorById={roadmapColorById}
                 onSelectSession={setSelectedSession}
+                recentlyCompletedSessionId={recentlyCompletedSessionId}
               />
             ))}
           </div>
@@ -860,14 +881,14 @@ export function StudyPlannerPage() {
 
       {selectedSession && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4"
+          className="study-planner-session-backdrop fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4"
           onClick={() => setSelectedSession(null)}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="session-details-heading"
-            className="w-full max-w-md rounded-xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
+            className="study-planner-session-dialog w-full max-w-md rounded-xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">

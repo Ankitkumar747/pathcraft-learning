@@ -50,7 +50,7 @@ export function AppearanceControl({ collapsed, compact = false }: AppearanceCont
             }`}
           >
             <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-            <span className={compact ? 'sr-only' : collapsed ? 'lg:sr-only' : ''}>{label}</span>
+            <span data-sidebar-label className={compact ? 'sr-only' : ''}>{label}</span>
           </button>
         ))}
       </div>
