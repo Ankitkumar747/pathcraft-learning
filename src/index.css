@@ -177,14 +177,12 @@
       min-width: 0;
       overflow: hidden;
       text-overflow: clip;
-      transform: translateX(0);
+      opacity: 1;
       white-space: nowrap;
     }
 
     .workspace-background aside[data-sidebar-collapsed='true'] [data-sidebar-label] {
-      max-width: 0;
       opacity: 0;
-      transform: translateX(-0.3rem);
     }
   }
 
@@ -1185,6 +1183,12 @@ textarea[aria-invalid='true'] {
   width: 100%;
   max-width: 900px;
   margin-inline: auto;
+}
+
+.lesson-sections-container {
+  width: 100%;
+  max-width: 78ch;
+  min-width: 0;
 }
 
 .learning-context-panel {
@@ -2345,6 +2349,7 @@ textarea[aria-invalid='true'] {
 .lesson-primary-section,
 .lesson-takeaways,
 .lesson-resources {
+  width: 100%;
   border: 1px solid var(--app-border);
   border-radius: 12px;
   background: var(--app-surface);
@@ -2370,7 +2375,7 @@ textarea[aria-invalid='true'] {
 }
 
 .lesson-primary-section .lesson-primary-section-content {
-  padding: 22px 20px 24px;
+  padding: 20px;
   background: var(--app-surface);
 }
 
@@ -2454,7 +2459,7 @@ textarea[aria-invalid='true'] {
 }
 
 .lesson-primary-section .lesson-section-heading {
-  font-size: clamp(1.18rem, 2vw, 1.4rem);
+  font-size: 1.25rem;
 }
 
 .lesson-primary-section-content p,
@@ -2503,7 +2508,8 @@ textarea[aria-invalid='true'] {
 .lesson-takeaways .lesson-section-heading {
   margin: 0;
   color: var(--app-text);
-  font-size: 1.1rem;
+  font-size: 1.25rem;
+  line-height: 1.25;
 }
 
 .lesson-takeaways .lesson-additional-content {
@@ -2531,7 +2537,8 @@ textarea[aria-invalid='true'] {
 .lesson-resources .lesson-section-heading {
   margin: 0;
   color: var(--app-text);
-  font-size: 1.1rem;
+  font-size: 1.25rem;
+  line-height: 1.25;
 }
 
 @media (max-width: 640px) {
@@ -2546,7 +2553,7 @@ textarea[aria-invalid='true'] {
   }
 
   .lesson-primary-section .lesson-primary-section-content {
-    padding: 18px 16px 20px;
+    padding: 18px 16px;
   }
 
   .lesson-takeaways .lesson-additional-content {

@@ -1208,6 +1208,7 @@ export function TopicLearningPage() {
                 )}
               </header>
 
+              <div className="lesson-sections-container">
               {generatingContent ? (
                 <div role="status" className="lesson-generation-status py-6 text-sm text-slate-600 dark:text-slate-300">
                   <p>
@@ -1661,6 +1662,7 @@ export function TopicLearningPage() {
                   </div>
                 )}
               </section>
+              </div>
 
                 <div className="mt-5 space-y-3">
                   <div className="flex flex-wrap items-center gap-2">

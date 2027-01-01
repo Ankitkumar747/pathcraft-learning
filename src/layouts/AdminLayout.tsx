@@ -3,8 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   BookOpen,
-  ChevronLeft,
-  ChevronRight,
   GraduationCap,
   Layers,
   Library,
@@ -19,6 +17,7 @@ import { BrandHomeLink } from '../components/BrandHomeLink';
 import { AppearanceControl } from '../components/AppearanceControl';
 import { GlobalNavbar } from '../components/GlobalNavbar';
 import { IconButton } from '../components/PagePrimitives';
+import { SidebarToggle } from '../components/SidebarToggle';
 import { resolveRouteNavigation } from '../utils/routeNavigation';
 
 interface AdminLayoutProps {
@@ -109,17 +108,13 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
     return (
       <div className="flex h-full min-h-0 flex-col">
       <div
-        className={`flex h-[var(--app-header-height)] shrink-0 items-center border-b border-zinc-200 dark:border-zinc-800 ${
-          isCollapsed ? 'flex-col justify-center gap-1' : 'justify-between px-4'
-        }`}
+        className="workspace-sidebar-header relative flex h-[var(--app-header-height)] shrink-0 items-center justify-between gap-2 border-b border-zinc-200 px-4 dark:border-zinc-800"
       >
         <BrandHomeLink
           to="/admin"
           onClick={() => setMobileOpen(false)}
           title={isCollapsed ? 'PathCraft Admin Overview' : undefined}
-          className={`flex min-w-0 items-center whitespace-nowrap text-base font-bold tracking-tight text-zinc-950 dark:text-white ${
-            isCollapsed ? 'justify-center' : 'gap-3'
-          }`}
+          className="flex min-w-0 items-center gap-3 whitespace-nowrap text-base font-bold tracking-tight text-zinc-950 dark:text-white"
         >
           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white  group-hover:bg-blue-700">
             <ShieldCheck className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -131,26 +126,14 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
             </span>
           </span>
         </BrandHomeLink>
-        {!mobile && (
-          <IconButton
-            label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            onClick={() => setCollapsed((value) => !value)}
-            className={isCollapsed ? 'h-7 w-7' : 'h-8 w-8'}
-          >
-            {isCollapsed ? (
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            )}
-          </IconButton>
-        )}
+        <SidebarToggle collapsed={isCollapsed} onToggle={() => setCollapsed((value) => !value)} />
       </div>
 
       <nav
-        className={`min-h-0 flex-1 space-y-1 overflow-y-auto py-5 ${isCollapsed ? 'px-2' : 'px-3'}`}
+        className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-5"
         aria-label="Admin navigation"
       >
-        <p className={`px-3 pb-2 text-xs font-medium text-zinc-400 dark:text-zinc-500 ${isCollapsed ? 'lg:sr-only' : ''}`}>
+        <p className={`px-3 pb-2 text-xs font-medium text-zinc-400 dark:text-zinc-500 ${isCollapsed ? 'lg:invisible' : ''}`}>
           ADMINISTRATION
         </p>
         {adminNav.map((item) => {
@@ -168,9 +151,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
               aria-current={active ? 'page' : undefined}
               aria-label={isCollapsed ? item.label : undefined}
               title={isCollapsed ? item.label : undefined}
-              className={`flex items-center rounded-xl border py-2.5 text-sm  whitespace-nowrap ${
-                isCollapsed ? 'justify-center px-0' : 'gap-3 px-3'
-              } ${
+              className={`flex items-center gap-3 whitespace-nowrap rounded-xl border px-3 py-2.5 text-sm ${
                 active
                   ? 'border-transparent bg-blue-50 font-semibold text-zinc-950 dark:bg-blue-950/40 dark:text-white'
                   : 'border-transparent font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 hover:text-zinc-950 dark:hover:bg-zinc-900/60 dark:hover:text-zinc-100'
@@ -189,9 +170,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
       </nav>
 
       <div
-        className={`shrink-0 space-y-3 border-t border-zinc-200/80 dark:border-zinc-800/80 ${
-          isCollapsed ? 'p-2' : 'p-3.5'
-        }`}
+        className="shrink-0 space-y-3 border-t border-zinc-200/80 p-3.5 dark:border-zinc-800/80"
       >
         {logoutError && (
           <p
@@ -204,8 +183,17 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
             {logoutError}
           </p>
         )}
-        <div className={`flex items-center gap-2 ${isCollapsed ? 'flex-col' : 'justify-between px-1.5'}`}>
-          <div className="flex min-w-0 items-center gap-2.5">
+        {!mobile && <AppearanceControl collapsed={isCollapsed} />}
+        <div
+          className={`relative shrink-0 px-1.5 ${
+            isCollapsed ? 'h-[4.5rem]' : 'flex items-center justify-between'
+          }`}
+        >
+          <div
+            className={`flex min-w-0 items-center gap-2.5 ${
+              isCollapsed ? 'absolute bottom-0 left-1.5' : ''
+            }`}
+          >
             <span
               title={isCollapsed ? `${displayName}${user?.email ? ` · ${user.email}` : ''}` : undefined}
               className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-900 text-xs font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
@@ -222,7 +210,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
                 />
               )}
             </span>
-            <div className={`min-w-0 ${isCollapsed ? 'lg:sr-only' : ''}`}>
+            <div data-sidebar-label className="min-w-0">
               <p className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{displayName}</p>
               <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{user?.email}</p>
             </div>
@@ -231,12 +219,14 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
             label="Sign out"
             disabled={loggingOut}
             onClick={() => void handleLogout()}
-            className="shrink-0 text-zinc-400 hover:text-red-600 dark:text-zinc-500 dark:hover:text-red-400"
+            className={`shrink-0 text-zinc-400 hover:text-red-600 dark:text-zinc-500 dark:hover:text-red-400 ${
+              isCollapsed ? 'absolute left-1.5 top-0' : ''
+            }`}
           >
             <LogOut className="h-4 w-4" />
           </IconButton>
         </div>
-        <AppearanceControl collapsed={isCollapsed} />
+        {mobile && <AppearanceControl collapsed={isCollapsed} />}
       </div>
     </div>
     );
@@ -256,7 +246,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
       <aside
         data-sidebar-collapsed={collapsed ? 'true' : 'false'}
         className={`relative z-10 hidden h-full shrink-0 overflow-hidden border-r border-zinc-200 bg-white   dark:border-zinc-800 dark:bg-zinc-950 lg:block ${
-          collapsed ? 'w-[4.5rem]' : 'w-64'
+          collapsed ? 'w-[var(--app-sidebar-rail-width)]' : 'w-64'
         }`}
       >
         <SidebarContent />

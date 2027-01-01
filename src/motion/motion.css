@@ -51,7 +51,6 @@
   --motion-intensity-panel-lift: 2px;
   --motion-intensity-button-lift: 1px;
   --motion-intensity-button-press: 0.975;
-  --motion-intensity-nav-shift: 4px;
   --motion-intensity-answer-lift: 1px;
   --motion-intensity-magnetic-limit: 4px;
   --motion-intensity-spotlight-size: 520px;
@@ -126,13 +125,51 @@ body {
     animation-delay: calc(var(--motion-stagger-step) * 3);
 }
 .workspace-background > aside {
-    transition: width var(--motion-duration-sidebar) var(--motion-easing-emphasized), background-color var(--motion-duration-standard) var(--motion-easing-standard),
-      border-color var(--motion-duration-standard) var(--motion-easing-standard), color var(--motion-duration-standard) var(--motion-easing-standard);
+    transition: width var(--motion-duration-sidebar) var(--motion-easing-emphasized);
+}
+.workspace-sidebar-toggle {
+  position: absolute;
+  z-index: 10;
+  align-items: center;
+  justify-content: center;
+  transition: opacity var(--motion-duration-interaction) var(--motion-easing-standard);
+}
+.workspace-sidebar-toggle--expanded {
+  top: calc(50% - 0.75rem);
+  right: 0.25rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--app-muted);
+}
+.workspace-sidebar-toggle--expanded:hover {
+  background-color: var(--app-surface-raised);
+  color: var(--app-text);
+}
+.workspace-sidebar-toggle--collapsed {
+  top: calc(50% - 1.125rem);
+  left: 1rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.75rem;
+  background-color: var(--app-primary);
+  color: white;
+  opacity: 0;
+  pointer-events: none;
+}
+.workspace-sidebar-toggle--collapsed:hover {
+  background-color: var(--app-primary-hover);
+}
+.workspace-sidebar-toggle:is(:hover, :focus-visible) {
+  transform: none !important;
+}
+.workspace-sidebar-header:hover .workspace-sidebar-toggle--collapsed,
+.workspace-sidebar-toggle--collapsed:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
 }
 @media (min-width: 1024px) {
     .workspace-background aside [data-sidebar-label] {
-      transition: max-width var(--motion-duration-sidebar) var(--motion-easing-emphasized),
-        opacity var(--motion-duration-interaction) var(--motion-easing-standard), transform var(--motion-duration-sidebar) var(--motion-easing-emphasized);
+      transition: opacity var(--motion-duration-interaction) var(--motion-easing-standard);
     }
 }
 .workspace-background aside nav a::before {
@@ -140,9 +177,6 @@ body {
 }
 .workspace-background aside nav a[aria-current='page']::before {
     animation: nav-indicator-enter var(--motion-duration-navigation) var(--motion-easing-emphasized) both;
-}
-.workspace-background aside nav a[aria-current='page'] > svg {
-    animation: nav-icon-enter var(--motion-duration-navigation) var(--motion-easing-emphasized) both;
 }
 .workspace-background aside[data-sidebar-collapsed='true'] nav a[data-tooltip]::after {
     transition: opacity var(--motion-duration-tooltip) var(--motion-easing-standard), transform var(--motion-duration-interaction) var(--motion-easing-emphasized),
@@ -633,18 +667,6 @@ dialog[open]::backdrop {
     }
   }
 
-  @keyframes nav-icon-enter {
-    from {
-      opacity: 0.7;
-      transform: scale(0.72) rotate(-8deg);
-    }
-
-    to {
-      opacity: 1;
-      transform: scale(1) rotate(0);
-    }
-  }
-
   @keyframes tab-selection-enter {
     0% {
       opacity: 0.8;
@@ -963,13 +985,15 @@ button {
 }
 
 .workspace-background aside nav a > svg {
-  transition:
-    color var(--motion-duration-interaction) var(--motion-easing-standard),
-    transform var(--motion-duration-interaction) var(--motion-easing-emphasized);
+  transition: color var(--motion-duration-interaction) var(--motion-easing-standard);
 }
 
-.workspace-background aside nav a:is(:hover, :focus-visible) > svg {
-  transform: translateX(2px) scale(1.08);
+.workspace-background aside nav a {
+  transition:
+    color var(--motion-duration-interaction) var(--motion-easing-standard),
+    background-color var(--motion-duration-interaction) var(--motion-easing-standard),
+    border-color var(--motion-duration-interaction) var(--motion-easing-standard),
+    box-shadow var(--motion-duration-interaction) var(--motion-easing-standard);
 }
 
 .motion-tab[aria-selected='true'],
@@ -1048,7 +1072,7 @@ dialog[open] {
   }
 
   .workspace-background aside nav a:is(:hover, :focus-visible) {
-    transform: translateX(var(--motion-intensity-nav-shift));
+    transform: none;
   }
 
   .workspace-background main button[class*='bg-blue-']:not(:disabled):hover,

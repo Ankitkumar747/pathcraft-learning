@@ -107,9 +107,7 @@ export function LearnerAccountMenu({ collapsed, onNavigate }: LearnerAccountMenu
             setOpen(true);
           }
         }}
-        className={`flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-xl px-2 py-1.5 text-left  hover:bg-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:hover:bg-zinc-900 ${
-          collapsed ? 'lg:justify-center lg:px-1' : ''
-        } ${
+        className={`flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:hover:bg-zinc-900 ${
           isProfilePage
             ? 'bg-blue-50 text-zinc-950 dark:bg-blue-950/40 dark:text-white'
             : 'text-zinc-700 dark:text-zinc-200'
@@ -129,7 +127,7 @@ export function LearnerAccountMenu({ collapsed, onNavigate }: LearnerAccountMenu
             initials
           )}
         </span>
-        <span className={`min-w-0 flex-1 ${collapsed ? 'lg:hidden' : ''}`}>
+        <span data-sidebar-label className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{displayName}</span>
           <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
             {email}

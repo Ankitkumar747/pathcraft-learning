@@ -22,8 +22,9 @@ export function AppearanceControl({ collapsed, compact = false }: AppearanceCont
   return (
     <section className={compact ? 'flex items-center' : 'space-y-2'} aria-label="Appearance">
       <p
+        data-sidebar-label
         className={`px-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 ${
-          compact ? 'sr-only' : collapsed ? 'lg:sr-only' : ''
+          compact ? 'sr-only' : ''
         }`}
       >
         Appearance

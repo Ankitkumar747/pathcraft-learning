@@ -8,8 +8,6 @@ import {
   Map as MapIcon,
   Menu,
   MessageSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -19,6 +17,7 @@ import { AIAssistantWidget } from '../components/AIAssistantWidget';
 import { BrandHomeLink } from '../components/BrandHomeLink';
 import { GlobalNavbar } from '../components/GlobalNavbar';
 import { LearnerAccountMenu } from '../components/LearnerAccountMenu';
+import { SidebarToggle } from '../components/SidebarToggle';
 import type { Roadmap, Subtopic, Topic } from '../types/models';
 import { resolveRouteNavigation } from '../utils/routeNavigation';
 
@@ -178,9 +177,7 @@ export function AppShell({
   const NavContent = () => (
     <div className="flex h-full min-h-0 flex-col">
       <div
-        className={`flex h-[var(--app-header-height)] shrink-0 items-center justify-between gap-2 border-b border-zinc-200 px-4 dark:border-zinc-800 ${
-          collapsed ? 'lg:flex-col lg:justify-center lg:gap-0 lg:px-1 lg:py-1' : ''
-        }`}
+        className="workspace-sidebar-header relative flex h-[var(--app-header-height)] shrink-0 items-center justify-between gap-2 border-b border-zinc-200 px-4 dark:border-zinc-800"
       >
         <BrandHomeLink
           to="/dashboard"
@@ -198,6 +195,7 @@ export function AppShell({
             </span>
           </span>
         </BrandHomeLink>
+        <SidebarToggle collapsed={collapsed} onToggle={() => setCollapsed((value) => !value)} />
         <button
           type="button"
           onClick={closeMobileNavigation}
@@ -209,7 +207,7 @@ export function AppShell({
       </div>
 
       <nav className="shrink-0 space-y-1 px-3 py-5" aria-label="Workspace navigation">
-        <p className={`px-3 pb-2 text-xs font-medium text-zinc-400 dark:text-zinc-500 ${collapsed ? 'lg:sr-only' : ''}`}>
+        <p className={`px-3 pb-2 text-xs font-medium text-zinc-400 dark:text-zinc-500 ${collapsed ? 'lg:invisible' : ''}`}>
           Workspace
         </p>
         {studentNav.map((item) => {
@@ -228,9 +226,7 @@ export function AppShell({
               aria-current={active ? 'page' : undefined}
               aria-label={collapsed ? item.label : undefined}
               data-tooltip={collapsed ? item.label : undefined}
-              className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm  ${
-                collapsed ? 'lg:justify-center lg:gap-0 lg:px-2' : ''
-              } ${
+              className={`flex items-center gap-3 whitespace-nowrap rounded-xl border px-3 py-2.5 text-sm ${
                 active
                   ? 'border-transparent bg-blue-50 font-semibold text-zinc-950 dark:bg-blue-950/40 dark:text-white'
                   : 'border-transparent font-medium text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-900/60 dark:hover:text-zinc-100'
@@ -308,7 +304,7 @@ export function AppShell({
               ? 'workspace-mobile-drawer fixed inset-y-0 left-0 z-[60] flex w-72 max-w-[85vw]'
               : 'hidden'
           } relative z-10 h-dvh shrink-0 flex-col overflow-visible border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950 lg:relative lg:z-40 lg:flex lg:max-w-none ${
-            collapsed ? 'lg:w-[68px]' : 'lg:w-64'
+            collapsed ? 'lg:w-[var(--app-sidebar-rail-width)]' : 'lg:w-64'
           }`}
         >
           <NavContent />
@@ -323,31 +319,15 @@ export function AppShell({
           backIconOnly={routeNavigation.backIconOnly}
           breadcrumbs={routeNavigation.breadcrumbs}
           navigationControl={
-            <>
-              <button
-                type="button"
-                onClick={() => setCollapsed((value) => !value)}
-                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                aria-expanded={!collapsed}
-                title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                className="hidden rounded-lg p-2 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 lg:inline-flex"
-              >
-                {collapsed ? (
-                  <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setMobileOpen((value) => !value)}
-                aria-expanded={mobileOpen}
-                aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-                className="-ml-1 rounded-lg p-2 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 lg:hidden"
-              >
-                <Menu className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => setMobileOpen((value) => !value)}
+              aria-expanded={mobileOpen}
+              aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              className="-ml-1 rounded-lg p-2 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 lg:hidden"
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </button>
           }
           actions={
             <>
