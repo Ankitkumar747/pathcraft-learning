@@ -77,7 +77,7 @@ export function GlobalNavbar({
   status?: ReactNode;
 }) {
   return (
-    <header className="z-30 flex h-16 shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-white/90 px-3 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90 sm:gap-3 sm:px-5 lg:px-7">
+    <header className="z-30 flex h-[var(--app-header-height)] shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-white/90 px-3 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90 sm:gap-3 sm:px-5 lg:px-7">
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
         {navigationControl}
         {backTo && <BackButton to={backTo} label={backLabel} iconOnly={backIconOnly} />}

@@ -1,4 +1,5 @@
 :root {
+  --app-header-height: 4.5rem;
   --app-background: #f7f8fc;
   --app-surface: #ffffff;
   --app-surface-raised: #f5f7fc;

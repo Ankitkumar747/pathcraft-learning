@@ -178,7 +178,7 @@ export function AppShell({
   const NavContent = () => (
     <div className="flex h-full min-h-0 flex-col">
       <div
-        className={`flex min-h-[4.5rem] shrink-0 items-center justify-between gap-2 border-b border-zinc-200 px-4 dark:border-zinc-800 ${
+        className={`flex h-[var(--app-header-height)] shrink-0 items-center justify-between gap-2 border-b border-zinc-200 px-4 dark:border-zinc-800 ${
           collapsed ? 'lg:flex-col lg:justify-center lg:gap-0 lg:px-1 lg:py-1' : ''
         }`}
       >

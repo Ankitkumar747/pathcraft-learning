@@ -109,8 +109,8 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
     return (
       <div className="flex h-full min-h-0 flex-col">
       <div
-        className={`flex min-h-[4.5rem] shrink-0 items-center border-b border-zinc-200 dark:border-zinc-800 ${
-          isCollapsed ? 'flex-col justify-center gap-1 py-2' : 'h-[4.5rem] justify-between px-4'
+        className={`flex h-[var(--app-header-height)] shrink-0 items-center border-b border-zinc-200 dark:border-zinc-800 ${
+          isCollapsed ? 'flex-col justify-center gap-1' : 'justify-between px-4'
         }`}
       >
         <BrandHomeLink
