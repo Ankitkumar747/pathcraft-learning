@@ -3,6 +3,7 @@ import { ArrowLeft, BookOpenCheck, Compass, Eye, EyeOff, Flag, Route, Target } f
 import { Link } from 'react-router-dom';
 import { AppearanceControl } from './AppearanceControl';
 import { BrandHomeLink } from './BrandHomeLink';
+import { SpatialMotionLayer } from './spatial/SpatialMotionLayer';
 import { usePageMetadata } from '../utils/pageMetadata';
 
 const learningSteps = [
@@ -26,14 +27,15 @@ export function AuthLayout({
   usePageMetadata(`${pageTitle} | PathCraft Learning`, description);
 
   return (
-    <div className="auth-page-shell min-h-dvh bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+    <div className="auth-page-shell spatial-motion-enabled relative isolate min-h-dvh bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <SpatialMotionLayer />
       <a
         href="#auth-main-content"
         className="sr-only z-[100] rounded-lg bg-white px-3 py-2 text-sm font-semibold text-indigo-700 focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline focus:outline-2 focus:outline-indigo-600"
       >
         Skip to authentication form
       </a>
-      <aside className="auth-brand-gradient hidden min-h-dvh flex-col justify-between border-r border-indigo-100 px-10 py-10 dark:border-indigo-950 lg:flex xl:px-16">
+      <aside className="auth-brand-gradient relative z-10 hidden min-h-dvh flex-col justify-between border-r border-indigo-100 px-10 py-10 dark:border-indigo-950 lg:flex xl:px-16">
         <BrandHomeLink
           to="/"
           className="inline-flex w-fit items-center gap-3 text-base font-bold tracking-tight text-zinc-950 dark:text-white"
@@ -85,7 +87,7 @@ export function AuthLayout({
         </p>
       </aside>
 
-      <div className="flex min-h-dvh flex-col">
+      <div className="relative z-10 flex min-h-dvh flex-col">
         <header className="auth-page-header flex items-center justify-between gap-3 px-4 py-4 sm:px-8 lg:px-10">
           <BrandHomeLink
             to="/"

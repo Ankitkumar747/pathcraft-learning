@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { AppearanceControl } from '../components/AppearanceControl';
 import { BrandHomeLink } from '../components/BrandHomeLink';
+import { SpatialMotionLayer } from '../components/spatial/SpatialMotionLayer';
 import { useAuth } from '../context/AuthContext';
 import {
   LANDING_FEATURED_TEMPLATES,
@@ -276,8 +277,9 @@ export function LandingPage() {
   return (
     <div
       ref={landingPageRef}
-      className="landing-route min-h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100"
+      className="landing-route spatial-motion-enabled relative isolate min-h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100"
     >
+      <SpatialMotionLayer />
       <a
         href="#main-content"
         className="sr-only z-[100] rounded-lg bg-white px-3 py-2 text-sm font-semibold text-indigo-700 focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline focus:outline-2 focus:outline-indigo-600"
@@ -311,7 +313,8 @@ export function LandingPage() {
             {user ? (
               <Link
                 to="/dashboard"
-                className="landing-cta hidden min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 lg:inline-flex"
+                data-spatial-magnetic=""
+                className="landing-cta spatial-magnetic hidden min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 lg:inline-flex"
               >
                 Go to Dashboard
               </Link>
@@ -325,7 +328,8 @@ export function LandingPage() {
                 </Link>
                 <Link
                   to="/create-roadmap"
-                  className="landing-cta inline-flex min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  data-spatial-magnetic=""
+                  className="landing-cta spatial-magnetic inline-flex min-h-10 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                 >
                   Get Started
                 </Link>
@@ -396,7 +400,7 @@ export function LandingPage() {
         </nav>
       </header>
 
-      <main id="main-content" tabIndex={-1}>
+      <main id="main-content" tabIndex={-1} className="relative z-10">
         <section className="landing-hero-gradient border-b border-zinc-200 dark:border-zinc-800">
           <span aria-hidden="true" className="landing-hero-orbit" />
           <span aria-hidden="true" className="landing-hero-orbit landing-hero-orbit-secondary" />
@@ -421,7 +425,8 @@ export function LandingPage() {
               <div className="landing-hero-enter mt-7 flex flex-wrap items-center gap-3" style={{ animationDelay: '240ms' }}>
                 <Link
                   to="/create-roadmap"
-                  className="landing-cta inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  data-spatial-magnetic=""
+                  className="landing-cta spatial-magnetic inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                 >
                   Create Your Roadmap
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -538,6 +543,7 @@ export function LandingPage() {
                   key={title}
                   data-landing-reveal=""
                   style={{ animationDelay: `${index * 65}ms` }}
+                  data-spatial-card=""
                   className="landing-scroll-reveal rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
                 >
                   <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
@@ -579,6 +585,7 @@ export function LandingPage() {
                     key={template.id}
                     data-landing-reveal=""
                     style={{ animationDelay: `${index * 65}ms` }}
+                    data-spatial-card=""
                     className="landing-template-card landing-scroll-reveal flex min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5"
                   >
                     <div className="flex items-center gap-2 text-xs font-medium text-indigo-700 dark:text-indigo-300">
@@ -644,7 +651,8 @@ export function LandingPage() {
             <div className="flex shrink-0 flex-wrap gap-2">
               <Link
                 to="/create-roadmap"
-                className="landing-cta inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                data-spatial-magnetic=""
+                className="landing-cta spatial-magnetic inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
               >
                 Create Your Roadmap
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -660,7 +668,7 @@ export function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-zinc-200 bg-white py-9 dark:border-zinc-800 dark:bg-zinc-950">
+      <footer className="relative z-10 border-t border-zinc-200 bg-white py-9 dark:border-zinc-800 dark:bg-zinc-950">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.5fr_1fr_1fr]">
           <div
             data-landing-reveal=""

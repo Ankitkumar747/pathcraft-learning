@@ -34,7 +34,8 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center rounded-[var(--app-control-radius)] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50 ${sizeClass} ${buttonVariants[variant]} ${className}`}
+      data-spatial-magnetic={variant === 'primary' ? '' : undefined}
+      className={`inline-flex items-center justify-center rounded-[var(--app-control-radius)] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50 ${sizeClass} ${buttonVariants[variant]} ${variant === 'primary' ? 'spatial-magnetic' : ''} ${className}`}
       {...props}
     >
       {leadingIcon}
@@ -114,7 +115,7 @@ export function SurfaceCard({
   className = '',
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={`surface-card ${className}`} {...props} />;
+  return <div data-spatial-card="" className={`surface-card ${className}`} {...props} />;
 }
 
 export function StatusMessage({

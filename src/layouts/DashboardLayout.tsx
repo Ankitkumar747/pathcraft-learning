@@ -19,6 +19,7 @@ import { AIAssistantWidget } from '../components/AIAssistantWidget';
 import { BrandHomeLink } from '../components/BrandHomeLink';
 import { GlobalNavbar } from '../components/GlobalNavbar';
 import { LearnerAccountMenu } from '../components/LearnerAccountMenu';
+import { SpatialMotionLayer } from '../components/spatial/SpatialMotionLayer';
 import type { Roadmap, Subtopic, Topic } from '../types/models';
 import { resolveRouteNavigation } from '../utils/routeNavigation';
 
@@ -99,6 +100,7 @@ export function AppShell({
     showCurrentLearning && Boolean(learningPanel) && learningPanelOpen && !focusMode && !tutorOpen;
   const contextualTutorVisible = !examMode && showCurrentLearning && tutorOpen && !focusMode;
   const hasLearningWorkspace = isLearningRoute && Boolean(learningPanel);
+  const spatialMotionEnabled = !examMode && !isLearningRoute;
   const showTutorTrigger =
     !examMode && !isLearningRoute && location.pathname !== '/assistant' && !hideTutorAction;
   const activeSubtopicTitle =
@@ -285,8 +287,11 @@ export function AppShell({
         if (!target || target.startsWith('#')) return;
         if (!navigationGuard(target)) event.preventDefault();
       }}
-      className="workspace-background flex h-dvh flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex-row"
+      className={`workspace-background relative isolate flex h-dvh flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex-row ${
+        spatialMotionEnabled ? 'spatial-motion-enabled' : ''
+      }`}
     >
+      {spatialMotionEnabled && <SpatialMotionLayer />}
       <a
         href="#main-content"
         className="sr-only fixed left-4 top-4 z-[100] rounded-lg bg-white px-4 py-2 text-sm font-semibold text-blue-700 shadow-lg focus:not-sr-only dark:bg-zinc-900 dark:text-blue-300"
@@ -310,7 +315,7 @@ export function AppShell({
             mobileOpen
               ? 'workspace-mobile-drawer fixed inset-y-0 left-0 z-[60] flex w-72 max-w-[85vw]'
               : 'hidden'
-          } h-dvh shrink-0 flex-col overflow-visible border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950 lg:relative lg:z-40 lg:flex lg:max-w-none ${
+          } relative z-10 h-dvh shrink-0 flex-col overflow-visible border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950 lg:relative lg:z-40 lg:flex lg:max-w-none ${
             collapsed ? 'lg:w-[68px]' : 'lg:w-64'
           }`}
         >
@@ -318,7 +323,7 @@ export function AppShell({
         </aside>
       )}
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {!examMode && (
           <GlobalNavbar
           backTo={routeNavigation.backTo}

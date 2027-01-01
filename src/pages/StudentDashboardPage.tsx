@@ -35,6 +35,7 @@ import type { AssessmentAttempt, Roadmap, StudySession, Subtopic, Topic } from '
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { RoadmapLibraryCard } from '../components/RoadmapLibraryCard';
+import { RoadmapProgressScene } from '../components/spatial/RoadmapProgressScene';
 import { formatFriendlyError } from '../utils/errorFormat';
 import {
   getAvailableLearningTopic,
@@ -112,7 +113,7 @@ function CountUpValue({ value }: { value: string }) {
     const starts = (displayValueRef.current.match(/\d+/g) || []).map(Number);
     const startTime = performance.now();
     let frame = 0;
-    const duration = 850;
+    const duration = 560;
 
     const update = (now: number) => {
       const progress = Math.min(1, (now - startTime) / duration);
@@ -562,18 +563,6 @@ export function StudentDashboardPage() {
             : 'relative isolate min-h-full xl:h-full xl:min-h-0'
         }`}
       >
-        {showRoadmapList && (
-          <div aria-hidden="true" className="roadmap-list-ambient-layer">
-            <span className="dashboard-ambient-orb dashboard-ambient-orb-primary" />
-            <span className="dashboard-ambient-orb dashboard-ambient-orb-secondary" />
-          </div>
-        )}
-        {!showRoadmapList && (
-          <div aria-hidden="true" className="dashboard-ambient-layer">
-            <span className="dashboard-ambient-orb dashboard-ambient-orb-primary" />
-            <span className="dashboard-ambient-orb dashboard-ambient-orb-secondary" />
-          </div>
-        )}
         {showRoadmapList ? (
           <>
             <div className="dashboard-stagger flex flex-wrap items-center justify-between gap-3">
@@ -588,7 +577,8 @@ export function StudentDashboardPage() {
               <Link
                 to="/create-roadmap"
                 state={{ from: roadmapListReturnTo }}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950"
+                data-spatial-magnetic=""
+                className="spatial-magnetic inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 Add Roadmap
@@ -960,11 +950,20 @@ export function StudentDashboardPage() {
                     return (
                       <div
                         key={stat.label}
+                        data-spatial-card=""
                         className="dashboard-card dashboard-stagger flex min-h-[82px] items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:px-4"
                         style={{ animationDelay: `${index * 55}ms` }}
                       >
                         <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${stat.iconBackground}`}>
-                          <Icon className={`h-5 w-5 shrink-0 ${stat.iconClass}`} aria-hidden="true" />
+                          {stat.label === 'Overall Progress' ? (
+                            <RoadmapProgressScene
+                              progress={stats.progressPct}
+                              completed={stats.completedTopics}
+                              total={stats.totalTopics}
+                            />
+                          ) : (
+                            <Icon className={`h-5 w-5 shrink-0 ${stat.iconClass}`} aria-hidden="true" />
+                          )}
                         </span>
                         <div className="min-w-0">
                           <p className="text-xs font-medium leading-4 text-zinc-500 dark:text-zinc-400 sm:text-[13px]">

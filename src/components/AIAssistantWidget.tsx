@@ -28,6 +28,7 @@ import {
 import type { ChatMessage, Conversation, Roadmap, Topic } from '../types/models';
 import { formatFriendlyError } from '../utils/errorFormat';
 import { TutorMessageList } from './TutorMessageList';
+import { TutorAvatar3D } from './spatial/TutorAvatar3D';
 
 export const QUICK_PROMPTS = [
   'Explain this topic in simpler terms with a real-life analogy.',
@@ -708,7 +709,7 @@ export function AIAssistantWidget({
                   <PanelLeftOpen className="h-4 w-4" />
                 </button>
               )}
-              <Bot className="h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-300" />
+              <TutorAvatar3D size={26} className="shrink-0 rounded-md" />
               <h1 className="truncate text-sm font-semibold text-zinc-950 dark:text-white">
                 {conversation
                   ? conversationTitle(conversation)
@@ -736,7 +737,7 @@ export function AIAssistantWidget({
       <section ref={drawerRef} className="tutor-context-panel flex h-full min-h-0 min-w-0 flex-col bg-white dark:bg-zinc-950" aria-label="Contextual AI Tutor">
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 px-3 py-3 dark:border-zinc-800">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white"><Bot className="h-4 w-4" /></span>
+            <TutorAvatar3D size={32} animate={false} className="shrink-0 rounded-lg" />
             <div className="min-w-0">
               <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">AI Tutor</h2>
               <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">{context?.subtopicTitle || activeTopic?.title || 'Learning context'}</p>
@@ -766,7 +767,7 @@ export function AIAssistantWidget({
       >
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white"><Bot className="h-5 w-5" /></div>
+            <TutorAvatar3D size={36} className="shrink-0 rounded-lg" />
             <div className="min-w-0">
               <p className="text-sm font-semibold text-zinc-950 dark:text-white">PathCraft AI Tutor</p>
               <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{context?.subtopicTitle ? `Lesson: ${context.subtopicTitle}` : activeTopic ? `Learning: ${activeTopic.title}` : 'Your personal learning assistant'}</p>

@@ -19,6 +19,7 @@ import { BrandHomeLink } from '../components/BrandHomeLink';
 import { AppearanceControl } from '../components/AppearanceControl';
 import { GlobalNavbar } from '../components/GlobalNavbar';
 import { IconButton } from '../components/PagePrimitives';
+import { SpatialMotionLayer } from '../components/spatial/SpatialMotionLayer';
 import { resolveRouteNavigation } from '../utils/routeNavigation';
 
 interface AdminLayoutProps {
@@ -245,7 +246,8 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
   const routeNavigation = resolveRouteNavigation(location, breadcrumb);
 
   return (
-    <div className="workspace-background flex h-dvh overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="workspace-background spatial-motion-enabled relative isolate flex h-dvh overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <SpatialMotionLayer />
       <a
         href="#main-content"
         className="sr-only fixed left-4 top-4 z-[100] rounded-lg bg-white px-4 py-2 text-sm font-semibold text-blue-700 shadow-lg focus:not-sr-only dark:bg-zinc-900 dark:text-blue-300"
@@ -255,7 +257,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
 
       <aside
         data-sidebar-collapsed={collapsed ? 'true' : 'false'}
-        className={`hidden h-full shrink-0 overflow-hidden border-r border-zinc-200 bg-white transition-[width] duration-200 dark:border-zinc-800 dark:bg-zinc-950 lg:block ${
+        className={`relative z-10 hidden h-full shrink-0 overflow-hidden border-r border-zinc-200 bg-white transition-[width] duration-300 dark:border-zinc-800 dark:bg-zinc-950 lg:block ${
           collapsed ? 'w-[4.5rem]' : 'w-64'
         }`}
       >
@@ -293,7 +295,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
         </div>
       )}
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <GlobalNavbar
           backTo={routeNavigation.backTo}
           backLabel={routeNavigation.backLabel}

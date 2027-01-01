@@ -280,7 +280,7 @@
   }
 
   .workspace-background > aside {
-    transition: width 240ms cubic-bezier(0.2, 0.7, 0.2, 1), background-color 220ms ease,
+    transition: width 300ms cubic-bezier(0.22, 1, 0.36, 1), background-color 220ms ease,
       border-color 220ms ease, color 220ms ease;
   }
 
@@ -300,8 +300,8 @@
       overflow: hidden;
       text-overflow: clip;
       transform: translateX(0);
-      transition: max-width 240ms cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 150ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition: max-width 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 180ms ease, transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
       white-space: nowrap;
     }
 
@@ -334,13 +334,13 @@
   .workspace-background aside nav a[aria-current='page']::before {
     opacity: 1;
     transform: translateY(-50%) scaleY(1);
-    animation: nav-indicator-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: nav-indicator-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
     box-shadow: 0 0 12px color-mix(in srgb, var(--app-primary) 40%, transparent);
   }
 
   .workspace-background aside nav a[aria-current='page'] > svg {
     transform-origin: center;
-    animation: nav-icon-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: nav-icon-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .workspace-background aside[data-sidebar-collapsed='true'] nav a[data-tooltip]::after {
@@ -448,9 +448,9 @@
   }
 
   .progress-fill {
-    transition: width 850ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: width 560ms cubic-bezier(0.22, 1, 0.36, 1);
     transform-origin: left center;
-    animation: progress-fill-enter 850ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: progress-fill-enter 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .assessment-question-content {
@@ -637,7 +637,7 @@
   }
 
   .lesson-completion-check-done {
-    animation: lesson-completion-check 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: lesson-completion-check 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .study-planner-session-backdrop {
@@ -649,7 +649,7 @@
   }
 
   .study-planner-session-check {
-    animation: lesson-completion-check 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: lesson-completion-check 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .lesson-code-copy-success {
@@ -793,12 +793,12 @@
   @keyframes page-enter {
     from {
       opacity: 0;
-      transform: translateY(18px) scale(0.99);
+      transform: perspective(1200px) translate3d(0, 18px, 0) rotateX(1.2deg) scale(0.99);
     }
 
     to {
       opacity: 1;
-      transform: translateY(0) scale(1);
+      transform: perspective(1200px) translate3d(0, 0, 0) rotateX(0) scale(1);
     }
   }
 
@@ -1227,54 +1227,6 @@
     }
   }
 
-  @keyframes dashboard-orb-drift {
-    from {
-      opacity: 0.48;
-      transform: translate3d(-5%, 4%, 0) scale(0.92);
-    }
-
-    to {
-      opacity: 0.82;
-      transform: translate3d(4%, -5%, 0) scale(1.06);
-    }
-  }
-
-  @keyframes dashboard-orb-drift-secondary {
-    from {
-      opacity: 0.32;
-      transform: translate3d(4%, -3%, 0) scale(0.94);
-    }
-
-    to {
-      opacity: 0.68;
-      transform: translate3d(-4%, 4%, 0) scale(1.04);
-    }
-  }
-
-  @keyframes roadmap-list-orb-primary {
-    from {
-      opacity: 0.3;
-      transform: translate3d(-10%, 7%, 0) scale(0.88);
-    }
-
-    to {
-      opacity: 0.78;
-      transform: translate3d(8%, -7%, 0) scale(1.08);
-    }
-  }
-
-  @keyframes roadmap-list-orb-secondary {
-    from {
-      opacity: 0.2;
-      transform: translate3d(8%, -6%, 0) scale(0.9);
-    }
-
-    to {
-      opacity: 0.62;
-      transform: translate3d(-8%, 7%, 0) scale(1.08);
-    }
-  }
-
   @keyframes auth-ambient-drift {
     0% {
       transform: translate3d(-2.5%, -1%, 0) scale(0.96);
@@ -1604,60 +1556,194 @@
     will-change: transform, opacity;
   }
 
-  .dashboard-ambient-layer {
-    position: absolute;
-    z-index: -1;
+  .spatial-motion-enabled {
+    isolation: isolate;
+  }
+
+  .spatial-motion-layer {
+    position: fixed;
+    z-index: 0;
     inset: 0;
     overflow: hidden;
     pointer-events: none;
   }
 
-  .roadmap-list-ambient-layer {
+  .spatial-ambient-fallback {
     position: absolute;
-    z-index: -1;
-    inset: 0 0 auto;
-    height: clamp(18rem, 48vh, 26rem);
-    overflow: hidden;
-    pointer-events: none;
+    inset: -12%;
+    background:
+      radial-gradient(ellipse at 18% 20%, color-mix(in srgb, var(--app-gradient-lavender) 74%, transparent) 0, transparent 48%),
+      radial-gradient(ellipse at 82% 72%, color-mix(in srgb, var(--app-gradient-blue) 70%, transparent) 0, transparent 46%);
+    opacity: 0.38;
+    animation: spatial-gradient-drift 26s ease-in-out infinite alternate;
   }
 
-  .roadmap-list-ambient-layer .dashboard-ambient-orb-primary {
-    animation: roadmap-list-orb-primary 11s ease-in-out infinite alternate;
+  .spatial-ambient-fallback-ready {
+    opacity: 0.12;
   }
 
-  .roadmap-list-ambient-layer .dashboard-ambient-orb-secondary {
-    animation: roadmap-list-orb-secondary 15s ease-in-out infinite alternate;
-  }
-
-  .dashboard-ambient-orb {
+  .spatial-ambient-canvas {
     position: absolute;
-    aspect-ratio: 1;
-    border-radius: 9999px;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0.76;
+  }
+
+  .spatial-cursor-spotlight {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 520px;
+    height: 520px;
+    border-radius: 50%;
     background: radial-gradient(
       circle,
       color-mix(in srgb, var(--app-primary) 24%, transparent) 0,
-      transparent 70%
+      color-mix(in srgb, var(--app-primary) 11%, transparent) 34%,
+      transparent 72%
     );
-    will-change: transform, opacity;
+    opacity: 0;
+    transform: translate(-50%, -50%);
+    transition: opacity 180ms ease;
+    will-change: transform;
   }
 
-  .dashboard-ambient-orb-primary {
-    top: -18%;
-    right: -8%;
-    width: clamp(18rem, 34vw, 30rem);
-    animation: dashboard-orb-drift 20s ease-in-out infinite alternate;
+  .spatial-cursor-spotlight-visible {
+    opacity: 0.7;
   }
 
-  .dashboard-ambient-orb-secondary {
-    bottom: -34%;
-    left: 18%;
-    width: clamp(15rem, 27vw, 24rem);
+  .spatial-motion-enabled [data-spatial-card],
+  .spatial-motion-enabled .dashboard-card {
+    position: relative;
+    isolation: isolate;
+    transform-style: preserve-3d;
+    transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms ease, box-shadow 160ms ease;
+  }
+
+  .spatial-motion-enabled [data-spatial-card]::after,
+  .spatial-motion-enabled .dashboard-card::after {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    border-radius: inherit;
     background: radial-gradient(
-      circle,
-      color-mix(in srgb, var(--app-gradient-lavender) 72%, transparent) 0,
-      transparent 70%
+      circle at var(--spatial-pointer-x, 50%) var(--spatial-pointer-y, 50%),
+      color-mix(in srgb, var(--app-primary) 18%, transparent),
+      transparent 68%
     );
-    animation: dashboard-orb-drift-secondary 26s ease-in-out infinite alternate;
+    content: '';
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease;
+  }
+
+  .spatial-motion-enabled [data-spatial-card].spatial-card-active,
+  .spatial-motion-enabled .dashboard-card.spatial-card-active {
+    will-change: transform;
+  }
+
+  .spatial-motion-enabled [data-spatial-card].spatial-card-active::after,
+  .spatial-motion-enabled .dashboard-card.spatial-card-active::after {
+    opacity: 0.68;
+  }
+
+  .spatial-motion-enabled .spatial-magnetic {
+    position: relative;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 160ms ease, background-color 160ms ease, border-color 160ms ease,
+      box-shadow 160ms ease;
+  }
+
+  .spatial-motion-enabled .spatial-magnetic::after {
+    position: absolute;
+    top: -25%;
+    bottom: -25%;
+    left: -45%;
+    width: 34%;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.34), transparent);
+    clip-path: inset(0 round 0.65rem);
+    content: '';
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .spatial-motion-enabled .spatial-magnetic:hover::after,
+  .spatial-motion-enabled .spatial-magnetic:focus-visible::after {
+    animation: spatial-button-sweep 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .spatial-progress-visual {
+    position: relative;
+    display: inline-flex;
+    width: 40px;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    color: var(--app-primary);
+  }
+
+  .spatial-progress-canvas,
+  .spatial-progress-fallback {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .spatial-progress-fallback {
+    color: var(--app-primary);
+  }
+
+  .spatial-progress-fallback circle {
+    transition: stroke-dashoffset 560ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .spatial-progress-visual-ready .spatial-progress-fallback {
+    opacity: 0;
+  }
+
+  .spatial-tutor-avatar {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--app-primary) 28%, transparent);
+    background: color-mix(in srgb, var(--app-primary) 9%, var(--app-surface));
+    color: var(--app-primary);
+  }
+
+  .spatial-tutor-avatar-canvas,
+  .spatial-tutor-avatar-fallback {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .spatial-tutor-avatar-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .spatial-tutor-avatar-ready .spatial-tutor-avatar-fallback {
+    opacity: 0;
+  }
+
+  @keyframes spatial-gradient-drift {
+    from { transform: translate3d(-1.5%, -1%, 0) scale(1); }
+    to { transform: translate3d(1.5%, 1%, 0) scale(1.04); }
+  }
+
+  @keyframes spatial-button-sweep {
+    0% { opacity: 0; transform: translateX(0) skewX(-18deg); }
+    15%,
+    82% { opacity: 1; }
+    100% { opacity: 0; transform: translateX(480%) skewX(-18deg); }
   }
 
   .page-container {
@@ -3152,6 +3238,20 @@ textarea[aria-invalid='true'] {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .spatial-ambient-fallback {
+    animation: none;
+  }
+
+  .spatial-cursor-spotlight {
+    display: none;
+  }
+
+  .spatial-motion-enabled [data-spatial-card],
+  .spatial-motion-enabled .spatial-magnetic {
+    transform: none !important;
+    will-change: auto;
   }
 }
 

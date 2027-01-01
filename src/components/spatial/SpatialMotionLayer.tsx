@@ -1,0 +1,212 @@
+import { useEffect, useRef } from 'react';
+import type { MeshBasicMaterial } from 'three';
+import { createSpatialRenderer, disposeSpatialScene, readThemeColor, useSpatialScene } from './threeScene';
+
+const DESKTOP_PARTICLE_COUNT = 210;
+const MOBILE_PARTICLE_COUNT = 95;
+
+export function SpatialMotionLayer() {
+  const layerRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const layer = layerRef.current;
+    const spotlight = layer?.querySelector<HTMLElement>('.spatial-cursor-spotlight');
+    if (!layer || !spotlight) return;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let activeCard: HTMLElement | null = null;
+    let activeButton: HTMLElement | null = null;
+
+    const clearCard = () => {
+      activeCard?.classList.remove('spatial-card-active');
+      if (activeCard) activeCard.style.transform = '';
+      activeCard = null;
+    };
+
+    const clearButton = () => {
+      if (activeButton) activeButton.style.transform = '';
+      activeButton = null;
+    };
+
+    const handlePointerMove = (event: PointerEvent) => {
+      const bounds = layer.getBoundingClientRect();
+      spotlight.style.left = `${event.clientX - bounds.left}px`;
+      spotlight.style.top = `${event.clientY - bounds.top}px`;
+      spotlight.classList.toggle(
+        'spatial-cursor-spotlight-visible',
+        event.pointerType === 'mouse' && !reducedMotion.matches
+      );
+
+      const target = event.target instanceof Element ? event.target : null;
+      if (event.pointerType !== 'mouse' || reducedMotion.matches || !target) {
+        clearCard();
+        clearButton();
+        return;
+      }
+
+      const card = target.closest<HTMLElement>('[data-spatial-card], .dashboard-card');
+      if (card !== activeCard) {
+        clearCard();
+        activeCard = card;
+      }
+      if (activeCard) {
+        const cardBounds = activeCard.getBoundingClientRect();
+        const x = Math.max(0, Math.min(1, (event.clientX - cardBounds.left) / Math.max(1, cardBounds.width)));
+        const y = Math.max(0, Math.min(1, (event.clientY - cardBounds.top) / Math.max(1, cardBounds.height)));
+        const rotateY = (x - 0.5) * 8;
+        const rotateX = (0.5 - y) * 8;
+        activeCard.style.setProperty('--spatial-pointer-x', `${x * 100}%`);
+        activeCard.style.setProperty('--spatial-pointer-y', `${y * 100}%`);
+        activeCard.style.transform = `perspective(700px) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg) translateY(-4px)`;
+        activeCard.classList.add('spatial-card-active');
+      }
+
+      const button = target.closest<HTMLElement>('[data-spatial-magnetic]');
+      if (button !== activeButton) {
+        clearButton();
+        activeButton = button;
+      }
+      if (activeButton) {
+        const buttonBounds = activeButton.getBoundingClientRect();
+        const x = Math.max(-4, Math.min(4, (event.clientX - (buttonBounds.left + buttonBounds.width / 2)) * 0.12));
+        const y = Math.max(-4, Math.min(4, (event.clientY - (buttonBounds.top + buttonBounds.height / 2)) * 0.14));
+        activeButton.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+      }
+    };
+
+    const handlePointerOut = (event: PointerEvent) => {
+      if (event.relatedTarget) return;
+      spotlight.classList.remove('spatial-cursor-spotlight-visible');
+      clearCard();
+      clearButton();
+    };
+
+    const handleReducedMotion = () => {
+      if (!reducedMotion.matches) return;
+      spotlight.classList.remove('spatial-cursor-spotlight-visible');
+      clearCard();
+      clearButton();
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('pointerout', handlePointerOut);
+    reducedMotion.addEventListener('change', handleReducedMotion);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerout', handlePointerOut);
+      reducedMotion.removeEventListener('change', handleReducedMotion);
+      clearCard();
+      clearButton();
+    };
+  }, []);
+
+  const ready = useSpatialScene(canvasRef, (THREE, canvas) => {
+    const renderer = createSpatialRenderer(THREE, canvas);
+    if (!renderer) return null;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 90);
+    camera.position.z = 28;
+    const field = new THREE.Group();
+    scene.add(field);
+
+    const particlePositions = new Float32Array(DESKTOP_PARTICLE_COUNT * 3);
+    for (let index = 0; index < DESKTOP_PARTICLE_COUNT; index += 1) {
+      particlePositions[index * 3] = (Math.random() - 0.5) * 40;
+      particlePositions[index * 3 + 1] = (Math.random() - 0.5) * 24;
+      particlePositions[index * 3 + 2] = -Math.random() * 22;
+    }
+    const particleGeometry = new THREE.BufferGeometry();
+    particleGeometry.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+    const particleMaterial = new THREE.PointsMaterial({
+      color: 0x4f46e5,
+      size: 0.16,
+      transparent: true,
+      opacity: 0.82,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+    const particles = new THREE.Points(particleGeometry, particleMaterial);
+    field.add(particles);
+
+    const wireMaterials: MeshBasicMaterial[] = [];
+    const wireMeshes = [
+      { geometry: new THREE.IcosahedronGeometry(2.1, 1), position: [-8, 3, -12] as const, size: 1 },
+      { geometry: new THREE.OctahedronGeometry(1.7, 0), position: [8, -3, -15] as const, size: 1 },
+      { geometry: new THREE.TorusKnotGeometry(1.1, 0.025, 72, 5), position: [1, 6, -20] as const, size: 1 },
+    ].map(({ geometry, position, size }, index) => {
+      const material = new THREE.MeshBasicMaterial({
+        color: 0x818cf8,
+        wireframe: true,
+        transparent: true,
+        opacity: index === 1 ? 0.19 : 0.22,
+        depthWrite: false,
+      });
+      wireMaterials.push(material);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(position[0], position[1], position[2]);
+      mesh.scale.setScalar(size);
+      field.add(mesh);
+      return mesh;
+    });
+    const wireBaseY = wireMeshes.map((mesh) => mesh.position.y);
+
+    const mobileQuery = window.matchMedia('(max-width: 767px)');
+    let targetX = 0;
+    let targetY = 0;
+
+    const updateTheme = () => {
+      particleMaterial.color.copy(readThemeColor(THREE, '--app-primary', '#4f46e5'));
+      wireMaterials[0].color.copy(readThemeColor(THREE, '--app-gradient-lavender', '#a78bfa'));
+      wireMaterials[1].color.copy(readThemeColor(THREE, '--app-gradient-blue', '#60a5fa'));
+      wireMaterials[2].color.copy(readThemeColor(THREE, '--app-primary', '#4f46e5'));
+    };
+
+    const resize = (width: number, height: number) => {
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height, false);
+      particleGeometry.setDrawRange(0, mobileQuery.matches ? MOBILE_PARTICLE_COUNT : DESKTOP_PARTICLE_COUNT);
+    };
+
+    const handleBreakpoint = () => {
+      const bounds = canvas.getBoundingClientRect();
+      resize(Math.max(1, bounds.width), Math.max(1, bounds.height));
+    };
+    mobileQuery.addEventListener('change', handleBreakpoint);
+
+    return {
+      resize,
+      pointerMove(x, y) {
+        targetX = x;
+        targetY = y;
+      },
+      themeChanged: updateTheme,
+      render(time) {
+        const seconds = time * 0.001;
+        field.rotation.y += ((targetX * 0.11 + Math.sin(seconds * 0.08) * 0.025) - field.rotation.y) * 0.025;
+        field.rotation.x += ((-targetY * 0.07 + Math.cos(seconds * 0.07) * 0.018) - field.rotation.x) * 0.025;
+        particles.rotation.y = seconds * 0.008;
+        wireMeshes.forEach((mesh, index) => {
+          mesh.rotation.x += 0.0007 + index * 0.00015;
+          mesh.rotation.y -= 0.0009 + index * 0.00012;
+          mesh.position.y = wireBaseY[index] + Math.sin(seconds * 0.28 + index * 2) * 0.16;
+        });
+        renderer.render(scene, camera);
+      },
+      dispose() {
+        mobileQuery.removeEventListener('change', handleBreakpoint);
+        disposeSpatialScene(THREE, scene, renderer);
+      },
+    };
+  });
+
+  return (
+    <div ref={layerRef} className="spatial-motion-layer" aria-hidden="true">
+      <div className={`spatial-ambient-fallback${ready ? ' spatial-ambient-fallback-ready' : ''}`} />
+      <canvas ref={canvasRef} className="spatial-ambient-canvas" />
+      <div className="spatial-cursor-spotlight" />
+    </div>
+  );
+}
