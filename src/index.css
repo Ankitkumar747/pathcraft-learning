@@ -1562,10 +1562,20 @@
 
   .spatial-motion-layer {
     position: fixed;
-    z-index: 0;
-    inset: 0;
+    /* Above opaque cards, but bounded to main and always click-through. */
+    z-index: 20;
+    top: var(--spatial-content-top, 0px);
+    left: var(--spatial-content-left, 0px);
+    width: var(--spatial-content-width, 0px);
+    height: var(--spatial-content-height, 0px);
     overflow: hidden;
     pointer-events: none;
+    transition: opacity 180ms ease;
+  }
+
+  /* Dialogs, menus and exam interactions must never be obscured by decoration. */
+  .spatial-motion-enabled:has(dialog[open], [role="dialog"][aria-modal="true"], [role="menu"]) > .spatial-motion-layer {
+    opacity: 0;
   }
 
   .spatial-ambient-fallback {
@@ -1574,12 +1584,12 @@
     background:
       radial-gradient(ellipse at 18% 20%, color-mix(in srgb, var(--app-gradient-lavender) 74%, transparent) 0, transparent 48%),
       radial-gradient(ellipse at 82% 72%, color-mix(in srgb, var(--app-gradient-blue) 70%, transparent) 0, transparent 46%);
-    opacity: 0.38;
+    opacity: 0.065;
     animation: spatial-gradient-drift 26s ease-in-out infinite alternate;
   }
 
   .spatial-ambient-fallback-ready {
-    opacity: 0.12;
+    opacity: 0.035;
   }
 
   .spatial-ambient-canvas {
@@ -1587,7 +1597,11 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    opacity: 0.76;
+    opacity: 0.44;
+  }
+
+  .dark .spatial-ambient-canvas {
+    opacity: 0.54;
   }
 
   .spatial-cursor-spotlight {
@@ -1610,7 +1624,7 @@
   }
 
   .spatial-cursor-spotlight-visible {
-    opacity: 0.7;
+    opacity: 0.16;
   }
 
   .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card) {
@@ -1645,8 +1659,26 @@
       opacity: 0.68;
     }
 
+    .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card).spatial-card-active {
+      box-shadow: 0 12px 24px -18px color-mix(in srgb, var(--app-primary) 48%, transparent);
+    }
+
+    .spatial-motion-enabled :is(article, a, button)[data-spatial-card="panel"].spatial-card-active {
+      transform: translateY(-2px);
+    }
+
     .spatial-motion-enabled [data-spatial-magnetic]:not(:disabled) {
       translate: var(--spatial-button-x, 0px) var(--spatial-button-y, 0px);
+    }
+  }
+
+  [data-spatial-card="tilt"] > :first-child {
+    transition: scale 260ms var(--app-motion-page-easing);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    [data-spatial-card="tilt"].spatial-card-active > :first-child {
+      scale: 1.06;
     }
   }
 
@@ -1664,7 +1696,7 @@
     position: absolute;
     inset: -8%;
     overflow: hidden;
-    opacity: 0.42;
+    opacity: 0.29;
     background-image: radial-gradient(circle, color-mix(in srgb, var(--app-primary) 65%, transparent) 1px, transparent 1.6px);
     background-size: 52px 57px;
     mask-image: radial-gradient(ellipse, black 0%, transparent 76%);
@@ -3293,6 +3325,10 @@ textarea[aria-invalid='true'] {
     scroll-behavior: auto !important;
   }
 
+  .spatial-motion-layer {
+    display: none;
+  }
+
   .spatial-ambient-fallback {
     animation: none;
   }
@@ -3307,8 +3343,13 @@ textarea[aria-invalid='true'] {
     animation: none;
   }
 
-  .spatial-motion-enabled [data-spatial-card="tilt"].spatial-card-active {
+  .spatial-motion-enabled [data-spatial-card="tilt"].spatial-card-active,
+  .spatial-motion-enabled :is(article, a, button)[data-spatial-card="panel"].spatial-card-active {
     transform: none;
+  }
+
+  [data-spatial-card="tilt"].spatial-card-active > :first-child {
+    scale: none;
   }
 
   .spatial-motion-enabled [data-spatial-magnetic] {

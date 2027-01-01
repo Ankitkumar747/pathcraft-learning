@@ -223,7 +223,7 @@ export function AdminReportsPage() {
               })}
             </section>
 
-            <section className="rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+            <section data-spatial-card="panel" className="rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
               <AdminSearch
                 value={search}
                 onChange={setSearch}

@@ -86,7 +86,7 @@ export function AdminDataTable<T>({
   minWidthClass?: string;
 }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+    <div data-spatial-card="panel" className="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
       <table className={`w-full ${minWidthClass} text-left text-sm`}>
         <caption className="sr-only">{caption}</caption>
         <thead className="bg-zinc-50 dark:bg-zinc-950/60">

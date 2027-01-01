@@ -1,3 +1,4 @@
+import { CountUpValue } from '../../components/spatial/CountUpValue';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -74,7 +75,7 @@ function MetricCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{label}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">{value}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white"><CountUpValue value={String(value)} /></p>
           {detail && <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">{detail}</p>}
         </div>
         <Icon
@@ -212,7 +213,7 @@ export function AdminOverviewPage() {
               />
             </section>
 
-            <section className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
+            <section data-spatial-card="panel" className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <h2 className="text-base font-semibold text-zinc-950 dark:text-white">Shared roadmap templates</h2>

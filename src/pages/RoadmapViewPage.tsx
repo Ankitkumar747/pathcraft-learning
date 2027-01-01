@@ -303,6 +303,7 @@ export function RoadmapViewPage() {
     return (
       <article
         key={topic.id}
+        data-spatial-card="panel"
         className={`roadmap-topic-card roadmap-topic-enter border-b border-zinc-100 last:border-b-0 dark:border-zinc-800 ${
           wasJustUnlocked ? 'topic-unlocked-glow' : ''
         } ${wasJustSkipped ? 'topic-skip-feedback' : ''}`}

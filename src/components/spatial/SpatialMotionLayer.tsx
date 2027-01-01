@@ -17,6 +17,33 @@ export function SpatialMotionLayer() {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
     const scope = layer.closest('.spatial-motion-enabled');
+    const content = scope?.querySelector<HTMLElement>('main');
+    if (!scope || !content) return;
+
+    // Keep the foreground scene inside the actual content viewport, not behind its cards or over navigation.
+    let boundsFrame = 0;
+    const syncBounds = () => {
+      boundsFrame = 0;
+      const bounds = content.getBoundingClientRect();
+      const left = Math.max(0, bounds.left);
+      const top = Math.max(0, bounds.top);
+      const right = Math.min(window.innerWidth, bounds.right);
+      const bottom = Math.min(window.innerHeight, bounds.bottom);
+      layer.style.setProperty('--spatial-content-left', `${left}px`);
+      layer.style.setProperty('--spatial-content-top', `${top}px`);
+      layer.style.setProperty('--spatial-content-width', `${Math.max(0, right - left)}px`);
+      layer.style.setProperty('--spatial-content-height', `${Math.max(0, bottom - top)}px`);
+    };
+    const queueBounds = () => {
+      if (!boundsFrame) boundsFrame = requestAnimationFrame(syncBounds);
+    };
+    syncBounds();
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(queueBounds);
+    resizeObserver?.observe(content);
+    resizeObserver?.observe(scope);
+    window.addEventListener('resize', queueBounds, { passive: true });
+    window.addEventListener('scroll', queueBounds, { passive: true, capture: true });
+    scope.addEventListener('animationend', queueBounds);
     let activeCard: HTMLElement | null = null;
     let activeButton: HTMLElement | null = null;
 
@@ -37,7 +64,7 @@ export function SpatialMotionLayer() {
 
     const handlePointerMove = (event: PointerEvent) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (!target || !scope?.contains(target) || event.pointerType !== 'mouse' || reducedMotion.matches || !finePointer.matches) {
+      if (!target || !scope.contains(target) || event.pointerType !== 'mouse' || reducedMotion.matches || !finePointer.matches) {
         spotlight.classList.remove('spatial-cursor-spotlight-visible');
         clearCard();
         clearButton();
@@ -46,10 +73,7 @@ export function SpatialMotionLayer() {
       const bounds = layer.getBoundingClientRect();
       spotlight.style.left = `${event.clientX - bounds.left}px`;
       spotlight.style.top = `${event.clientY - bounds.top}px`;
-      spotlight.classList.toggle(
-        'spatial-cursor-spotlight-visible',
-        event.pointerType === 'mouse' && !reducedMotion.matches
-      );
+      spotlight.classList.toggle('spatial-cursor-spotlight-visible', content.contains(target));
 
       const card = target.closest<HTMLElement>('[data-spatial-card], .dashboard-card, .surface-card');
       if (card !== activeCard) {
@@ -113,6 +137,11 @@ export function SpatialMotionLayer() {
       reducedMotion.removeEventListener('change', handleReducedMotion);
       finePointer.removeEventListener('change', handleReducedMotion);
       window.removeEventListener('blur', clearPointer);
+      window.removeEventListener('resize', queueBounds);
+      window.removeEventListener('scroll', queueBounds, true);
+      scope.removeEventListener('animationend', queueBounds);
+      resizeObserver?.disconnect();
+      if (boundsFrame) cancelAnimationFrame(boundsFrame);
       clearCard();
       clearButton();
     };
@@ -138,7 +167,7 @@ export function SpatialMotionLayer() {
     particleGeometry.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
     const particleMaterial = new THREE.PointsMaterial({
       color: 0x4f46e5,
-      size: 0.16,
+      size: 0.19,
       transparent: true,
       opacity: 0.82,
       depthWrite: false,

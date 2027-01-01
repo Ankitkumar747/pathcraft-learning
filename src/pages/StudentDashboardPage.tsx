@@ -35,6 +35,7 @@ import type { AssessmentAttempt, Roadmap, StudySession, Subtopic, Topic } from '
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { RoadmapLibraryCard } from '../components/RoadmapLibraryCard';
+import { CountUpValue } from '../components/spatial/CountUpValue';
 import { RoadmapProgressScene } from '../components/spatial/RoadmapProgressScene';
 import { formatFriendlyError } from '../utils/errorFormat';
 import {
@@ -97,44 +98,6 @@ function formatAttemptDate(value: unknown): string | null {
     : null;
 }
 
-function CountUpValue({ value }: { value: string }) {
-  const [displayValue, setDisplayValue] = useState(() => value.replace(/\d+/g, '0'));
-  const displayValueRef = useRef(displayValue);
-
-  useEffect(() => {
-    const numbers = value.match(/\d+/g);
-    if (!numbers || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      displayValueRef.current = value;
-      setDisplayValue(value);
-      return;
-    }
-
-    const targets = numbers.map(Number);
-    const starts = (displayValueRef.current.match(/\d+/g) || []).map(Number);
-    const startTime = performance.now();
-    let frame = 0;
-    const duration = 560;
-
-    const update = (now: number) => {
-      const progress = Math.min(1, (now - startTime) / duration);
-      const easedProgress = 1 - (1 - progress) ** 3;
-      let numberIndex = 0;
-      const nextValue = value.replace(/\d+/g, () => {
-        const index = numberIndex++;
-        const start = starts[index] ?? 0;
-        return String(Math.round(start + (targets[index] - start) * easedProgress));
-      });
-      displayValueRef.current = nextValue;
-      setDisplayValue(nextValue);
-      if (progress < 1) frame = requestAnimationFrame(update);
-    };
-
-    frame = requestAnimationFrame(update);
-    return () => cancelAnimationFrame(frame);
-  }, [value]);
-
-  return <>{displayValue}</>;
-}
 
 function RecentRoadmapItem({
   roadmap,
@@ -599,7 +562,8 @@ export function StudentDashboardPage() {
                 return (
                   <div
                     key={item.label}
-                    className="dashboard-stagger flex min-h-[68px] items-center gap-3 rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900/80"
+                    data-spatial-card="tilt"
+                    className="dashboard-card dashboard-stagger flex min-h-[68px] items-center gap-3 rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900/80"
                     style={{ animationDelay: `${80 + index * 70}ms` }}
                   >
                     <Icon className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
@@ -609,7 +573,7 @@ export function StudentDashboardPage() {
                         {loading ? (
                           <span className="inline-block h-5 w-8 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
                         ) : (
-                          item.count
+                          <CountUpValue value={String(item.count)} />
                         )}
                       </p>
                     </div>
@@ -853,6 +817,7 @@ export function StudentDashboardPage() {
               ) : (
                 <section aria-label="Roadmap results" className="@container">
                   <div
+                    data-motion-group=""
                     className={
                       displayMode === 'grid'
                         ? 'grid grid-cols-1 gap-3 @2xl:grid-cols-2 @4xl:grid-cols-3'

@@ -538,10 +538,11 @@ export function AIAssistantWidget({
         {activeTopic ? `Ask a question about ${activeTopic.title}, or choose a starting point.` : 'Select an unlocked topic to start a focused learning conversation.'}
       </p>
       {activeTopic && (
-        <div className="mt-5 grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
+        <div data-motion-group="" className="mt-5 grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
           {promptSuggestions.map(({ title, prompt, Icon }) => (
             <button
               key={title}
+              data-spatial-card="panel"
               type="button"
               onClick={() => {
                 setInput(prompt);

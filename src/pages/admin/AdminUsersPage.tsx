@@ -226,6 +226,7 @@ export function AdminUsersPage() {
 
         <section
           aria-label="User filters"
+          data-spatial-card="panel"
           className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900 sm:flex-row sm:items-center"
         >
           <AdminSearch

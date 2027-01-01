@@ -464,6 +464,7 @@ export function LandingPage() {
                   key={id}
                   data-landing-reveal=""
                   style={{ animationDelay: `${index * 90}ms` }}
+                  data-spatial-card="tilt"
                   className="landing-scroll-reveal flex h-full flex-col rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900 sm:p-6"
                 >
                   <div className="flex items-start gap-4">

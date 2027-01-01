@@ -66,6 +66,7 @@ export function AuthLayout({
             {learningSteps.map(({ title: stepTitle, Icon }, index) => (
               <li
                 key={stepTitle}
+                data-spatial-card="tilt"
                 className="flex items-center gap-4 rounded-xl border border-indigo-100/80 bg-white/80 p-4 dark:border-indigo-900/70 dark:bg-zinc-900/70"
               >
                 <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
