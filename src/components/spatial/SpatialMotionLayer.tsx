@@ -1,5 +1,11 @@
 import { useEffect, useRef } from 'react';
 import type { MeshBasicMaterial } from 'three';
+import {
+  MOTION_INTENSITY,
+  MOTION_VARIANTS,
+  readMotionIntensity,
+  REDUCED_MOTION_QUERY,
+} from '../../motion/motion';
 import { createSpatialRenderer, disposeSpatialScene, readThemeColor, useSpatialScene } from './threeScene';
 
 const DESKTOP_PARTICLE_COUNT = 210;
@@ -14,8 +20,10 @@ export function SpatialMotionLayer() {
     const spotlight = layer?.querySelector<HTMLElement>('.spatial-cursor-spotlight');
     if (!layer || !spotlight) return;
 
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
     const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const cardTiltMax = readMotionIntensity('card-tilt');
+    const magneticLimit = readMotionIntensity('magnetic-limit');
     const scope = layer.closest('.spatial-motion-enabled');
     const content = scope?.querySelector<HTMLElement>('main');
     if (!scope || !content) return;
@@ -84,8 +92,8 @@ export function SpatialMotionLayer() {
         const cardBounds = activeCard.getBoundingClientRect();
         const x = Math.max(0, Math.min(1, (event.clientX - cardBounds.left) / Math.max(1, cardBounds.width)));
         const y = Math.max(0, Math.min(1, (event.clientY - cardBounds.top) / Math.max(1, cardBounds.height)));
-        const rotateY = (x - 0.5) * 8;
-        const rotateX = (0.5 - y) * 8;
+        const rotateY = (x - 0.5) * cardTiltMax * 2;
+        const rotateX = (0.5 - y) * cardTiltMax * 2;
         activeCard.style.setProperty('--spatial-pointer-x', `${x * 100}%`);
         activeCard.style.setProperty('--spatial-pointer-y', `${y * 100}%`);
         activeCard.style.setProperty('--spatial-rotate-x', `${rotateX.toFixed(2)}deg`);
@@ -100,8 +108,8 @@ export function SpatialMotionLayer() {
       }
       if (activeButton) {
         const buttonBounds = activeButton.getBoundingClientRect();
-        const x = Math.max(-4, Math.min(4, (event.clientX - (buttonBounds.left + buttonBounds.width / 2)) * 0.12));
-        const y = Math.max(-4, Math.min(4, (event.clientY - (buttonBounds.top + buttonBounds.height / 2)) * 0.14));
+        const x = Math.max(-magneticLimit, Math.min(magneticLimit, (event.clientX - (buttonBounds.left + buttonBounds.width / 2)) * 0.12));
+        const y = Math.max(-magneticLimit, Math.min(magneticLimit, (event.clientY - (buttonBounds.top + buttonBounds.height / 2)) * 0.14));
         activeButton.style.setProperty('--spatial-button-x', `${x.toFixed(1)}px`);
         activeButton.style.setProperty('--spatial-button-y', `${y.toFixed(1)}px`);
       }
@@ -231,13 +239,13 @@ export function SpatialMotionLayer() {
       themeChanged: updateTheme,
       render(time) {
         const seconds = time * 0.001;
-        field.rotation.y += ((targetX * 0.11 + Math.sin(seconds * 0.08) * 0.025) - field.rotation.y) * 0.025;
-        field.rotation.x += ((-targetY * 0.07 + Math.cos(seconds * 0.07) * 0.018) - field.rotation.x) * 0.025;
-        particles.rotation.y = seconds * 0.008;
+        field.rotation.y += ((targetX * MOTION_INTENSITY.scene.ambientParallaxX + Math.sin(seconds * 0.08) * MOTION_INTENSITY.scene.ambientDriftX) - field.rotation.y) * 0.025;
+        field.rotation.x += ((-targetY * MOTION_INTENSITY.scene.ambientParallaxY + Math.cos(seconds * 0.07) * MOTION_INTENSITY.scene.ambientDriftY) - field.rotation.x) * 0.025;
+        particles.rotation.y = seconds * MOTION_INTENSITY.scene.ambientParticleRotation;
         wireMeshes.forEach((mesh, index) => {
-          mesh.rotation.x += 0.0007 + index * 0.00015;
-          mesh.rotation.y -= 0.0009 + index * 0.00012;
-          mesh.position.y = wireBaseY[index] + Math.sin(seconds * 0.28 + index * 2) * 0.16;
+          mesh.rotation.x += MOTION_INTENSITY.scene.ambientWireRotationX + index * 0.00015;
+          mesh.rotation.y -= MOTION_INTENSITY.scene.ambientWireRotationY + index * 0.00012;
+          mesh.position.y = wireBaseY[index] + Math.sin(seconds * MOTION_INTENSITY.scene.ambientWireFloatSpeed + index * 2) * MOTION_INTENSITY.scene.ambientWireFloat;
         });
         renderer.render(scene, camera);
       },
@@ -249,7 +257,7 @@ export function SpatialMotionLayer() {
   });
 
   return (
-    <div ref={layerRef} className="spatial-motion-layer" aria-hidden="true">
+    <div ref={layerRef} className={`spatial-motion-layer ${MOTION_VARIANTS.ambient}`} aria-hidden="true">
       <div className={`spatial-ambient-fallback${ready ? ' spatial-ambient-fallback-ready' : ''}`} />
       {!ready && <div className="spatial-fallback-field"><span /><span /></div>}
       <canvas ref={canvasRef} className="spatial-ambient-canvas" />

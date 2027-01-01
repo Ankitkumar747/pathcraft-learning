@@ -86,10 +86,8 @@ function AssessmentConfetti() {
         <span
           key={index}
           className={`assessment-confetti-piece assessment-confetti-direction-${index % 6}`}
-          style={{
-            left: `${8 + ((index * 31) % 84)}%`,
-            animationDelay: `${(index % 4) * 35}ms`,
-          }}
+          style={{ left: `${8 + ((index * 31) % 84)}%` }}
+          data-motion-index={index % 4}
         />
       ))}
     </div>
@@ -668,7 +666,7 @@ export function TopicAssessmentPage() {
           onClick={() => setSubmitDialogOpen(true)}
           className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
         >
-          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardCheck className="h-4 w-4" />}
+          {submitting ? <Loader2 className="h-4 w-4 motion-spinner" /> : <ClipboardCheck className="h-4 w-4" />}
           {submitting ? 'Grading Answers...' : 'Submit Test'}
         </button>
       </footer>
@@ -818,7 +816,7 @@ export function TopicAssessmentPage() {
       ) : generating ? (
         <div role="status" aria-live="polite" className="assessment-generating-screen">
           <div className="assessment-generating-card">
-            <Loader2 className="h-8 w-8 animate-spin text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+            <Loader2 className="h-8 w-8 motion-spinner text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
             <h1 className="text-lg font-semibold text-zinc-950 dark:text-white">Preparing your assessment</h1>
             <p className="text-sm text-zinc-600 dark:text-zinc-300">
               Generating questions for {topic.title}. This may take a moment.
@@ -977,7 +975,7 @@ export function TopicAssessmentPage() {
                             <article
                               key={item.questionId}
                               className="assessment-review-item rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
-                              style={{ animationDelay: `${Math.min(index, 7) * 45}ms` }}
+                              data-motion-index={Math.min(index, 7)}
                             >
                               <div className="flex items-start justify-between gap-3">
                                 <p className="text-sm font-semibold text-zinc-950 dark:text-white">{index + 1}. {item.prompt}</p>
@@ -1016,7 +1014,7 @@ export function TopicAssessmentPage() {
                             <li
                               key={concept}
                               className="assessment-suggestion-enter rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
-                              style={{ animationDelay: `${Math.min(index, 7) * 45}ms` }}
+                              data-motion-index={Math.min(index, 7)}
                             >
                               {concept}
                             </li>
@@ -1033,13 +1031,13 @@ export function TopicAssessmentPage() {
                       <div className="border-t border-zinc-100 pt-4 dark:border-zinc-800">
                         <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold"><Sparkles className="h-4 w-4 text-indigo-600" /> Recommended revision resources</h3>
                         {loadingFeedbackRes ? (
-                          <p className="flex items-center gap-2 text-xs text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading recommendations...</p>
+                          <p className="flex items-center gap-2 text-xs text-zinc-500"><Loader2 className="h-4 w-4 motion-spinner" /> Loading recommendations...</p>
                         ) : (
                           feedbackResources.map((resource, index) => (
                             <div
                               key={resource.id}
                               className="assessment-suggestion-enter flex items-center justify-between gap-3 border-b border-zinc-100 py-3 last:border-0 dark:border-zinc-800"
-                              style={{ animationDelay: `${Math.min(index, 7) * 45}ms` }}
+                              data-motion-index={Math.min(index, 7)}
                             >
                               <div>
                                 <p className="text-sm font-semibold">{resource.title}</p>
@@ -1161,7 +1159,7 @@ export function TopicAssessmentPage() {
                       return (
                         <label
                           key={optionIndex}
-                          className={`assessment-answer-option flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors ${
+                          className={`assessment-answer-option flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border p-3.5  ${
                             selected
                               ? 'assessment-answer-selected border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/40'
                               : 'border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50'

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Scene, WebGLRenderer } from 'three';
+import { REDUCED_MOTION_QUERY } from '../../motion/motion';
 
 export type ThreeModule = typeof import('three');
 
@@ -79,7 +80,7 @@ export function useSpatialScene(
     let visible = typeof IntersectionObserver === 'undefined';
     let controller: SpatialSceneController | null = null;
     const host = canvas.parentElement || canvas;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
 
     const stop = () => {
       if (frameId) cancelAnimationFrame(frameId);

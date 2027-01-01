@@ -25,7 +25,7 @@ export function BrandHomeLink({ children, className, to, onClick, title }: Brand
       onClick={handleClick}
       aria-label="PathCraft Home"
       title={title}
-      className={`group cursor-pointer rounded-lg transition-colors hover:text-blue-700 dark:hover:text-blue-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950 ${className}`}
+      className={`group cursor-pointer rounded-lg  hover:text-blue-700 dark:hover:text-blue-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950 ${className}`}
     >
       {children}
     </Link>

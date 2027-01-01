@@ -17,7 +17,7 @@ export function BackButton({
       to={to}
       aria-label={`Back to ${label}`}
       title={`Back to ${label}`}
-      className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white sm:text-sm"
+      className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-zinc-600  hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white sm:text-sm"
     >
       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
       {!iconOnly && <span className="hidden sm:inline">{label}</span>}

@@ -107,7 +107,7 @@ export function AdminDataTable<T>({
             rows.map((row) => (
               <tr
                 key={getRowKey(row)}
-                className="text-zinc-700 transition-colors hover:bg-zinc-50/80 dark:text-zinc-200 dark:hover:bg-zinc-800/40"
+                className="text-zinc-700  hover:bg-zinc-50/80 dark:text-zinc-200 dark:hover:bg-zinc-800/40"
               >
                 {columns.map((column) => (
                   <td key={column.key} className={`px-4 py-3.5 align-middle ${column.className || ''}`}>
@@ -186,7 +186,7 @@ export function AdminDialog({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-500  hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
             aria-label="Close dialog"
           >
             <X className="h-4 w-4" aria-hidden="true" />

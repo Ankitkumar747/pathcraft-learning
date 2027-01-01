@@ -29,6 +29,7 @@ import type { ChatMessage, Conversation, Roadmap, Topic } from '../types/models'
 import { formatFriendlyError } from '../utils/errorFormat';
 import { TutorMessageList } from './TutorMessageList';
 import { TutorAvatar3D } from './spatial/TutorAvatar3D';
+import { MOTION_VARIANTS } from '../motion/motion';
 
 export const QUICK_PROMPTS = [
   'Explain this topic in simpler terms with a real-life analogy.',
@@ -457,7 +458,7 @@ export function AIAssistantWidget({
       <div className="tutor-history-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {loadingHistory ? (
           <div className="flex items-center justify-center gap-2 px-3 py-8 text-xs text-zinc-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading conversations...
+            <Loader2 className="h-4 w-4 motion-spinner" /> Loading conversations...
           </div>
         ) : filteredConversations.length > 0 ? (
           <ul className="space-y-1">
@@ -487,7 +488,7 @@ export function AIAssistantWidget({
                     setMobileHistoryOpen(false);
                   }}
                   aria-current={conversation?.id === item.id ? 'page' : undefined}
-                  className={`w-full rounded-lg px-3 py-2.5 text-left transition-colors ${
+                  className={`w-full rounded-lg px-3 py-2.5 text-left  ${
                     conversation?.id === item.id
                       ? 'bg-indigo-50 text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-100'
                       : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
@@ -538,7 +539,7 @@ export function AIAssistantWidget({
         {activeTopic ? `Ask a question about ${activeTopic.title}, or choose a starting point.` : 'Select an unlocked topic to start a focused learning conversation.'}
       </p>
       {activeTopic && (
-        <div data-motion-group="" className="mt-5 grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
+        <div data-motion-group="" className={`${MOTION_VARIANTS.pageStagger} mt-5 grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-2`}>
           {promptSuggestions.map(({ title, prompt, Icon }) => (
             <button
               key={title}
@@ -602,7 +603,7 @@ export function AIAssistantWidget({
       )}
       {loadingRoadmaps ? (
         <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-zinc-500 dark:text-zinc-400">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading your learning context...
+          <Loader2 className="mr-2 h-4 w-4 motion-spinner" /> Loading your learning context...
         </div>
       ) : roadmaps.length === 0 ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center">
@@ -637,7 +638,7 @@ export function AIAssistantWidget({
             )
           ) : conversationLoading && !conversationMatchesContext ? (
             <div className="flex min-h-0 flex-1 items-center justify-center text-xs text-zinc-500 dark:text-zinc-400">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading conversation...
+              <Loader2 className="mr-2 h-4 w-4 motion-spinner" /> Loading conversation...
             </div>
           ) : (
             <>
@@ -672,7 +673,7 @@ export function AIAssistantWidget({
                     disabled={!conversationMatchesContext || conversationLoading || !input.trim() || sending || !activeTopic}
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
                   >
-                    {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                    {sending ? <Loader2 className="h-4 w-4 motion-spinner" /> : <Send className="h-4 w-4" />}
                   </button>
                 </div>
                 <p className="mx-auto mt-1.5 w-full max-w-[860px] px-1 text-[10px] text-zinc-500 dark:text-zinc-400">

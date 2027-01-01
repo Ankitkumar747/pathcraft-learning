@@ -38,6 +38,7 @@ import { RoadmapLibraryCard } from '../components/RoadmapLibraryCard';
 import { CountUpValue } from '../components/spatial/CountUpValue';
 import { RoadmapProgressScene } from '../components/spatial/RoadmapProgressScene';
 import { formatFriendlyError } from '../utils/errorFormat';
+import { MOTION_VARIANTS } from '../motion/motion';
 import {
   getAvailableLearningTopic,
   getRoadmapActivityTimes,
@@ -511,7 +512,7 @@ export function StudentDashboardPage() {
         !showRoadmapList && (
           <Link
             to="/create-roadmap"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 sm:text-sm"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white  hover:bg-blue-700 sm:text-sm"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>New Roadmap</span>
@@ -541,7 +542,7 @@ export function StudentDashboardPage() {
                 to="/create-roadmap"
                 state={{ from: roadmapListReturnTo }}
                 data-spatial-magnetic=""
-                className="spatial-magnetic inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950"
+                className="spatial-magnetic inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white  hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 Add Roadmap
@@ -563,15 +564,15 @@ export function StudentDashboardPage() {
                   <div
                     key={item.label}
                     data-spatial-card="tilt"
-                    className="dashboard-card dashboard-stagger flex min-h-[68px] items-center gap-3 rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900/80"
-                    style={{ animationDelay: `${80 + index * 70}ms` }}
+                    className={`dashboard-card dashboard-stagger ${MOTION_VARIANTS.card.stat} flex min-h-[68px] items-center gap-3 rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900/80`}
+                    data-motion-index={index}
                   >
                     <Icon className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
                     <div className="min-w-0">
                       <p className="text-xs text-zinc-500 dark:text-zinc-400">{item.label}</p>
                       <p className="mt-0.5 text-lg font-semibold leading-5 tabular-nums text-zinc-950 dark:text-white">
                         {loading ? (
-                          <span className="inline-block h-5 w-8 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
+                          <span className="inline-block h-5 w-8 motion-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
                         ) : (
                           <CountUpValue value={String(item.count)} />
                         )}
@@ -584,7 +585,7 @@ export function StudentDashboardPage() {
 
             <div
               className="dashboard-stagger flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between"
-              style={{ animationDelay: '290ms' }}
+              data-motion-index="6"
             >
               <label className="relative block min-w-0 flex-1 xl:max-w-md">
                 <Search
@@ -631,7 +632,7 @@ export function StudentDashboardPage() {
                         onClick={() =>
                           updateRoadmapListParams({ mode: filter.mode }, false)
                         }
-                        className={`inline-flex min-h-8 items-center rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                        className={`inline-flex min-h-8 items-center rounded-md px-3 text-xs font-medium  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                           active
                             ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-950 dark:text-white'
                             : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white'
@@ -716,7 +717,7 @@ export function StudentDashboardPage() {
 
             <div
               className="dashboard-stagger flex items-center justify-between gap-2"
-              style={{ animationDelay: '360ms' }}
+              data-motion-index="8"
             >
               <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 {loading
@@ -818,11 +819,11 @@ export function StudentDashboardPage() {
                 <section aria-label="Roadmap results" className="@container">
                   <div
                     data-motion-group=""
-                    className={
+                    className={`${MOTION_VARIANTS.pageStagger} ${
                       displayMode === 'grid'
                         ? 'grid grid-cols-1 gap-3 @2xl:grid-cols-2 @4xl:grid-cols-3'
                         : 'flex flex-col gap-2'
-                    }
+                    }`}
                   >
                     {roadmapTopics.map(({ roadmap, topic }) => (
                       <RoadmapLibraryCard
@@ -916,8 +917,8 @@ export function StudentDashboardPage() {
                       <div
                         key={stat.label}
                         data-spatial-card="tilt"
-                        className="dashboard-card dashboard-stagger flex min-h-[82px] items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:px-4"
-                        style={{ animationDelay: `${index * 55}ms` }}
+                        className={`dashboard-card dashboard-stagger ${MOTION_VARIANTS.card.stat} flex min-h-[82px] items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:px-4`}
+                        data-motion-index={index}
                       >
                         <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${stat.iconBackground}`}>
                           {stat.label === 'Overall Progress' ? (
@@ -946,7 +947,7 @@ export function StudentDashboardPage() {
                 <div className="grid min-h-[11rem] grid-cols-1 items-stretch gap-3 xl:col-span-12 xl:grid-cols-12">
                   <section
                     className="dashboard-card dashboard-stagger flex min-h-[11rem] flex-col gap-4 rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 to-white p-4 dark:border-blue-900/70 dark:from-blue-950/40 dark:to-zinc-900 sm:p-5 xl:col-span-8"
-                    style={{ animationDelay: '240ms' }}
+                    data-motion-index="5"
                   >
                     {todaySessions.length > 0 ? (
                       <>
@@ -1063,7 +1064,7 @@ export function StudentDashboardPage() {
                                     ? 'Continue learning'
                                     : 'Open'
                             } ${currentRoadmap.title}`}
-                            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900"
+                            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white  hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900"
                           >
                             {currentRoadmapStatus === 'completed'
                               ? 'Review Roadmap'
@@ -1116,7 +1117,7 @@ export function StudentDashboardPage() {
                         <Link
                           to={roadmaps.length > 0 ? '/dashboard?view=roadmaps' : '/create-roadmap'}
                           state={{ from: '/dashboard' }}
-                          className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800"
+                          className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white  hover:bg-blue-800"
                         >
                           {roadmaps.length > 0 ? 'Choose a Roadmap' : 'Create Roadmap'}
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -1128,7 +1129,7 @@ export function StudentDashboardPage() {
                   <section
                     aria-labelledby="weekly-activity-title"
                     className="dashboard-card dashboard-stagger flex min-h-[11rem] flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-5 xl:col-span-4"
-                    style={{ animationDelay: '295ms' }}
+                    data-motion-index="6"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <h2
@@ -1165,8 +1166,9 @@ export function StudentDashboardPage() {
                             <div className="flex min-h-0 w-full flex-1 items-end overflow-hidden rounded-t bg-zinc-50 dark:bg-zinc-950/50">
                               <div
                                 aria-hidden="true"
-                                className={`activity-bar w-full rounded-t ${day.count > 0 ? 'bg-blue-600 dark:bg-blue-500' : 'bg-zinc-300 dark:bg-zinc-700'}`}
-                                style={{ height: `${barHeight}%`, animationDelay: `${index * 45}ms` }}
+                                className={`activity-bar motion-chart w-full rounded-t ${day.count > 0 ? 'bg-blue-600 dark:bg-blue-500' : 'bg-zinc-300 dark:bg-zinc-700'}`}
+                                  style={{ height: `${barHeight}%` }}
+                                  data-motion-index={index}
                               />
                             </div>
                             <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
@@ -1182,7 +1184,7 @@ export function StudentDashboardPage() {
                 <div className="grid min-h-[16rem] min-w-0 grid-cols-1 gap-3 xl:col-span-12 xl:min-h-0 xl:grid-cols-12">
                   <section
                     className="dashboard-card dashboard-stagger flex min-h-[16rem] min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-4 xl:col-span-8 xl:min-h-0 xl:p-3"
-                    style={{ animationDelay: '350ms' }}
+                    data-motion-index="8"
                   >
                     <div className="mb-1 flex shrink-0 items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
@@ -1193,7 +1195,7 @@ export function StudentDashboardPage() {
                       </div>
                       <Link
                         to="/dashboard?view=roadmaps"
-                        className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 hover:text-blue-800 dark:text-blue-300 dark:hover:bg-blue-950/40 dark:hover:text-blue-200"
+                        className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-blue-700  hover:bg-blue-50 hover:text-blue-800 dark:text-blue-300 dark:hover:bg-blue-950/40 dark:hover:text-blue-200"
                       >
                         View all roadmaps
                         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1221,7 +1223,7 @@ export function StudentDashboardPage() {
                   <section
                     aria-labelledby="learning-insights-title"
                     className="dashboard-card dashboard-stagger flex min-h-[16rem] min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/80 sm:p-4 xl:col-span-4 xl:min-h-0"
-                    style={{ animationDelay: '405ms' }}
+                    data-motion-index="9"
                   >
                     <div className="flex shrink-0 items-center justify-between gap-2">
                       <h2
@@ -1251,7 +1253,7 @@ export function StudentDashboardPage() {
                             setShowAllInsights(false);
                           }}
                           onKeyDown={(event) => handleInsightKeyDown(event, index)}
-                          className={`border-b-2 px-2 py-2 text-xs font-medium transition-colors ${
+                          className={`border-b-2 px-2 py-2 text-xs font-medium  ${
                             insightTab === tab.id
                               ? 'border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300'
                               : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'

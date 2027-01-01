@@ -170,7 +170,7 @@ export function AdminLoginPage() {
               onClick={() => void handleRefreshAdminAccess()}
               className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-zinc-300 px-4 text-sm font-semibold text-zinc-700 hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
-              {submitting && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              {submitting && <LoaderCircle className="h-4 w-4 motion-spinner" aria-hidden="true" />}
               {submitting ? 'Checking access…' : 'Refresh administrator access'}
             </button>
             <button
@@ -179,7 +179,7 @@ export function AdminLoginPage() {
               onClick={() => void handleSignOut()}
               className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
             >
-              {submitting && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              {submitting && <LoaderCircle className="h-4 w-4 motion-spinner" aria-hidden="true" />}
               {submitting ? 'Signing out…' : 'Sign out and use an admin account'}
             </button>
             <Link
@@ -249,9 +249,9 @@ export function AdminLoginPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white  hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {submitting ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <LogIn className="h-4 w-4" aria-hidden="true" />}
+                {submitting ? <LoaderCircle className="h-4 w-4 motion-spinner" aria-hidden="true" /> : <LogIn className="h-4 w-4" aria-hidden="true" />}
                 <span>{submitting ? 'Signing in…' : 'Sign In'}</span>
               </button>
             </form>

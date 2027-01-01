@@ -94,7 +94,7 @@ export function LearningContextPanel({
           <span>{lessonDetailsOpen ? 'Hide lesson details' : 'View lesson details'}</span>
           <ChevronDown
             aria-hidden="true"
-            className={`h-4 w-4 shrink-0 transition-transform ${lessonDetailsOpen ? 'rotate-180' : ''}`}
+            className={`h-4 w-4 shrink-0  ${lessonDetailsOpen ? 'rotate-180' : ''}`}
           />
         </button>
       </header>
@@ -172,7 +172,7 @@ export function LearningContextPanel({
                         aria-current={isCurrent ? 'step' : undefined}
                         aria-label={`${stateLabel}: lesson ${index + 1}, ${subtopic.title}`}
                         onClick={() => onSelectSubtopic(subtopic)}
-                        className={`learning-subtopic-item flex min-h-10 w-full min-w-0 items-start gap-2 rounded-lg px-2 py-2 text-left text-xs leading-5 transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                        className={`learning-subtopic-item flex min-h-10 w-full min-w-0 items-start gap-2 rounded-lg px-2 py-2 text-left text-xs leading-5  disabled:cursor-not-allowed disabled:opacity-60 ${
                           isCurrent
                             ? 'bg-indigo-50 font-semibold text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200'
                             : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
@@ -214,7 +214,7 @@ export function LearningContextPanel({
                   type="button"
                   aria-current={activeSectionId === section.id ? 'location' : undefined}
                   onClick={() => onNavigateToSection(section.id)}
-                  className={`learning-section-nav-item block min-h-8 w-full rounded-md px-2 py-1.5 text-left text-xs leading-4 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                  className={`learning-section-nav-item block min-h-8 w-full rounded-md px-2 py-1.5 text-left text-xs leading-4  focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
                     activeSectionId === section.id
                       ? 'bg-indigo-50 font-semibold text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200'
                       : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white'
@@ -262,7 +262,7 @@ export function LearningContextPanel({
           <Link
             to={`/roadmaps/${topic.roadmapId}/topics/${topic.id}/assessment`}
             state={{ from: `/roadmaps/${topic.roadmapId}/topics/${topic.id}` }}
-            className="mt-3 inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            className="mt-3 inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white  hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
           >
             {topic.status === 'completed' ? 'Open assessment history' : 'Take topic assessment'}
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

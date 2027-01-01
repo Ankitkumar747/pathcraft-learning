@@ -1,6 +1,7 @@
 import { ArrowRight, BookOpen, CheckCircle2, Compass, GraduationCap } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { Roadmap, Topic } from '../types/models';
+import { MOTION_VARIANTS } from '../motion/motion';
 import {
   getRoadmapLearningStatus,
   getRoadmapMetadata,
@@ -45,7 +46,7 @@ export function RoadmapLibraryCard({
   return (
     <article
       data-spatial-card="panel"
-      className={`flex min-w-0 flex-col gap-3 rounded-xl border border-zinc-200 bg-white transition-colors hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900/80 dark:hover:border-zinc-700 ${
+      className={`flex min-w-0 flex-col gap-3 rounded-xl border border-zinc-200 bg-white  hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900/80 dark:hover:border-zinc-700 ${MOTION_VARIANTS.card.content} ${
         displayMode === 'grid'
           ? 'p-4'
           : 'p-3 @2xl:grid @2xl:grid-cols-[minmax(0,1.5fr)_minmax(9rem,0.7fr)_auto] @2xl:items-center @2xl:gap-4 @2xl:p-4'
@@ -105,7 +106,7 @@ export function RoadmapLibraryCard({
           aria-valuetext={`${progress}% complete`}
         >
           <div
-            className="h-full rounded-full bg-blue-600 transition-[width] motion-reduce:transition-none dark:bg-blue-500"
+            className={`motion-progress h-full rounded-full bg-blue-600   dark:bg-blue-500`}
             style={{ width: `${progress}%` }}
           />
         </div>
@@ -121,7 +122,7 @@ export function RoadmapLibraryCard({
           state={{ from: returnTo }}
           aria-label={`${actionLabel}: ${roadmap.title}`}
           data-spatial-magnetic=""
-          className="spatial-magnetic inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:bg-blue-500 dark:hover:bg-blue-400 dark:focus-visible:ring-offset-zinc-900"
+          className={`spatial-magnetic ${MOTION_VARIANTS.button.primary} inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white  hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:bg-blue-500 dark:hover:bg-blue-400 dark:focus-visible:ring-offset-zinc-900`}
         >
           {actionLabel}
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { Bot } from 'lucide-react';
+import { MOTION_INTENSITY } from '../../motion/motion';
 import { createSpatialRenderer, disposeSpatialScene, readThemeColor, useSpatialScene } from './threeScene';
 
 export function TutorAvatar3D({
@@ -84,10 +85,10 @@ export function TutorAvatar3D({
           head.position.y = 0;
         } else {
           const seconds = time * 0.001;
-          head.rotation.y += (pointerX * 0.22 - head.rotation.y) * 0.08;
-          head.rotation.x += (-pointerY * 0.15 - head.rotation.x) * 0.08;
-          head.position.y = Math.sin(seconds * 1.2) * 0.055;
-          halo.rotation.z = seconds * 0.18;
+          head.rotation.y += (pointerX * MOTION_INTENSITY.scene.tutorPointerYaw - head.rotation.y) * 0.08;
+          head.rotation.x += (-pointerY * MOTION_INTENSITY.scene.tutorPointerPitch - head.rotation.x) * 0.08;
+          head.position.y = Math.sin(seconds * MOTION_INTENSITY.scene.tutorFloatSpeed) * MOTION_INTENSITY.scene.tutorFloat;
+          halo.rotation.z = seconds * MOTION_INTENSITY.scene.tutorHaloRotation;
         }
         renderer.render(scene, camera);
       },

@@ -107,7 +107,7 @@ export function LearnerAccountMenu({ collapsed, onNavigate }: LearnerAccountMenu
             setOpen(true);
           }
         }}
-        className={`flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:hover:bg-zinc-900 ${
+        className={`flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-xl px-2 py-1.5 text-left  hover:bg-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:hover:bg-zinc-900 ${
           collapsed ? 'lg:justify-center lg:px-1' : ''
         } ${
           isProfilePage

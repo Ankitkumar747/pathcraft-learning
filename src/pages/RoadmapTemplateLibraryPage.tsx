@@ -22,6 +22,7 @@ import { cloneTemplateToUserRoadmap, getRoadmapTemplates } from '../services/fir
 import type { RoadmapMode, RoadmapTemplate } from '../types/models';
 import { formatFriendlyError } from '../utils/errorFormat';
 import { getTemplateTopicCount } from '../utils/roadmapTemplates';
+import { MOTION_VARIANTS } from '../motion/motion';
 
 const TEMPLATES_PER_PAGE = 12;
 
@@ -224,7 +225,7 @@ export function RoadmapTemplateLibraryPage() {
                       false
                     )
                   }
-                  className={`min-h-8 rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                  className={`min-h-8 rounded-lg px-3 text-xs font-medium  focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
                     modeFilter === tab.mode
                       ? 'bg-indigo-600 text-white'
                       : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
@@ -307,7 +308,7 @@ export function RoadmapTemplateLibraryPage() {
           </StatusMessage>
         ) : (
           <>
-            <div data-motion-group="" className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            <div data-motion-group="" className={`${MOTION_VARIANTS.pageStagger} grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3`}>
               {pageTemplates.map((template) => {
                 const isAcademic = template.mode === 'academic';
                 const isExpanded = expandedId === template.id;
@@ -408,7 +409,7 @@ export function RoadmapTemplateLibraryPage() {
                           }
                           leadingIcon={
                             isStarting ? (
-                              <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                              <LoaderCircle className="h-3.5 w-3.5 motion-spinner" aria-hidden="true" />
                             ) : isAcademic ? (
                               <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                             ) : (

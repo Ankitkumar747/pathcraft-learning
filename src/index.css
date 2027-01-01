@@ -77,21 +77,9 @@
     --app-gradient-blue: #dbeafe;
     --app-gradient-dot: rgb(79 70 229 / 0.045);
     --app-control-radius: 0.65rem;
-    --app-motion-page-duration: 420ms;
-    --app-motion-page-easing: cubic-bezier(0.22, 1, 0.36, 1);
     --app-scrollbar-thumb: #cbd5e1;
     --app-scrollbar-thumb-hover: #94a3b8;
     color-scheme: light;
-  }
-
-  @keyframes progress-fill-enter {
-    from {
-      transform: scaleX(0);
-    }
-
-    to {
-      transform: scaleX(1);
-    }
   }
 
   .dark {
@@ -155,13 +143,6 @@
     min-height: 100vh;
     background: var(--app-background);
     color: var(--app-text);
-    transition: background-color 220ms ease, color 220ms ease;
-  }
-
-  :where(html *) {
-    transition-property: background-color, border-color, color;
-    transition-duration: 220ms;
-    transition-timing-function: ease;
   }
 
   h1,
@@ -183,12 +164,6 @@
   button:not(:disabled),
   a {
     -webkit-tap-highlight-color: transparent;
-  }
-
-  button {
-    transition-property: color, background-color, border-color, box-shadow, transform;
-    transition-duration: 160ms;
-    transition-timing-function: ease-out;
   }
 
   input:not([type='checkbox']):not([type='radio']),
@@ -224,74 +199,6 @@
     color: var(--app-text);
   }
 
-  .workspace-background,
-  .landing-route,
-  .auth-page-shell,
-  .auth-page-shell header,
-  .auth-page-shell aside,
-  .auth-page-shell main,
-  .auth-page-shell section,
-  .workspace-background > div > header,
-  .workspace-background > aside,
-  .workspace-background main {
-    transition: background-color 260ms ease, border-color 260ms ease, color 260ms ease;
-  }
-
-  .landing-route,
-  .auth-page-main > section,
-  .auth-brand-gradient > div {
-    animation: page-enter var(--app-motion-page-duration) var(--app-motion-page-easing) backwards;
-  }
-
-  .auth-page-main > section > *,
-  .auth-brand-gradient ol li,
-  .workspace-background main .page-header,
-  .workspace-background main:not(.learning-main-shell) > *,
-  .dashboard-stagger,
-  .planner-day-column,
-  .roadmap-stage-enter,
-  .roadmap-topic-enter {
-    animation: page-enter var(--app-motion-page-duration) var(--app-motion-page-easing) backwards;
-  }
-
-  .auth-page-main > section > :nth-child(2) {
-    animation-delay: 80ms;
-  }
-
-  .auth-page-main > section > :nth-child(3) {
-    animation-delay: 160ms;
-  }
-
-  .auth-brand-gradient ol li:nth-child(2) {
-    animation-delay: 70ms;
-  }
-
-  .auth-brand-gradient ol li:nth-child(3) {
-    animation-delay: 140ms;
-  }
-
-  .auth-brand-gradient ol li:nth-child(4) {
-    animation-delay: 210ms;
-  }
-
-  .workspace-background main .dashboard-card {
-    transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease,
-      transform 180ms ease, box-shadow 180ms ease;
-  }
-
-  .workspace-background > aside {
-    transition: width 300ms cubic-bezier(0.22, 1, 0.36, 1), background-color 220ms ease,
-      border-color 220ms ease, color 220ms ease;
-  }
-
-  .workspace-background nav a,
-  .workspace-background [role='tab'],
-  .workspace-background [role='menuitem'] {
-    transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease,
-      box-shadow 180ms ease, transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1),
-      gap 220ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
   @media (min-width: 1024px) {
     .workspace-background aside [data-sidebar-label] {
       display: inline-block;
@@ -300,8 +207,6 @@
       overflow: hidden;
       text-overflow: clip;
       transform: translateX(0);
-      transition: max-width 300ms cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 180ms ease, transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
       white-space: nowrap;
     }
 
@@ -328,19 +233,16 @@
     opacity: 0;
     transform: translateY(-50%) scaleY(0.25);
     transform-origin: center;
-    transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .workspace-background aside nav a[aria-current='page']::before {
     opacity: 1;
     transform: translateY(-50%) scaleY(1);
-    animation: nav-indicator-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
     box-shadow: 0 0 12px color-mix(in srgb, var(--app-primary) 40%, transparent);
   }
 
   .workspace-background aside nav a[aria-current='page'] > svg {
     transform-origin: center;
-    animation: nav-icon-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .workspace-background aside[data-sidebar-collapsed='true'] nav a[data-tooltip]::after {
@@ -360,120 +262,21 @@
     font-size: 0.75rem;
     font-weight: 500;
     line-height: 1.25rem;
-    opacity: 0;
     pointer-events: none;
-    transform: translate(4px, -50%) scale(0.96);
     transform-origin: left center;
-    transition: opacity 140ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      visibility 0s linear 180ms;
-    visibility: hidden;
     white-space: nowrap;
-  }
-
-  .workspace-background aside[data-sidebar-collapsed='true'] nav a[data-tooltip]:hover::after,
-  .workspace-background aside[data-sidebar-collapsed='true'] nav a[data-tooltip]:focus-visible::after {
-    opacity: 1;
-    transform: translate(0, -50%) scale(1);
-    transition-delay: 0s;
-    visibility: visible;
-  }
-
-  .workspace-background [role='tab'][aria-selected='true'] {
-    animation: tab-selection-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .workspace-background [role='menu'] {
     transform-origin: bottom left;
   }
 
-  .workspace-background main .surface-card,
-  .workspace-background main article[class*='rounded']:not(.dashboard-card):not(.roadmap-topic-card) {
-    transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease,
-      transform 180ms ease, box-shadow 180ms ease;
-  }
-
-  .workspace-background main:not(.learning-main-shell) table tbody tr {
-    animation: page-enter 380ms var(--app-motion-page-easing) backwards;
-  }
-
-  .workspace-background main:not(.learning-main-shell) table tbody tr:nth-child(2) {
-    animation-delay: 45ms;
-  }
-
-  .workspace-background main:not(.learning-main-shell) table tbody tr:nth-child(3) {
-    animation-delay: 90ms;
-  }
-
-  .workspace-background main:not(.learning-main-shell) table tbody tr:nth-child(4) {
-    animation-delay: 135ms;
-  }
-
-  .workspace-background main:not(.learning-main-shell) table tbody tr:nth-child(5) {
-    animation-delay: 180ms;
-  }
-
-  .workspace-background main:not(.learning-main-shell) table tbody tr:nth-child(n + 6) {
-    animation-delay: 225ms;
-  }
-
-  .workspace-drawer-backdrop {
-    animation: drawer-backdrop-enter 180ms ease-out both;
-  }
-
-  .workspace-mobile-drawer {
-    animation: mobile-drawer-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  .workspace-right-drawer {
-    animation: right-drawer-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  .workspace-background [role='menu'],
-  .workspace-background [role='status'],
-  .workspace-background [role='alert'],
-  [data-toast].toast-enter {
-    animation: overlay-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  }
-
-  dialog[open] {
-    animation: dialog-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  }
-
-  dialog[open]::backdrop {
-    animation: backdrop-enter 220ms ease-out both;
-  }
-
-  .dashboard-card {
-    transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
-  }
-
   .progress-fill {
-    transition: width 560ms cubic-bezier(0.22, 1, 0.36, 1);
     transform-origin: left center;
-    animation: progress-fill-enter 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  .assessment-question-content {
-    animation: page-enter 300ms var(--app-motion-page-easing) both;
-  }
-
-  .assessment-answer-option {
-    transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease,
-      box-shadow 160ms ease;
-  }
-
-  .assessment-answer-option:hover {
-    transform: translateY(-1px);
   }
 
   .assessment-answer-selected {
-    animation: assessment-answer-select 260ms cubic-bezier(0.22, 1, 0.36, 1);
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--app-primary) 14%, transparent);
-  }
-
-  .assessment-results-enter,
-  .assessment-result-panel {
-    animation: assessment-result-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .assessment-result-summary {
@@ -493,7 +296,6 @@
 
   .assessment-score-progress {
     transform-origin: center;
-    animation: assessment-score-ring 760ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
 
   .assessment-score-passed {
@@ -502,19 +304,6 @@
 
   .assessment-score-failed {
     stroke: #d97706;
-  }
-
-  .assessment-review-item,
-  .assessment-suggestion-enter {
-    animation: assessment-result-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  }
-
-  .assessment-review-correct {
-    animation: assessment-correct-indicator 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  }
-
-  .assessment-review-incorrect {
-    animation: assessment-incorrect-indicator 300ms ease-out both;
   }
 
   .assessment-confetti {
@@ -536,7 +325,6 @@
     border-radius: 1px;
     opacity: 0;
     background: #10b981;
-    animation: assessment-confetti-burst 900ms cubic-bezier(0.16, 0.7, 0.3, 1) both;
   }
 
   .assessment-confetti-piece:nth-child(3n) {
@@ -583,45 +371,12 @@
     --confetti-rotate: -210deg;
   }
 
-  .lesson-transition {
-    animation: page-enter 260ms var(--app-motion-page-easing) both;
-  }
-
-  .lesson-transition .lesson-header {
-    animation: page-enter 360ms var(--app-motion-page-easing) both;
-  }
-
-  .lesson-transition .lesson-primary-section {
-    animation: page-enter 380ms var(--app-motion-page-easing) both;
-  }
-
-  .lesson-transition .lesson-section-what {
-    animation-delay: 45ms;
-  }
-
-  .lesson-transition .lesson-section-why {
-    animation-delay: 95ms;
-  }
-
-  .lesson-transition .lesson-section-how {
-    animation-delay: 145ms;
-  }
-
-  .lesson-transition .lesson-section-where {
-    animation-delay: 195ms;
-  }
-
-  .lesson-transition .lesson-section-practice {
-    animation-delay: 245ms;
-  }
-
   .lesson-disclosure,
   .learning-context-details {
     display: grid;
     grid-template-rows: 1fr;
     overflow: hidden;
     opacity: 1;
-    transition: grid-template-rows 240ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 180ms ease;
   }
 
   .lesson-disclosure > *,
@@ -636,45 +391,8 @@
     opacity: 0;
   }
 
-  .lesson-completion-check-done {
-    animation: lesson-completion-check 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  .study-planner-session-backdrop {
-    animation: drawer-backdrop-enter 180ms ease-out both;
-  }
-
-  .study-planner-session-dialog {
-    animation: dialog-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  .study-planner-session-check {
-    animation: lesson-completion-check 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  .lesson-code-copy-success {
-    animation: lesson-copy-success 420ms ease-out;
-  }
-
-  .lesson-resource-row {
-    transition: transform 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
-  }
-
-  .learning-workspace-grid {
-    transition: grid-template-columns 260ms cubic-bezier(0.2, 0.7, 0.2, 1), gap 220ms ease;
-  }
-
-  .learning-context-panel-visible {
-    animation: learning-panel-enter 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  }
-
-  .learning-context-backdrop-visible {
-    animation: learning-backdrop-enter 180ms ease-out both;
-  }
-
   .learning-section-nav-item {
     position: relative;
-    transition: color 180ms ease, background-color 180ms ease;
   }
 
   .learning-section-nav-item::before {
@@ -688,7 +406,6 @@
     content: '';
     opacity: 0;
     transform: translateY(-50%) scaleY(0.5);
-    transition: opacity 180ms ease, transform 180ms ease;
   }
 
   .learning-section-nav-item[aria-current='location']::before {
@@ -698,7 +415,6 @@
 
   .learning-subtopic-item {
     box-shadow: inset 2px 0 transparent;
-    transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
   }
 
   .learning-subtopic-item[aria-current='step'] {
@@ -721,12 +437,10 @@
     content: '';
     transform: scaleY(0);
     transform-origin: top;
-    animation: roadmap-path-draw 900ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
   }
 
   .roadmap-milestone {
     transform-origin: center;
-    animation: roadmap-milestone-enter 460ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .roadmap-expand {
@@ -734,7 +448,6 @@
     grid-template-rows: 1fr;
     overflow: hidden;
     opacity: 1;
-    transition: grid-template-rows 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
   }
 
   .roadmap-expand > * {
@@ -747,27 +460,9 @@
     opacity: 0;
   }
 
-  .roadmap-topic-card {
-    transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease,
-      transform 180ms ease, box-shadow 180ms ease;
-  }
-
-  .roadmap-completed-check {
-    animation: roadmap-checkmark 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  }
-
-  .topic-unlocked-glow {
-    animation: topic-unlocked-glow 850ms ease-out;
-  }
-
-  .topic-skip-feedback {
-    animation: topic-skip-feedback 850ms ease-out;
-  }
-
   .activity-bar {
     transform: scaleY(0);
     transform-origin: bottom;
-    animation: activity-bar-enter 760ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .skeleton-shimmer {
@@ -778,7 +473,6 @@
       transparent 76%
     );
     background-size: 220% 100%;
-    animation: skeleton-shimmer 1.3s ease-in-out infinite;
   }
 
   .dark .skeleton-shimmer {
@@ -788,504 +482,6 @@
       rgb(255 255 255 / 0.08) 48%,
       transparent 76%
     );
-  }
-
-  @keyframes page-enter {
-    from {
-      opacity: 0;
-      transform: perspective(1200px) translate3d(0, 18px, 0) rotateX(1.2deg) scale(0.99);
-    }
-
-    to {
-      opacity: 1;
-      transform: perspective(1200px) translate3d(0, 0, 0) rotateX(0) scale(1);
-    }
-  }
-
-  @keyframes mobile-drawer-enter {
-    from {
-      opacity: 0.7;
-      transform: translateX(-10px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateX(0);
-    }
-  }
-
-  @keyframes right-drawer-enter {
-    from {
-      opacity: 0.7;
-      transform: translateX(10px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateX(0);
-    }
-  }
-
-  @keyframes drawer-backdrop-enter {
-    from {
-      opacity: 0;
-    }
-
-    to {
-      opacity: 1;
-    }
-  }
-
-  @keyframes landing-gradient-drift {
-    0%,
-    100% {
-      transform: translate3d(-3.5%, -1.5%, 0) scale(0.97);
-    }
-
-    50% {
-      transform: translate3d(3.5%, 1.5%, 0) scale(1.06);
-    }
-  }
-
-  @keyframes landing-preview-float {
-    0%,
-    100% {
-      transform: translateY(0) rotate(0deg);
-    }
-
-    50% {
-      transform: translateY(-8px) rotate(0.35deg);
-    }
-  }
-
-  @keyframes landing-orbit-drift {
-    from {
-      transform: translate3d(-2%, -0.5%, 0) rotate(-17deg);
-    }
-
-    to {
-      transform: translate3d(2%, 1%, 0) rotate(-12deg);
-    }
-  }
-
-  @keyframes landing-orbit-drift-secondary {
-    from {
-      transform: translate3d(1.5%, 0.5%, 0) rotate(21deg);
-    }
-
-    to {
-      transform: translate3d(-2%, -1%, 0) rotate(16deg);
-    }
-  }
-
-  @keyframes orbit-dot-glow {
-    0%,
-    100% {
-      opacity: 0.78;
-      transform: scale(0.82);
-    }
-
-    50% {
-      opacity: 1;
-      transform: scale(1.18);
-    }
-  }
-
-  @keyframes landing-particle-float {
-    0%,
-    100% {
-      opacity: 0.68;
-      transform: translate3d(0, 0, 0) scale(0.82);
-    }
-
-    50% {
-      opacity: 1;
-      transform: translate3d(8px, -16px, 0) scale(1.2);
-    }
-  }
-
-  @keyframes landing-progress-fill {
-    from {
-      transform: scaleX(0);
-    }
-
-    to {
-      transform: scaleX(1);
-    }
-  }
-
-  @keyframes landing-checkmark-pop {
-    0% {
-      opacity: 0.45;
-      transform: scale(0.7);
-    }
-
-    75% {
-      opacity: 1;
-      transform: scale(1.15);
-    }
-
-    100% {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-
-  @keyframes landing-mobile-menu-enter {
-    from {
-      opacity: 0;
-      transform: translateY(-5px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  @keyframes overlay-enter {
-    from {
-      opacity: 0;
-      transform: translateY(8px) scale(0.97);
-    }
-
-    @keyframes status-message-enter {
-      from {
-        opacity: 0;
-        transform: translateY(6px) scale(0.99);
-      }
-
-      to {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-      }
-    }
-
-    @keyframes form-validation-feedback {
-      0%,
-      100% {
-        box-shadow: 0 0 0 0 transparent;
-      }
-
-      45% {
-        box-shadow: 0 0 0 4px rgb(239 68 68 / 0.16);
-      }
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-
-  @keyframes dialog-enter {
-    from {
-      opacity: 0;
-      transform: translateY(14px) scale(0.965);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-
-  @keyframes backdrop-enter {
-    from {
-      background-color: rgb(2 6 23 / 0);
-    }
-
-    to {
-      background-color: rgb(2 6 23 / 0.6);
-    }
-  }
-
-  @keyframes assessment-answer-select {
-    0% {
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--app-primary) 16%, transparent);
-      transform: scale(0.975);
-    }
-
-    68% {
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary) 16%, transparent);
-      transform: scale(1.02);
-    }
-
-    100% {
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--app-primary) 14%, transparent);
-      transform: scale(1);
-    }
-  }
-
-  @keyframes assessment-result-enter {
-    from {
-      opacity: 0;
-      transform: translateY(12px) scale(0.99);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-
-  @keyframes assessment-score-ring {
-    from {
-      stroke-dashoffset: 263.89;
-    }
-
-    to {
-      stroke-dashoffset: 0;
-    }
-  }
-
-  @keyframes assessment-correct-indicator {
-    0% {
-      opacity: 0.4;
-      transform: scale(0.8);
-    }
-
-    75% {
-      opacity: 1;
-      transform: scale(1.08);
-    }
-
-    100% {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-
-  @keyframes assessment-incorrect-indicator {
-    from {
-      opacity: 0.55;
-      transform: translateX(2px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateX(0);
-    }
-  }
-
-  @keyframes assessment-confetti-burst {
-    0% {
-      opacity: 0;
-      transform: translate(0, 0) rotate(0) scale(0.5);
-    }
-
-    18% {
-      opacity: 0.9;
-    }
-
-    100% {
-      opacity: 0;
-      transform: translate(var(--confetti-x), var(--confetti-y)) rotate(var(--confetti-rotate)) scale(0.75);
-    }
-  }
-
-  @keyframes lesson-completion-check {
-    0% {
-      opacity: 0.4;
-      transform: scale(0.65);
-    }
-
-    72% {
-      opacity: 1;
-      transform: scale(1.16);
-    }
-
-    100% {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-
-  @keyframes lesson-copy-success {
-    0%,
-    100% {
-      box-shadow: 0 0 0 0 transparent;
-    }
-
-    40% {
-      box-shadow: 0 0 0 3px rgb(52 211 153 / 0.24);
-    }
-  }
-
-  @keyframes learning-panel-enter {
-    from {
-      opacity: 0;
-      transform: translateX(10px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateX(0);
-    }
-  }
-
-  @keyframes learning-backdrop-enter {
-    from {
-      background-color: rgb(15 23 42 / 0);
-    }
-
-    to {
-      background-color: rgb(15 23 42 / 0.35);
-    }
-  }
-
-  @keyframes activity-bar-enter {
-    from {
-      opacity: 0.45;
-      transform: scaleY(0);
-    }
-
-    to {
-      opacity: 1;
-      transform: scaleY(1);
-    }
-  }
-
-  @keyframes roadmap-path-draw {
-    from {
-      opacity: 0.35;
-      transform: scaleY(0);
-    }
-
-    to {
-      opacity: 1;
-      transform: scaleY(1);
-    }
-  }
-
-  @keyframes roadmap-milestone-enter {
-    0% {
-      opacity: 0;
-      transform: scale(0.45);
-    }
-
-    72% {
-      opacity: 1;
-      transform: scale(1.14);
-    }
-
-    100% {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-
-  @keyframes nav-indicator-enter {
-    from {
-      opacity: 0.35;
-      transform: translateY(-50%) scaleY(0.2);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(-50%) scaleY(1);
-    }
-  }
-
-  @keyframes nav-icon-enter {
-    from {
-      opacity: 0.7;
-      transform: scale(0.72) rotate(-8deg);
-    }
-
-    to {
-      opacity: 1;
-      transform: scale(1) rotate(0);
-    }
-  }
-
-  @keyframes tab-selection-enter {
-    0% {
-      opacity: 0.8;
-      transform: scale(0.97);
-    }
-
-    72% {
-      opacity: 1;
-      transform: scale(1.025);
-    }
-
-    100% {
-      transform: scale(1);
-    }
-  }
-
-  @keyframes workspace-ambient-drift {
-    0% {
-      opacity: 0.56;
-      transform: translate3d(-2.5%, -1%, 0) scale(0.96);
-    }
-
-    100% {
-      opacity: 1;
-      transform: translate3d(2.5%, 1%, 0) scale(1.06);
-    }
-  }
-
-  @keyframes auth-ambient-drift {
-    0% {
-      transform: translate3d(-2.5%, -1%, 0) scale(0.96);
-    }
-
-    100% {
-      transform: translate3d(2.5%, 1.5%, 0) scale(1.05);
-    }
-  }
-
-  @keyframes roadmap-checkmark {
-    0% {
-      opacity: 0;
-      transform: scale(0.55) rotate(-12deg);
-    }
-
-    75% {
-      opacity: 1;
-      transform: scale(1.12);
-    }
-
-    100% {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-
-  @keyframes topic-unlocked-glow {
-    0%,
-    100% {
-      box-shadow: 0 0 0 0 transparent;
-    }
-
-    24%,
-    48% {
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary) 24%, transparent);
-    }
-  }
-
-  @keyframes topic-skip-feedback {
-    0%,
-    100% {
-      box-shadow: 0 0 0 0 transparent;
-    }
-
-    24%,
-    48% {
-      box-shadow: 0 0 0 3px color-mix(in srgb, #f59e0b 24%, transparent);
-    }
-  }
-
-  @keyframes skeleton-shimmer {
-    from {
-      background-position: 100% 0;
-    }
-
-    to {
-      background-position: -120% 0;
-    }
   }
 
   .landing-hero-gradient {
@@ -1319,7 +515,6 @@
       radial-gradient(ellipse at 76% 60%, color-mix(in srgb, var(--app-gradient-blue) 30%, transparent) 0, transparent 46%);
     content: '';
     pointer-events: none;
-    animation: landing-gradient-drift 20s ease-in-out infinite;
     will-change: transform;
   }
 
@@ -1333,7 +528,6 @@
     border: 1px solid color-mix(in srgb, var(--app-primary) 44%, transparent);
     border-radius: 50%;
     pointer-events: none;
-    animation: landing-orbit-drift 20s ease-in-out infinite alternate;
   }
 
   .landing-hero-orbit::after {
@@ -1347,7 +541,6 @@
     background: var(--app-primary);
     box-shadow: 0 0 18px color-mix(in srgb, var(--app-primary) 52%, transparent);
     content: '';
-    animation: orbit-dot-glow 3.8s ease-in-out infinite;
   }
 
   .landing-hero-orbit-secondary {
@@ -1356,7 +549,6 @@
     width: min(36vw, 30rem);
     aspect-ratio: 2.35;
     border-color: color-mix(in srgb, var(--app-gradient-lavender) 38%, transparent);
-    animation: landing-orbit-drift-secondary 26s ease-in-out infinite alternate;
   }
 
   .landing-hero-particle {
@@ -1369,7 +561,6 @@
     background: var(--app-primary);
     box-shadow: 0 0 22px color-mix(in srgb, var(--app-primary) 58%, transparent);
     pointer-events: none;
-    animation: landing-particle-float 5.8s ease-in-out infinite;
   }
 
   .landing-hero-particle-one {
@@ -1383,8 +574,6 @@
     width: 0.55rem;
     height: 0.55rem;
     background: var(--app-gradient-lavender);
-    animation-delay: -1.8s;
-    animation-duration: 7.2s;
   }
 
   @media (max-width: 639px) {
@@ -1411,87 +600,8 @@
     z-index: 1;
   }
 
-  .landing-hero-enter {
-    animation: page-enter var(--app-motion-page-duration) var(--app-motion-page-easing) both;
-  }
-
-  .landing-route[data-landing-reveal-ready='true'] [data-landing-reveal]:not([data-landing-revealed='true']) {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-
-  .landing-route [data-landing-revealed='true'] {
-    animation: page-enter var(--app-motion-page-duration) var(--app-motion-page-easing) backwards;
-  }
-
-  .landing-preview-reveal[data-landing-revealed='true'] .landing-preview-progress {
-    animation: landing-progress-fill 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-    transform-origin: left center;
-  }
-
-  .landing-preview-reveal[data-landing-revealed='true'] .landing-preview-stage {
-    animation: page-enter var(--app-motion-page-duration) var(--app-motion-page-easing) both;
-  }
-
-  .landing-preview-reveal[data-landing-revealed='true'] .landing-preview-completion {
-    animation: landing-checkmark-pop 420ms cubic-bezier(0.2, 0.7, 0.2, 1) 100ms both;
-  }
-
-  .landing-product-preview {
-    animation: landing-preview-float 9s ease-in-out 650ms infinite;
-  }
-
   .landing-nav-link {
     position: relative;
-    transition: color 160ms ease;
-  }
-
-  .landing-nav-link::after {
-    position: absolute;
-    right: 0;
-    bottom: 0.25rem;
-    left: 0;
-    height: 1px;
-    background: currentColor;
-    content: '';
-    transform: scaleX(0);
-    transform-origin: left;
-    transition: transform 180ms ease;
-  }
-
-  .landing-nav-link:hover::after,
-  .landing-nav-link:focus-visible::after {
-    transform: scaleX(1);
-  }
-
-  .landing-mobile-navigation:not([hidden]) {
-    animation: landing-mobile-menu-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  .landing-cta {
-    transition: transform 170ms ease, box-shadow 170ms ease, background-color 160ms ease,
-      border-color 160ms ease, color 160ms ease;
-  }
-
-  .landing-cta:active {
-    transform: translateY(0) scale(0.98);
-  }
-
-  .landing-template-card {
-    transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
-  }
-
-  @media (hover: hover) {
-    .landing-cta:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 18px -14px rgb(15 23 42 / 0.55);
-    }
-
-    .landing-template-card:hover {
-      transform: translateY(-2px);
-      border-color: color-mix(in srgb, var(--app-primary) 28%, var(--app-border));
-      box-shadow: 0 12px 24px -18px rgb(15 23 42 / 0.5);
-    }
   }
 
   .auth-brand-gradient {
@@ -1524,7 +634,6 @@
       radial-gradient(ellipse at 78% 72%, color-mix(in srgb, var(--app-gradient-blue) 30%, transparent) 0, transparent 46%);
     content: '';
     pointer-events: none;
-    animation: auth-ambient-drift 24s ease-in-out infinite alternate;
     will-change: transform;
   }
 
@@ -1552,7 +661,6 @@
       radial-gradient(ellipse at 78% 62%, color-mix(in srgb, var(--app-gradient-blue) 25%, transparent) 0, transparent 42%);
     content: '';
     pointer-events: none;
-    animation: workspace-ambient-drift 22s ease-in-out infinite alternate;
     will-change: transform, opacity;
   }
 
@@ -1570,7 +678,6 @@
     height: var(--spatial-content-height, 0px);
     overflow: hidden;
     pointer-events: none;
-    transition: opacity 180ms ease;
   }
 
   /* Dialogs, menus and exam interactions must never be obscured by decoration. */
@@ -1584,12 +691,11 @@
     background:
       radial-gradient(ellipse at 18% 20%, color-mix(in srgb, var(--app-gradient-lavender) 74%, transparent) 0, transparent 48%),
       radial-gradient(ellipse at 82% 72%, color-mix(in srgb, var(--app-gradient-blue) 70%, transparent) 0, transparent 46%);
-    opacity: 0.065;
-    animation: spatial-gradient-drift 26s ease-in-out infinite alternate;
+    opacity: var(--motion-intensity-ambient-fallback);
   }
 
   .spatial-ambient-fallback-ready {
-    opacity: 0.035;
+    opacity: var(--motion-intensity-ambient-fallback-ready);
   }
 
   .spatial-ambient-canvas {
@@ -1597,29 +703,28 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    opacity: 0.44;
+    opacity: var(--motion-intensity-ambient-canvas);
   }
 
   .dark .spatial-ambient-canvas {
-    opacity: 0.54;
+    opacity: var(--motion-intensity-ambient-canvas-dark);
   }
 
   .spatial-cursor-spotlight {
     position: absolute;
     top: 0;
     left: 0;
-    width: 520px;
-    height: 520px;
+    width: var(--motion-intensity-spotlight-size);
+    height: var(--motion-intensity-spotlight-size);
     border-radius: 50%;
     background: radial-gradient(
       circle,
-      color-mix(in srgb, var(--app-primary) 24%, transparent) 0,
-      color-mix(in srgb, var(--app-primary) 11%, transparent) 34%,
+      color-mix(in srgb, var(--app-primary) var(--motion-intensity-card-glare), transparent) 0,
+      color-mix(in srgb, var(--app-primary) var(--motion-intensity-card-glare-soft), transparent) 34%,
       transparent 72%
     );
     opacity: 0;
     transform: translate(-50%, -50%);
-    transition: opacity 180ms ease;
     will-change: transform;
   }
 
@@ -1630,8 +735,6 @@
   .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card) {
     position: relative;
     isolation: isolate;
-    transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 160ms ease, box-shadow 160ms ease;
   }
 
   .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card)::after {
@@ -1647,60 +750,16 @@
     content: '';
     opacity: 0;
     pointer-events: none;
-    transition: opacity 180ms ease;
   }
-
-  @media (hover: hover) and (pointer: fine) {
-    .spatial-motion-enabled [data-spatial-card="tilt"].spatial-card-active {
-      transform: perspective(850px) rotateX(var(--spatial-rotate-x, 0deg)) rotateY(var(--spatial-rotate-y, 0deg)) translateY(-3px);
-    }
-
-    .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card).spatial-card-active::after {
-      opacity: 0.68;
-    }
-
-    .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card).spatial-card-active {
-      box-shadow: 0 12px 24px -18px color-mix(in srgb, var(--app-primary) 48%, transparent);
-    }
-
-    .spatial-motion-enabled :is(article, a, button)[data-spatial-card="panel"].spatial-card-active {
-      transform: translateY(-2px);
-    }
-
-    .spatial-motion-enabled [data-spatial-magnetic]:not(:disabled) {
-      translate: var(--spatial-button-x, 0px) var(--spatial-button-y, 0px);
-    }
-  }
-
-  [data-spatial-card="tilt"] > :first-child {
-    transition: scale 260ms var(--app-motion-page-easing);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    [data-spatial-card="tilt"].spatial-card-active > :first-child {
-      scale: 1.06;
-    }
-  }
-
-  .spatial-motion-enabled [data-motion-group] > * {
-    animation: page-enter var(--app-motion-page-duration) var(--app-motion-page-easing) backwards;
-    animation-delay: 0ms;
-  }
-
-  .spatial-motion-enabled [data-motion-group] > :nth-child(2) { animation-delay: 45ms; }
-  .spatial-motion-enabled [data-motion-group] > :nth-child(3) { animation-delay: 90ms; }
-  .spatial-motion-enabled [data-motion-group] > :nth-child(4) { animation-delay: 135ms; }
-  .spatial-motion-enabled [data-motion-group] > :nth-child(n+5) { animation-delay: 180ms; }
 
   .spatial-fallback-field {
     position: absolute;
     inset: -8%;
     overflow: hidden;
-    opacity: 0.29;
+    opacity: var(--motion-intensity-spatial-fallback-field);
     background-image: radial-gradient(circle, color-mix(in srgb, var(--app-primary) 65%, transparent) 1px, transparent 1.6px);
     background-size: 52px 57px;
     mask-image: radial-gradient(ellipse, black 0%, transparent 76%);
-    animation: spatial-gradient-drift 22s ease-in-out infinite alternate;
   }
 
   .spatial-fallback-field span {
@@ -1711,43 +770,12 @@
     border-radius: 34%;
     top: 14%;
     left: 12%;
-    animation: spatial-orbit 38s linear infinite;
   }
 
   .spatial-fallback-field span + span {
     top: 56%;
     left: 72%;
     border-color: color-mix(in srgb, var(--app-gradient-blue) 48%, transparent);
-    animation-duration: 54s;
-    animation-direction: reverse;
-  }
-
-  @keyframes spatial-orbit {
-    to { transform: rotate(360deg); }
-  }
-
-  .spatial-motion-enabled .spatial-magnetic {
-    position: relative;
-    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      translate 180ms var(--app-motion-page-easing), color 160ms ease, background-color 160ms ease, border-color 160ms ease,
-      box-shadow 160ms ease;
-  }
-
-  .spatial-motion-enabled .spatial-magnetic::after {
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.34) 50%, transparent 65%);
-    background-size: 250% 100%;
-    background-position: 100% 0;
-    content: '';
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  .spatial-motion-enabled .spatial-magnetic:hover::after,
-  .spatial-motion-enabled .spatial-magnetic:focus-visible::after {
-    animation: spatial-button-sweep 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .spatial-progress-visual {
@@ -1770,10 +798,6 @@
 
   .spatial-progress-fallback {
     color: var(--app-primary);
-  }
-
-  .spatial-progress-fallback circle {
-    transition: stroke-dashoffset 560ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .spatial-progress-visual-ready .spatial-progress-fallback {
@@ -1806,29 +830,8 @@
     justify-content: center;
   }
 
-  .spatial-tutor-avatar-animated:not(.spatial-tutor-avatar-ready) .spatial-tutor-avatar-fallback svg {
-    animation: spatial-avatar-float 3.8s ease-in-out infinite alternate;
-  }
-
-  @keyframes spatial-avatar-float {
-    from { transform: translateY(-2px); }
-    to { transform: translateY(2px); }
-  }
-
   .spatial-tutor-avatar-ready .spatial-tutor-avatar-fallback {
     opacity: 0;
-  }
-
-  @keyframes spatial-gradient-drift {
-    from { transform: translate3d(-1.5%, -1%, 0) scale(1); }
-    to { transform: translate3d(1.5%, 1%, 0) scale(1.04); }
-  }
-
-  @keyframes spatial-button-sweep {
-    0% { opacity: 0; background-position: 100% 0; }
-    15%,
-    82% { opacity: 1; }
-    100% { opacity: 0; background-position: 0 0; }
   }
 
   .page-container {
@@ -1903,7 +906,6 @@
     padding: 0.75rem 1rem;
     font-size: 0.875rem;
     line-height: 1.5;
-    animation: status-message-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .status-message-info {
@@ -1994,16 +996,6 @@ button:not([class~='inset-0']):not([class*='h-14'][class*='w-14']) {
   border-radius: var(--app-control-radius);
 }
 
-button:not(:disabled) {
-  transition-property: color, background-color, border-color, box-shadow, transform;
-  transition-duration: 180ms;
-  transition-timing-function: ease-out;
-}
-
-button:active:not(:disabled):not([class~='inset-0']) {
-  transform: scale(0.975);
-}
-
 a[class*='rounded-'] {
   border-radius: var(--app-control-radius);
 }
@@ -2029,7 +1021,6 @@ input[aria-invalid='true'],
 select[aria-invalid='true'],
 textarea[aria-invalid='true'] {
   border-color: #ef4444;
-  animation: form-validation-feedback 320ms ease-out;
 }
 
 .dark input[aria-invalid='true'],
@@ -3051,7 +2042,6 @@ textarea[aria-invalid='true'] {
   padding: 0 0.75rem;
   font-size: 0.75rem;
   font-weight: 600;
-  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
 }
 
 .assessment-exam-action-secondary {
@@ -3264,7 +2254,6 @@ textarea[aria-invalid='true'] {
   .tutor-history {
     display: flex;
     flex-shrink: 0;
-    animation: learning-panel-enter 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
 
   .tutor-history-open {
@@ -3273,87 +2262,6 @@ textarea[aria-invalid='true'] {
 
   .tutor-history-closed {
     display: none;
-  }
-}
-
-@media (hover: hover) {
-  .workspace-background main button[class*='bg-blue-']:not(:disabled):hover,
-  .workspace-background main button[class*='bg-indigo-']:not(:disabled):hover {
-    transform: translateY(-1px);
-  }
-
-  .workspace-background aside nav a:not([aria-current='page']):hover {
-    transform: translateX(2px);
-  }
-
-  .workspace-background main .surface-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 12px 24px -16px rgb(15 23 42 / 0.44);
-  }
-
-  .workspace-background main
-    article[class*='rounded']:not(.dashboard-card):not(.roadmap-topic-card):hover {
-    transform: translateY(-2px);
-    box-shadow: 0 12px 24px -16px rgb(15 23 42 / 0.44);
-  }
-
-  .dashboard-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 14px 28px -17px rgb(15 23 42 / 0.46);
-  }
-
-  .roadmap-topic-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 12px 22px -16px rgb(15 23 42 / 0.44);
-  }
-
-  .lesson-resource-row:hover {
-    transform: translateY(-2px);
-    background-color: color-mix(in srgb, var(--app-primary) 3%, var(--app-surface));
-    box-shadow: 0 8px 18px -16px rgb(15 23 42 / 0.45);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-delay: 0s !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-
-  .spatial-motion-layer {
-    display: none;
-  }
-
-  .spatial-ambient-fallback {
-    animation: none;
-  }
-
-  .spatial-cursor-spotlight {
-    display: none;
-  }
-
-  .spatial-fallback-field,
-  .spatial-fallback-field span,
-  .spatial-tutor-avatar-animated:not(.spatial-tutor-avatar-ready) .spatial-tutor-avatar-fallback svg {
-    animation: none;
-  }
-
-  .spatial-motion-enabled [data-spatial-card="tilt"].spatial-card-active,
-  .spatial-motion-enabled :is(article, a, button)[data-spatial-card="panel"].spatial-card-active {
-    transform: none;
-  }
-
-  [data-spatial-card="tilt"].spatial-card-active > :first-child {
-    scale: none;
-  }
-
-  .spatial-motion-enabled [data-spatial-magnetic] {
-    translate: none;
   }
 }
 

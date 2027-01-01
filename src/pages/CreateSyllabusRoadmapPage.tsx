@@ -774,7 +774,7 @@ export function CreateSyllabusRoadmapPage() {
                             className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:hover:bg-zinc-900"
                           >
                             <ChevronDown
-                              className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                              className={`h-4 w-4 shrink-0 text-zinc-500  ${isExpanded ? 'rotate-180' : ''}`}
                               aria-hidden="true"
                             />
                             <span className="min-w-0 flex-1">
@@ -923,7 +923,7 @@ export function CreateSyllabusRoadmapPage() {
                   onClick={() => void handleConfirmAndCreate()}
                   leadingIcon={
                     saving ? (
-                      <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      <LoaderCircle className="h-4 w-4 motion-spinner" aria-hidden="true" />
                     ) : (
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                     )
@@ -976,7 +976,7 @@ export function CreateSyllabusRoadmapPage() {
                       onClick={() =>
                         setSyllabusDraft((current) => ({ ...current, inputMode: option.mode }))
                       }
-                      className={`min-h-8 rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                      className={`min-h-8 rounded-md px-3 text-xs font-medium  focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
                         inputMode === option.mode
                           ? 'bg-white text-indigo-700 shadow-sm dark:bg-zinc-950 dark:text-indigo-300'
                           : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white'
@@ -1074,7 +1074,7 @@ export function CreateSyllabusRoadmapPage() {
                   disabled={extracting}
                   leadingIcon={
                     extracting ? (
-                      <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      <LoaderCircle className="h-4 w-4 motion-spinner" aria-hidden="true" />
                     ) : (
                       <Sparkles className="h-4 w-4" aria-hidden="true" />
                     )

@@ -210,7 +210,7 @@ export function AdminReportsPage() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setStatusFilter(status)}
-                    className={`inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium capitalize transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 ${
+                    className={`inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium capitalize  focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 ${
                       active
                         ? 'border-blue-600 bg-blue-50 text-blue-800 dark:border-blue-500 dark:bg-blue-950/50 dark:text-blue-200'
                         : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'

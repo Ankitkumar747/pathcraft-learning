@@ -8,6 +8,7 @@ import { getRoadmapTemplates } from '../services/firestoreService';
 import type { RoadmapTemplate } from '../types/models';
 import { formatFriendlyError } from '../utils/errorFormat';
 import { getTemplateTopicCount } from '../utils/roadmapTemplates';
+import { MOTION_VARIANTS } from '../motion/motion';
 
 export function CreateRoadmapHubPage() {
   const [templates, setTemplates] = useState<RoadmapTemplate[]>([]);
@@ -52,7 +53,7 @@ export function CreateRoadmapHubPage() {
           description="What would you like to learn today?"
         />
 
-        <section data-motion-group="" aria-label="Roadmap creation options" className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <section data-motion-group="" aria-label="Roadmap creation options" className={`${MOTION_VARIANTS.pageStagger} grid grid-cols-1 gap-3 md:grid-cols-2`}>
           <article data-spatial-card="panel" className="flex min-w-0 flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
             <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
               <Code2 className="h-5 w-5" aria-hidden="true" />
@@ -67,7 +68,7 @@ export function CreateRoadmapHubPage() {
             <Link
               to="/create-roadmap/skill"
               state={{ from: '/create-roadmap' }}
-              className="mt-4 inline-flex min-h-9 w-fit items-center gap-2 rounded-[var(--app-control-radius)] bg-indigo-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+              className="mt-4 inline-flex min-h-9 w-fit items-center gap-2 rounded-[var(--app-control-radius)] bg-indigo-600 px-3 text-xs font-semibold text-white  hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
             >
               Create skill roadmap
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -88,7 +89,7 @@ export function CreateRoadmapHubPage() {
             <Link
               to="/create-roadmap/syllabus"
               state={{ from: '/create-roadmap' }}
-              className="mt-4 inline-flex min-h-9 w-fit items-center gap-2 rounded-[var(--app-control-radius)] bg-indigo-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+              className="mt-4 inline-flex min-h-9 w-fit items-center gap-2 rounded-[var(--app-control-radius)] bg-indigo-600 px-3 text-xs font-semibold text-white  hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
             >
               Create academic roadmap
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -116,7 +117,7 @@ export function CreateRoadmapHubPage() {
             <Link
               to="/create-roadmap/templates"
               state={{ from: '/create-roadmap' }}
-              className="inline-flex min-h-9 w-fit shrink-0 items-center gap-1.5 rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-indigo-300 dark:hover:bg-zinc-800"
+              className="inline-flex min-h-9 w-fit shrink-0 items-center gap-1.5 rounded-[var(--app-control-radius)] border border-zinc-200 bg-white px-3 text-xs font-semibold text-indigo-700  hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-indigo-300 dark:hover:bg-zinc-800"
             >
               Browse all
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

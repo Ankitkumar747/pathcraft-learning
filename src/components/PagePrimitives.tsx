@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
+import { MOTION_VARIANTS } from '../motion/motion';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
@@ -35,7 +36,7 @@ export function Button({
     <button
       type={type}
       data-spatial-magnetic={variant === 'primary' ? '' : undefined}
-      className={`inline-flex items-center justify-center rounded-[var(--app-control-radius)] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50 ${sizeClass} ${buttonVariants[variant]} ${variant === 'primary' ? 'spatial-magnetic' : ''} ${className}`}
+      className={`inline-flex items-center justify-center rounded-[var(--app-control-radius)] font-medium  focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50 ${sizeClass} ${buttonVariants[variant]} ${variant === 'primary' ? `${MOTION_VARIANTS.button.primary} spatial-magnetic` : MOTION_VARIANTS.button.secondary} ${className}`}
       {...props}
     >
       {leadingIcon}
@@ -56,7 +57,7 @@ export function IconButton({
       type="button"
       aria-label={label}
       title={label}
-      className={`inline-flex h-9 w-9 items-center justify-center rounded-[var(--app-control-radius)] text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white ${className}`}
+      className={`inline-flex h-9 w-9 items-center justify-center rounded-[var(--app-control-radius)] text-zinc-600  hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white ${MOTION_VARIANTS.button.icon} ${className}`}
       {...props}
     >
       {children}
@@ -115,7 +116,7 @@ export function SurfaceCard({
   className = '',
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
-  return <div data-spatial-card="" className={`surface-card ${className}`} {...props} />;
+  return <div data-spatial-card="" className={`surface-card ${MOTION_VARIANTS.card.content} ${className}`} {...props} />;
 }
 
 export function StatusMessage({
@@ -123,5 +124,5 @@ export function StatusMessage({
   className = '',
   ...props
 }: HTMLAttributes<HTMLDivElement> & { tone?: 'info' | 'success' | 'warning' | 'error' }) {
-  return <div role={tone === 'error' ? 'alert' : 'status'} className={`status-message status-message-${tone} ${className}`} {...props} />;
+  return <div role={tone === 'error' ? 'alert' : 'status'} className={`status-message status-message-${tone} ${MOTION_VARIANTS.feedback} ${className}`} {...props} />;
 }

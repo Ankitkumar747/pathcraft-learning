@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Zap } from 'lucide-react';
+import { animateMotionValue, MOTION_INTENSITY } from '../../motion/motion';
 import { createSpatialRenderer, disposeSpatialScene, readThemeColor, useSpatialScene } from './threeScene';
 
 interface RoadmapProgressSceneProps {
@@ -20,22 +21,9 @@ export function RoadmapProgressScene({
 
   useEffect(() => {
     const target = Math.max(0, Math.min(100, progress));
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      values.current.progress = target;
-      return;
-    }
-
-    const start = values.current.progress;
-    const startTime = performance.now();
-    let frameId = 0;
-    const update = (time: number) => {
-      const progressRatio = Math.min(1, (time - startTime) / 560);
-      const easedProgress = 1 - (1 - progressRatio) ** 3;
-      values.current.progress = start + (target - start) * easedProgress;
-      if (progressRatio < 1) frameId = requestAnimationFrame(update);
-    };
-    frameId = requestAnimationFrame(update);
-    return () => cancelAnimationFrame(frameId);
+    return animateMotionValue(values.current.progress, target, (value) => {
+      values.current.progress = value;
+    });
   }, [completed, progress, total]);
 
   const ready = useSpatialScene(canvasRef, (THREE, canvas) => {
@@ -167,11 +155,11 @@ export function RoadmapProgressScene({
 
         if (!reducedMotion) {
           const seconds = time * 0.001;
-          core.rotation.y = seconds * 0.22;
-          core.rotation.x = Math.sin(seconds * 0.32) * 0.09;
-          progressArc.rotation.z = -Math.PI / 2 + seconds * 0.07;
-          milestoneOrbit.rotation.z = seconds * 0.1;
-          group.position.y = Math.sin(seconds * 0.7) * 0.025;
+          core.rotation.y = seconds * MOTION_INTENSITY.scene.roadmapCoreRotation;
+          core.rotation.x = Math.sin(seconds * MOTION_INTENSITY.scene.roadmapCoreNodSpeed) * MOTION_INTENSITY.scene.roadmapCoreNod;
+          progressArc.rotation.z = -Math.PI / 2 + seconds * MOTION_INTENSITY.scene.roadmapArcRotation;
+          milestoneOrbit.rotation.z = seconds * MOTION_INTENSITY.scene.roadmapOrbitRotation;
+          group.position.y = Math.sin(seconds * MOTION_INTENSITY.scene.roadmapFloatSpeed) * MOTION_INTENSITY.scene.roadmapFloat;
         }
         renderer.render(scene, camera);
       },

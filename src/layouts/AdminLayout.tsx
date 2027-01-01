@@ -122,7 +122,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
             isCollapsed ? 'justify-center' : 'gap-3'
           }`}
         >
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition-colors group-hover:bg-blue-700">
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white  group-hover:bg-blue-700">
             <ShieldCheck className="h-[18px] w-[18px]" aria-hidden="true" />
           </span>
           <span data-sidebar-label>
@@ -169,7 +169,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
               aria-current={active ? 'page' : undefined}
               aria-label={isCollapsed ? item.label : undefined}
               title={isCollapsed ? item.label : undefined}
-              className={`flex items-center rounded-xl border py-2.5 text-sm transition-colors whitespace-nowrap ${
+              className={`flex items-center rounded-xl border py-2.5 text-sm  whitespace-nowrap ${
                 isCollapsed ? 'justify-center px-0' : 'gap-3 px-3'
               } ${
                 active
@@ -234,7 +234,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
             onClick={() => void handleLogout()}
             className="shrink-0 text-zinc-400 hover:text-red-600 dark:text-zinc-500 dark:hover:text-red-400"
           >
-            <LogOut className={`h-4 w-4 ${loggingOut ? 'animate-pulse' : ''}`} />
+            <LogOut className={`h-4 w-4 ${loggingOut ? 'motion-pulse' : ''}`} />
           </IconButton>
         </div>
         <AppearanceControl collapsed={isCollapsed} />
@@ -246,7 +246,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
   const routeNavigation = resolveRouteNavigation(location, breadcrumb);
 
   return (
-    <div className="workspace-background spatial-motion-enabled relative isolate flex h-dvh overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="workspace-background motion-page-scope spatial-motion-enabled relative isolate flex h-dvh overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <SpatialMotionLayer />
       <a
         href="#main-content"
@@ -257,7 +257,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
 
       <aside
         data-sidebar-collapsed={collapsed ? 'true' : 'false'}
-        className={`relative z-10 hidden h-full shrink-0 overflow-hidden border-r border-zinc-200 bg-white transition-[width] duration-300 dark:border-zinc-800 dark:bg-zinc-950 lg:block ${
+        className={`relative z-10 hidden h-full shrink-0 overflow-hidden border-r border-zinc-200 bg-white   dark:border-zinc-800 dark:bg-zinc-950 lg:block ${
           collapsed ? 'w-[4.5rem]' : 'w-64'
         }`}
       >

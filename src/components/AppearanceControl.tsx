@@ -41,7 +41,7 @@ export function AppearanceControl({ collapsed, compact = false }: AppearanceCont
             aria-pressed={preference === value}
             title={compact || collapsed ? label : undefined}
             onClick={() => setTheme(value)}
-            className={`inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+            className={`inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg text-[11px] font-medium  focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
               compact ? 'h-8 w-8 p-1' : 'px-1.5 py-2'
             } ${
               preference === value

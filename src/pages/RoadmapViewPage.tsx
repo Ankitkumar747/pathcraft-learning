@@ -307,7 +307,7 @@ export function RoadmapViewPage() {
         className={`roadmap-topic-card roadmap-topic-enter border-b border-zinc-100 last:border-b-0 dark:border-zinc-800 ${
           wasJustUnlocked ? 'topic-unlocked-glow' : ''
         } ${wasJustSkipped ? 'topic-skip-feedback' : ''}`}
-        style={{ animationDelay: `${Math.min(index, 7) * 35}ms` }}
+        data-motion-index={Math.min(index, 7)}
       >
         <div
           className={`flex flex-col gap-2 border-l-2 py-3 pl-3 pr-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pl-4 ${
@@ -379,7 +379,7 @@ export function RoadmapViewPage() {
               <button
                 type="button"
                 onClick={() => setLockedNotice(lockedMessage)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-500  hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
               >
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                 Locked
@@ -388,7 +388,7 @@ export function RoadmapViewPage() {
               <Link
                 to={`/roadmaps/${roadmap?.id}/topics/${topic.id}`}
                 state={{ from: `/roadmaps/${roadmap?.id}` }}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold  ${
                   isCompleted
                     ? 'border border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/30'
                     : 'bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400'
@@ -405,7 +405,7 @@ export function RoadmapViewPage() {
                   setSkipError(null);
                   setSkipConfirmation({ kind: 'single', topic });
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950/30"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800  hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950/30"
               >
                 <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
                 I Already Know This
@@ -583,7 +583,7 @@ export function RoadmapViewPage() {
           <Link
             to={`/assistant?roadmapId=${roadmap.id}`}
             state={{ from: `/roadmaps/${roadmap.id}` }}
-            className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800 sm:text-sm"
+            className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium  hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800 sm:text-sm"
           >
             <MessageSquare className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
             <span>Ask AI Tutor</span>
@@ -638,7 +638,7 @@ export function RoadmapViewPage() {
                 <Link
                   to={`/roadmaps/${roadmap.id}/topics/${nextTopic.id}`}
                   state={{ from: `/roadmaps/${roadmap.id}` }}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:bg-blue-500 dark:hover:bg-blue-400 dark:focus-visible:ring-offset-zinc-950 sm:self-center"
+                  className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white  hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:bg-blue-500 dark:hover:bg-blue-400 dark:focus-visible:ring-offset-zinc-950 sm:self-center"
                 >
                   Continue Learning
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -682,7 +682,7 @@ export function RoadmapViewPage() {
                   type="button"
                   onClick={() => setFilter(tab.key)}
                   aria-pressed={filter === tab.key}
-                  className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-3 ${
+                  className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium  sm:px-3 ${
                     filter === tab.key
                       ? 'bg-white text-zinc-950 shadow-sm dark:bg-zinc-950 dark:text-white'
                       : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
@@ -700,7 +700,7 @@ export function RoadmapViewPage() {
                     setSkipError(null);
                     setSkipConfirmation({ kind: 'all' });
                   }}
-                  className="rounded-md px-2.5 py-1.5 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/30"
+                  className="rounded-md px-2.5 py-1.5 text-xs font-medium text-amber-800  hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/30"
                 >
                   Skip all prerequisites ({availableSkipCount})
                 </button>
@@ -708,14 +708,14 @@ export function RoadmapViewPage() {
               <button
                 type="button"
                 onClick={handleExpandAll}
-                className="rounded-md px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
+                className="rounded-md px-2.5 py-1.5 text-xs font-medium text-zinc-600  hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
               >
                 Expand All
               </button>
               <button
                 type="button"
                 onClick={handleCollapseAll}
-                className="rounded-md px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
+                className="rounded-md px-2.5 py-1.5 text-xs font-medium text-zinc-600  hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
               >
                 Collapse All
               </button>
@@ -757,11 +757,11 @@ export function RoadmapViewPage() {
             ) : (
               <div className="roadmap-path relative ml-3 sm:ml-4">
                 {prerequisiteTopics.length > 0 && (
-                  <section className="roadmap-stage-enter relative pb-3 pl-6 sm:pl-8">
+                  <section className="roadmap-stage-enter relative pb-3 pl-6 sm:pl-8" data-motion-index="0">
                     <span
                       aria-hidden="true"
-                      className="roadmap-milestone absolute -left-[13px] top-2 inline-flex h-6 w-6 items-center justify-center rounded-full border border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                      style={{ animationDelay: '140ms' }}
+                      className="roadmap-milestone motion-stagger-offset-3 absolute -left-[13px] top-2 inline-flex h-6 w-6 items-center justify-center rounded-full border border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                      data-motion-index="0"
                     >
                       <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
                     </span>
@@ -842,18 +842,18 @@ export function RoadmapViewPage() {
                     <section
                       key={stage.id}
                       className="roadmap-stage-enter relative pb-3 pl-6 sm:pl-8"
-                      style={{ animationDelay: `${Math.min(stageIndex, 6) * 55}ms` }}
+                      data-motion-index={Math.min(stageIndex, 6)}
                     >
                       <span
                         aria-hidden="true"
-                        className={`roadmap-milestone absolute -left-[13px] top-2 inline-flex h-6 min-w-6 items-center justify-center rounded-full border px-1 text-[10px] font-semibold tabular-nums ${
+                        className={`roadmap-milestone motion-stagger-offset-3 absolute -left-[13px] top-2 inline-flex h-6 min-w-6 items-center justify-center rounded-full border px-1 text-[10px] font-semibold tabular-nums ${
                           isComplete
                             ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                             : hasUnlocked
                               ? 'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300'
                               : 'border-zinc-300 bg-white text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-400'
                         }`}
-                        style={{ animationDelay: `${Math.min(stageIndex, 6) * 55 + 140}ms` }}
+                        data-motion-index={Math.min(stageIndex, 6)}
                       >
                         {milestoneNumber}
                       </span>

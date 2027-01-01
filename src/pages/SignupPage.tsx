@@ -118,7 +118,7 @@ export function SignupPage() {
           aria-live="polite"
           className="flex min-h-32 flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white text-center dark:border-zinc-800 dark:bg-zinc-900"
         >
-          <LoaderCircle className="h-6 w-6 animate-spin text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
+          <LoaderCircle className="h-6 w-6 motion-spinner text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
           <p className="mt-3 text-sm font-medium text-zinc-800 dark:text-zinc-100">
             Completing authentication…
           </p>
@@ -188,9 +188,9 @@ export function SignupPage() {
         <button
           type="submit"
           disabled={loading}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white  hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {loading ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <UserPlus className="h-4 w-4" aria-hidden="true" />}
+          {loading ? <LoaderCircle className="h-4 w-4 motion-spinner" aria-hidden="true" /> : <UserPlus className="h-4 w-4" aria-hidden="true" />}
           <span>{loading ? 'Creating account…' : 'Create Account'}</span>
         </button>
       </form>

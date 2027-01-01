@@ -19,6 +19,7 @@ import { LoadingSkeleton } from '../../components/LoadingSkeleton';
 import { adminGetStats, syncPrebuiltTemplatesToFirestore } from '../../services/firestoreService';
 import { useAuth } from '../../context/AuthContext';
 import { formatFriendlyError } from '../../utils/errorFormat';
+import { MOTION_VARIANTS } from '../../motion/motion';
 
 type AdminStats = Awaited<ReturnType<typeof adminGetStats>>;
 
@@ -80,19 +81,19 @@ function MetricCard({
         </div>
         <Icon
           aria-hidden="true"
-          className="h-4 w-4 shrink-0 text-zinc-400 transition-colors group-hover:text-blue-600 dark:group-hover:text-blue-400"
+          className="h-4 w-4 shrink-0 text-zinc-400  group-hover:text-blue-600 dark:group-hover:text-blue-400"
         />
       </div>
     </>
   );
   const className =
-    'group rounded-xl border border-zinc-200 bg-white p-4 transition-colors dark:border-zinc-800 dark:bg-zinc-900';
+    'group rounded-xl border border-zinc-200 bg-white p-4  dark:border-zinc-800 dark:bg-zinc-900';
   return to ? (
-    <Link to={to} data-spatial-card="tilt" className={`${className} hover:border-blue-300 hover:bg-blue-50/40 dark:hover:border-blue-800 dark:hover:bg-blue-950/20`}>
+    <Link to={to} data-spatial-card="tilt" className={`${className} ${MOTION_VARIANTS.card.stat} hover:border-blue-300 hover:bg-blue-50/40 dark:hover:border-blue-800 dark:hover:bg-blue-950/20`}>
       {content}
     </Link>
   ) : (
-    <div data-spatial-card="tilt" className={className}>{content}</div>
+    <div data-spatial-card="tilt" className={`${className} ${MOTION_VARIANTS.card.stat}`}>{content}</div>
   );
 }
 
@@ -152,7 +153,7 @@ export function AdminOverviewPage() {
               size="sm"
               disabled={syncing}
               onClick={() => void handleSyncTemplates()}
-              leadingIcon={<RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />}
+              leadingIcon={<RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'motion-spinner' : ''}`} />}
             >
               {syncing ? 'Syncing templates…' : 'Sync prebuilt templates'}
             </Button>
@@ -178,7 +179,7 @@ export function AdminOverviewPage() {
           </StatusMessage>
         ) : (
           <>
-            <section data-motion-group="" aria-label="Platform metrics" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <section data-motion-group="" aria-label="Platform metrics" className={`${MOTION_VARIANTS.pageStagger} grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4`}>
               <MetricCard to="/admin/users" label="Registered users" value={stats.totalUsers} icon={Users} />
               <MetricCard
                 label="Learner-created roadmaps"
@@ -223,7 +224,7 @@ export function AdminOverviewPage() {
                 </div>
                 <Link
                   to="/admin/templates"
-                  className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-zinc-200 px-3 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-zinc-200 px-3 text-xs font-semibold text-zinc-700  hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
                 >
                   Manage templates <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
                 </Link>
@@ -249,7 +250,7 @@ export function AdminOverviewPage() {
                         className="h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800"
                       >
                         <div
-                          className={`h-full rounded-full ${item.tone}`}
+                          className={`motion-progress h-full rounded-full ${item.tone}`}
                           style={{ width: `${percentage}%` }}
                         />
                       </div>
@@ -268,7 +269,7 @@ export function AdminOverviewPage() {
                   Open an admin workspace to review and maintain its records.
                 </p>
               </div>
-              <div data-motion-group="" className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div data-motion-group="" className={`${MOTION_VARIANTS.pageStagger} grid grid-cols-1 gap-3 md:grid-cols-2`}>
                 {managementLinks.map((item) => {
                   const Icon = item.icon;
                   const count = stats[item.countKey];
@@ -277,7 +278,7 @@ export function AdminOverviewPage() {
                       key={item.to}
                       to={item.to}
                       data-spatial-card="panel"
-                      className="group flex items-center justify-between gap-4 rounded-xl border border-zinc-200 bg-white p-4 transition-colors hover:border-blue-300 hover:bg-blue-50/40 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-blue-800 dark:hover:bg-blue-950/20"
+                      className="group flex items-center justify-between gap-4 rounded-xl border border-zinc-200 bg-white p-4  hover:border-blue-300 hover:bg-blue-50/40 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-blue-800 dark:hover:bg-blue-950/20"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
@@ -292,7 +293,7 @@ export function AdminOverviewPage() {
                         <span className="tabular-nums">{count}</span> {item.countLabel}
                         <ArrowRight
                           aria-hidden="true"
-                          className="h-3.5 w-3.5 text-blue-600 transition-transform group-hover:translate-x-0.5 dark:text-blue-400"
+                          className="h-3.5 w-3.5 text-blue-600  group-hover:translate-x-0.5 dark:text-blue-400"
                         />
                       </span>
                     </Link>

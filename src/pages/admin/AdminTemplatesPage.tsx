@@ -247,7 +247,7 @@ export function AdminTemplatesPage() {
               size="sm"
               disabled={syncing}
               onClick={() => void handleSync()}
-              leadingIcon={<RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />}
+              leadingIcon={<RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'motion-spinner' : ''}`} />}
             >
               {syncing ? 'Syncing…' : 'Sync prebuilt templates'}
             </Button>

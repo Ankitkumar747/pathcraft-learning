@@ -193,7 +193,7 @@ export function AppShell({
           onClick={closeMobileNavigation}
           title={collapsed ? 'PathCraft Learning Workspace' : undefined}
         >
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition-colors group-hover:bg-blue-700">
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white  group-hover:bg-blue-700">
             <Compass className="h-[18px] w-[18px]" aria-hidden="true" />
           </span>
           <span data-sidebar-label>
@@ -233,7 +233,7 @@ export function AppShell({
               aria-current={active ? 'page' : undefined}
               aria-label={collapsed ? item.label : undefined}
               data-tooltip={collapsed ? item.label : undefined}
-              className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors ${
+              className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm  ${
                 collapsed ? 'lg:justify-center lg:gap-0 lg:px-2' : ''
               } ${
                 active
@@ -287,7 +287,7 @@ export function AppShell({
         if (!target || target.startsWith('#')) return;
         if (!navigationGuard(target)) event.preventDefault();
       }}
-      className={`workspace-background relative isolate flex h-dvh flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex-row ${
+      className={`workspace-background motion-page-scope relative isolate flex h-dvh flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex-row ${
         spatialMotionEnabled ? 'spatial-motion-enabled' : ''
       }`}
     >
@@ -366,7 +366,7 @@ export function AppShell({
                   onClick={() => setTutorOpen(true)}
                   aria-label="Ask the AI Tutor"
                   aria-expanded={tutorOpen}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-blue-700  hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
                 >
                   <MessageSquare className="h-4 w-4" aria-hidden="true" />
                   <span className="hidden sm:inline">Ask AI Tutor</span>

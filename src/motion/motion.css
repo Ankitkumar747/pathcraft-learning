@@ -1,0 +1,1288 @@
+:root {
+  --motion-duration-none: 0s;
+  --motion-duration-reduced: 0.01ms;
+  --motion-duration-tooltip: 140ms;
+  --motion-duration-fast: 160ms;
+  --motion-duration-interaction: 180ms;
+  --motion-duration-standard: 220ms;
+  --motion-duration-dialog: 240ms;
+  --motion-duration-medium: 260ms;
+  --motion-duration-drawer: 280ms;
+  --motion-duration-sidebar: 300ms;
+  --motion-duration-feedback: 320ms;
+  --motion-duration-navigation: 340ms;
+  --motion-duration-checkmark: 360ms;
+  --motion-duration-section: 380ms;
+  --motion-duration-page: 420ms;
+  --motion-duration-milestone: 460ms;
+  --motion-duration-data: 560ms;
+  --motion-duration-shine: 620ms;
+  --motion-duration-chart: 760ms;
+  --motion-duration-achievement: 850ms;
+  --motion-duration-celebration: 900ms;
+  --motion-duration-skeleton: 1.3s;
+  --motion-duration-spinner: 1s;
+  --motion-duration-pulse: 2s;
+  --motion-duration-dot: 3.8s;
+  --motion-duration-particle: 5.8s;
+  --motion-duration-particle-secondary: 7.2s;
+  --motion-duration-preview: 9s;
+  --motion-duration-landing-gradient: 20s;
+  --motion-duration-workspace-gradient: 22s;
+  --motion-duration-auth-gradient: 24s;
+  --motion-duration-secondary-gradient: 26s;
+  --motion-duration-orbit: 38s;
+  --motion-duration-orbit-secondary: 54s;
+  --motion-stagger-step: 45ms;
+  --motion-delay-feedback: 100ms;
+  --motion-delay-roadmap-path: 120ms;
+  --motion-delay-preview: 650ms;
+  --motion-phase-secondary: -1.8s;
+  --motion-easing-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-easing-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --motion-easing-celebration: cubic-bezier(0.16, 0.7, 0.3, 1);
+  --motion-easing-standard: ease;
+  --motion-easing-out: ease-out;
+  --motion-easing-smooth: ease-in-out;
+  --motion-easing-linear: linear;
+  --motion-intensity-page-distance: 18px;
+  --motion-intensity-page-tilt: 1.2deg;
+  --motion-intensity-page-perspective: 1200px;
+  --motion-intensity-page-scale: 0.99;
+  --motion-intensity-landing-reveal-distance: 20px;
+  --motion-intensity-card-perspective: 700px;
+  --motion-intensity-card-tilt: 4deg;
+  --motion-intensity-card-zoom: 1.06;
+  --motion-intensity-card-lift: 3px;
+  --motion-intensity-card-shadow: 48%;
+  --motion-intensity-card-glare: 18%;
+  --motion-intensity-card-glare-soft: 11%;
+  --motion-intensity-panel-lift: 2px;
+  --motion-intensity-button-lift: 1px;
+  --motion-intensity-button-press: 0.975;
+  --motion-intensity-nav-shift: 2px;
+  --motion-intensity-answer-lift: 1px;
+  --motion-intensity-magnetic-limit: 4px;
+  --motion-intensity-spotlight-size: 520px;
+  --motion-intensity-card-glow: 0.68;
+  --motion-intensity-ambient-fallback: 0.065;
+  --motion-intensity-ambient-fallback-ready: 0.035;
+  --motion-intensity-ambient-canvas: 0.44;
+  --motion-intensity-ambient-canvas-dark: 0.54;
+  --motion-intensity-spatial-fallback-field: 0.29;
+}
+
+@keyframes progress-fill-enter {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes motion-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes motion-pulse {
+  50% { opacity: 0.5; }
+}
+
+body {
+    transition: background-color var(--motion-duration-standard) var(--motion-easing-standard), color var(--motion-duration-standard) var(--motion-easing-standard);
+}
+:where(html *) {
+    transition-property: background-color, border-color, color, transform, opacity;
+    transition-duration: var(--motion-duration-standard);
+    transition-timing-function: var(--motion-easing-standard);
+}
+.workspace-background,
+  .landing-route,
+  .auth-page-shell,
+  .auth-page-shell header,
+  .auth-page-shell aside,
+  .auth-page-shell main,
+  .auth-page-shell section,
+  .workspace-background > div > header,
+  .workspace-background > aside,
+  .workspace-background main {
+    transition: background-color var(--motion-duration-medium) var(--motion-easing-standard), border-color var(--motion-duration-medium) var(--motion-easing-standard), color var(--motion-duration-medium) var(--motion-easing-standard);
+}
+.motion-page,
+  .auth-page-main > section,
+  .auth-brand-gradient > div {
+    animation: page-enter var(--motion-duration-page) var(--motion-easing-emphasized) backwards;
+}
+.auth-page-main > section > *,
+  .auth-brand-gradient ol li,
+  .workspace-background main:not(.learning-main-shell) > *,
+  .dashboard-stagger,
+  .planner-day-column,
+  .roadmap-stage-enter,
+  .roadmap-topic-enter {
+    animation: page-enter var(--motion-duration-page) var(--motion-easing-emphasized) backwards;
+}
+.auth-page-main > section > :nth-child(2) {
+    animation-delay: calc(var(--motion-stagger-step) * 2);
+}
+.auth-page-main > section > :nth-child(3) {
+    animation-delay: calc(var(--motion-stagger-step) * 2);
+}
+.auth-brand-gradient ol li:nth-child(2) {
+    animation-delay: var(--motion-stagger-step);
+}
+.auth-brand-gradient ol li:nth-child(3) {
+    animation-delay: calc(var(--motion-stagger-step) * 3);
+}
+.auth-brand-gradient ol li:nth-child(4) {
+    animation-delay: calc(var(--motion-stagger-step) * 3);
+}
+.workspace-background > aside {
+    transition: width var(--motion-duration-sidebar) var(--motion-easing-emphasized), background-color var(--motion-duration-standard) var(--motion-easing-standard),
+      border-color var(--motion-duration-standard) var(--motion-easing-standard), color var(--motion-duration-standard) var(--motion-easing-standard);
+}
+@media (min-width: 1024px) {
+    .workspace-background aside [data-sidebar-label] {
+      transition: max-width var(--motion-duration-sidebar) var(--motion-easing-emphasized),
+        opacity var(--motion-duration-interaction) var(--motion-easing-standard), transform var(--motion-duration-sidebar) var(--motion-easing-emphasized);
+    }
+}
+.workspace-background aside nav a::before {
+    transition: opacity var(--motion-duration-interaction) var(--motion-easing-standard), transform var(--motion-duration-standard) var(--motion-easing-emphasized);
+}
+.workspace-background aside nav a[aria-current='page']::before {
+    animation: nav-indicator-enter var(--motion-duration-navigation) var(--motion-easing-emphasized) both;
+}
+.workspace-background aside nav a[aria-current='page'] > svg {
+    animation: nav-icon-enter var(--motion-duration-navigation) var(--motion-easing-emphasized) both;
+}
+.workspace-background aside[data-sidebar-collapsed='true'] nav a[data-tooltip]::after {
+    transition: opacity var(--motion-duration-tooltip) var(--motion-easing-standard), transform var(--motion-duration-interaction) var(--motion-easing-emphasized),
+      visibility var(--motion-duration-none) var(--motion-easing-linear) var(--motion-duration-interaction);
+    opacity: 0;
+    transform: translate(4px, -50%) scale(0.96);
+    visibility: hidden;
+}
+.workspace-background aside[data-sidebar-collapsed='true'] nav a[data-tooltip]:hover::after,
+  .workspace-background aside[data-sidebar-collapsed='true'] nav a[data-tooltip]:focus-visible::after {
+    transition-delay: var(--motion-duration-none);
+    opacity: 1;
+    transform: translate(0, -50%) scale(1);
+    visibility: visible;
+}
+.workspace-background main article[class*='rounded']:not(.dashboard-card):not(.roadmap-topic-card):not([data-spatial-card]) {
+    transition: background-color var(--motion-duration-standard) var(--motion-easing-standard), border-color var(--motion-duration-standard) var(--motion-easing-standard), color var(--motion-duration-standard) var(--motion-easing-standard),
+      transform var(--motion-duration-interaction) var(--motion-easing-standard), box-shadow var(--motion-duration-interaction) var(--motion-easing-standard);
+}
+.workspace-background main:not(.learning-main-shell) table tbody tr {
+    animation: page-enter var(--motion-duration-page) var(--motion-easing-emphasized) backwards;
+}
+.workspace-background main:not(.learning-main-shell) table tbody tr:nth-child(2) {
+    animation-delay: var(--motion-stagger-step);
+}
+.workspace-background main:not(.learning-main-shell) table tbody tr:nth-child(3) {
+    animation-delay: calc(var(--motion-stagger-step) * 2);
+}
+.workspace-background main:not(.learning-main-shell) table tbody tr:nth-child(4) {
+    animation-delay: calc(var(--motion-stagger-step) * 3);
+}
+.workspace-background main:not(.learning-main-shell) table tbody tr:nth-child(5) {
+    animation-delay: calc(var(--motion-stagger-step) * 4);
+}
+.workspace-background main:not(.learning-main-shell) table tbody tr:nth-child(n + 6) {
+    animation-delay: calc(var(--motion-stagger-step) * 5);
+}
+.workspace-drawer-backdrop {
+    animation: drawer-backdrop-enter var(--motion-duration-interaction) var(--motion-easing-out) both;
+}
+.workspace-mobile-drawer {
+    animation: mobile-drawer-enter var(--motion-duration-drawer) var(--motion-easing-emphasized) both;
+}
+.workspace-right-drawer {
+    animation: right-drawer-enter var(--motion-duration-drawer) var(--motion-easing-emphasized) both;
+}
+dialog[open]::backdrop {
+    animation: backdrop-enter var(--motion-duration-standard) var(--motion-easing-out) both;
+}
+.assessment-question-content {
+    animation: page-enter var(--motion-duration-page) var(--motion-easing-emphasized) both;
+}
+.assessment-answer-option {
+    transition: transform var(--motion-duration-fast) var(--motion-easing-standard), border-color var(--motion-duration-fast) var(--motion-easing-standard), background-color var(--motion-duration-fast) var(--motion-easing-standard),
+      box-shadow var(--motion-duration-fast) var(--motion-easing-standard);
+}
+.assessment-answer-selected {
+    animation: assessment-answer-select var(--motion-duration-medium) var(--motion-easing-emphasized);
+}
+.assessment-results-enter,
+  .assessment-result-panel {
+    animation: assessment-result-enter var(--motion-duration-feedback) var(--motion-easing-emphasized) both;
+}
+.assessment-score-progress {
+    animation: assessment-score-ring var(--motion-duration-chart) var(--motion-easing-soft) both;
+}
+.assessment-review-item,
+  .assessment-suggestion-enter {
+    animation: assessment-result-enter var(--motion-duration-checkmark) var(--motion-easing-emphasized) backwards;
+}
+.assessment-review-correct {
+    animation: assessment-correct-indicator var(--motion-duration-checkmark) var(--motion-easing-soft) both;
+}
+.assessment-review-incorrect {
+    animation: assessment-incorrect-indicator var(--motion-duration-sidebar) var(--motion-easing-out) both;
+}
+.assessment-confetti-piece {
+    animation: assessment-confetti-burst var(--motion-duration-celebration) var(--motion-easing-celebration) both;
+}
+.lesson-transition {
+    animation: page-enter var(--motion-duration-page) var(--motion-easing-emphasized) both;
+}
+.lesson-transition .lesson-header {
+    animation: page-enter var(--motion-duration-page) var(--motion-easing-emphasized) both;
+}
+.lesson-transition .lesson-primary-section {
+    animation: page-enter var(--motion-duration-page) var(--motion-easing-emphasized) both;
+}
+.lesson-transition .lesson-section-what {
+    animation-delay: var(--motion-stagger-step);
+}
+.lesson-transition .lesson-section-why {
+    animation-delay: calc(var(--motion-stagger-step) * 2);
+}
+.lesson-transition .lesson-section-how {
+    animation-delay: calc(var(--motion-stagger-step) * 3);
+}
+.lesson-transition .lesson-section-where {
+    animation-delay: calc(var(--motion-stagger-step) * 4);
+}
+.lesson-transition .lesson-section-practice {
+    animation-delay: calc(var(--motion-stagger-step) * 5);
+}
+.lesson-disclosure,
+  .learning-context-details {
+    transition: grid-template-rows var(--motion-duration-dialog) var(--motion-easing-soft), opacity var(--motion-duration-interaction) var(--motion-easing-standard);
+}
+.lesson-completion-check-done {
+    animation: lesson-completion-check var(--motion-duration-navigation) var(--motion-easing-emphasized) both;
+}
+.motion-backdrop {
+    animation: drawer-backdrop-enter var(--motion-duration-interaction) var(--motion-easing-out) both;
+}
+.study-planner-session-check {
+    animation: lesson-completion-check var(--motion-duration-navigation) var(--motion-easing-emphasized) both;
+}
+.lesson-code-copy-success {
+    animation: lesson-copy-success var(--motion-duration-page) var(--motion-easing-out);
+}
+.lesson-resource-row {
+    transition: transform var(--motion-duration-interaction) var(--motion-easing-standard), background-color var(--motion-duration-interaction) var(--motion-easing-standard), box-shadow var(--motion-duration-interaction) var(--motion-easing-standard);
+}
+.learning-workspace-grid {
+    transition: grid-template-columns var(--motion-duration-medium) var(--motion-easing-soft), gap var(--motion-duration-standard) var(--motion-easing-standard);
+}
+.learning-context-panel-visible {
+    animation: learning-panel-enter var(--motion-duration-standard) var(--motion-easing-soft) both;
+}
+.learning-context-backdrop-visible {
+    animation: learning-backdrop-enter var(--motion-duration-interaction) var(--motion-easing-out) both;
+}
+.learning-section-nav-item {
+    transition: color var(--motion-duration-interaction) var(--motion-easing-standard), background-color var(--motion-duration-interaction) var(--motion-easing-standard);
+}
+.learning-section-nav-item::before {
+    transition: opacity var(--motion-duration-interaction) var(--motion-easing-standard), transform var(--motion-duration-interaction) var(--motion-easing-standard);
+}
+.learning-subtopic-item {
+    transition: background-color var(--motion-duration-interaction) var(--motion-easing-standard), color var(--motion-duration-interaction) var(--motion-easing-standard), box-shadow var(--motion-duration-interaction) var(--motion-easing-standard);
+}
+.roadmap-path::before {
+    animation: roadmap-path-draw var(--motion-duration-celebration) var(--motion-easing-emphasized) var(--motion-delay-roadmap-path) both;
+}
+.roadmap-milestone {
+    animation: roadmap-milestone-enter var(--motion-duration-milestone) var(--motion-easing-emphasized) backwards;
+}
+.roadmap-expand {
+    transition: grid-template-rows var(--motion-duration-feedback) var(--motion-easing-emphasized), opacity var(--motion-duration-standard) var(--motion-easing-standard);
+}
+.roadmap-completed-check {
+    animation: roadmap-checkmark var(--motion-duration-checkmark) var(--motion-easing-soft) both;
+}
+.topic-unlocked-glow {
+    animation: topic-unlocked-glow var(--motion-duration-achievement) var(--motion-easing-out);
+}
+.topic-skip-feedback {
+    animation: topic-skip-feedback var(--motion-duration-achievement) var(--motion-easing-out);
+}
+  @keyframes page-enter {
+    from {
+      opacity: 0;
+      transform: perspective(var(--motion-intensity-page-perspective))
+        translate3d(0, var(--motion-intensity-page-distance), 0)
+        rotateX(var(--motion-intensity-page-tilt))
+        scale(var(--motion-intensity-page-scale));
+    }
+
+    to {
+      opacity: 1;
+      transform: perspective(1200px) translate3d(0, 0, 0) rotateX(0) scale(1);
+    }
+  }
+
+  @keyframes mobile-drawer-enter {
+    from {
+      opacity: 0.7;
+      transform: translateX(-10px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes right-drawer-enter {
+    from {
+      opacity: 0.7;
+      transform: translateX(10px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes drawer-backdrop-enter {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes landing-gradient-drift {
+    0%,
+    100% {
+      transform: translate3d(-3.5%, -1.5%, 0) scale(0.97);
+    }
+
+    50% {
+      transform: translate3d(3.5%, 1.5%, 0) scale(1.06);
+    }
+  }
+
+  @keyframes landing-preview-float {
+    0%,
+    100% {
+      transform: translateY(0) rotate(0deg);
+    }
+
+    50% {
+      transform: translateY(-8px) rotate(0.35deg);
+    }
+  }
+
+  @keyframes landing-orbit-drift {
+    from {
+      transform: translate3d(-2%, -0.5%, 0) rotate(-17deg);
+    }
+
+    to {
+      transform: translate3d(2%, 1%, 0) rotate(-12deg);
+    }
+  }
+
+  @keyframes landing-orbit-drift-secondary {
+    from {
+      transform: translate3d(1.5%, 0.5%, 0) rotate(21deg);
+    }
+
+    to {
+      transform: translate3d(-2%, -1%, 0) rotate(16deg);
+    }
+  }
+
+  @keyframes orbit-dot-glow {
+    0%,
+    100% {
+      opacity: 0.78;
+      transform: scale(0.82);
+    }
+
+    50% {
+      opacity: 1;
+      transform: scale(1.18);
+    }
+  }
+
+  @keyframes landing-particle-float {
+    0%,
+    100% {
+      opacity: 0.68;
+      transform: translate3d(0, 0, 0) scale(0.82);
+    }
+
+    50% {
+      opacity: 1;
+      transform: translate3d(8px, -16px, 0) scale(1.2);
+    }
+  }
+
+  @keyframes landing-progress-fill {
+    from {
+      transform: scaleX(0);
+    }
+
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  @keyframes landing-checkmark-pop {
+    0% {
+      opacity: 0.45;
+      transform: scale(0.7);
+    }
+
+    75% {
+      opacity: 1;
+      transform: scale(1.15);
+    }
+
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes landing-mobile-menu-enter {
+    from {
+      opacity: 0;
+      transform: translateY(-5px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+    @keyframes status-message-enter {
+      from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.99);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes form-validation-feedback {
+      0%,
+      100% {
+        box-shadow: 0 0 0 0 transparent;
+      }
+
+      45% {
+        box-shadow: 0 0 0 4px rgb(239 68 68 / 0.16);
+      }
+    }
+
+  @keyframes overlay-enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.97);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes dialog-enter {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.965);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes backdrop-enter {
+    from {
+      background-color: rgb(2 6 23 / 0);
+    }
+
+    to {
+      background-color: rgb(2 6 23 / 0.6);
+    }
+  }
+
+  @keyframes assessment-answer-select {
+    0% {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--app-primary) 16%, transparent);
+      transform: scale(0.975);
+    }
+
+    68% {
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary) 16%, transparent);
+      transform: scale(1.02);
+    }
+
+    100% {
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--app-primary) 14%, transparent);
+      transform: scale(1);
+    }
+  }
+
+  @keyframes assessment-result-enter {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.99);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes assessment-score-ring {
+    from {
+      stroke-dashoffset: 263.89;
+    }
+
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes assessment-correct-indicator {
+    0% {
+      opacity: 0.4;
+      transform: scale(0.8);
+    }
+
+    75% {
+      opacity: 1;
+      transform: scale(1.08);
+    }
+
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes assessment-incorrect-indicator {
+    from {
+      opacity: 0.55;
+      transform: translateX(2px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes assessment-confetti-burst {
+    0% {
+      opacity: 0;
+      transform: translate(0, 0) rotate(0) scale(0.5);
+    }
+
+    18% {
+      opacity: 0.9;
+    }
+
+    100% {
+      opacity: 0;
+      transform: translate(var(--confetti-x), var(--confetti-y)) rotate(var(--confetti-rotate)) scale(0.75);
+    }
+  }
+
+  @keyframes lesson-completion-check {
+    0% {
+      opacity: 0.4;
+      transform: scale(0.65);
+    }
+
+    72% {
+      opacity: 1;
+      transform: scale(1.16);
+    }
+
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes lesson-copy-success {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+
+    40% {
+      box-shadow: 0 0 0 3px rgb(52 211 153 / 0.24);
+    }
+  }
+
+  @keyframes learning-panel-enter {
+    from {
+      opacity: 0;
+      transform: translateX(10px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes learning-backdrop-enter {
+    from {
+      background-color: rgb(15 23 42 / 0);
+    }
+
+    to {
+      background-color: rgb(15 23 42 / 0.35);
+    }
+  }
+
+  @keyframes activity-bar-enter {
+    from {
+      opacity: 0.45;
+      transform: scaleY(0);
+    }
+
+    to {
+      opacity: 1;
+      transform: scaleY(1);
+    }
+  }
+
+  @keyframes roadmap-path-draw {
+    from {
+      opacity: 0.35;
+      transform: scaleY(0);
+    }
+
+    to {
+      opacity: 1;
+      transform: scaleY(1);
+    }
+  }
+
+  @keyframes roadmap-milestone-enter {
+    0% {
+      opacity: 0;
+      transform: scale(0.45);
+    }
+
+    72% {
+      opacity: 1;
+      transform: scale(1.14);
+    }
+
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes nav-indicator-enter {
+    from {
+      opacity: 0.35;
+      transform: translateY(-50%) scaleY(0.2);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(-50%) scaleY(1);
+    }
+  }
+
+  @keyframes nav-icon-enter {
+    from {
+      opacity: 0.7;
+      transform: scale(0.72) rotate(-8deg);
+    }
+
+    to {
+      opacity: 1;
+      transform: scale(1) rotate(0);
+    }
+  }
+
+  @keyframes tab-selection-enter {
+    0% {
+      opacity: 0.8;
+      transform: scale(0.97);
+    }
+
+    72% {
+      opacity: 1;
+      transform: scale(1.025);
+    }
+
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  @keyframes workspace-ambient-drift {
+    0% {
+      opacity: 0.56;
+      transform: translate3d(-2.5%, -1%, 0) scale(0.96);
+    }
+
+    100% {
+      opacity: 1;
+      transform: translate3d(2.5%, 1%, 0) scale(1.06);
+    }
+  }
+
+  @keyframes auth-ambient-drift {
+    0% {
+      transform: translate3d(-2.5%, -1%, 0) scale(0.96);
+    }
+
+    100% {
+      transform: translate3d(2.5%, 1.5%, 0) scale(1.05);
+    }
+  }
+
+  @keyframes roadmap-checkmark {
+    0% {
+      opacity: 0;
+      transform: scale(0.55) rotate(-12deg);
+    }
+
+    75% {
+      opacity: 1;
+      transform: scale(1.12);
+    }
+
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes topic-unlocked-glow {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+
+    24%,
+    48% {
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary) 24%, transparent);
+    }
+  }
+
+  @keyframes topic-skip-feedback {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+
+    24%,
+    48% {
+      box-shadow: 0 0 0 3px color-mix(in srgb, #f59e0b 24%, transparent);
+    }
+  }
+
+  @keyframes skeleton-shimmer {
+    from {
+      background-position: 100% 0;
+    }
+
+    to {
+      background-position: -120% 0;
+    }
+  }
+
+  .landing-hero-gradient::after {
+    animation: landing-gradient-drift var(--motion-duration-landing-gradient) var(--motion-easing-smooth) infinite;
+}
+
+  .landing-hero-orbit {
+    animation: landing-orbit-drift var(--motion-duration-landing-gradient) var(--motion-easing-smooth) infinite alternate;
+}
+
+  .landing-hero-orbit::after {
+    animation: orbit-dot-glow var(--motion-duration-dot) var(--motion-easing-smooth) infinite;
+}
+
+  .landing-hero-orbit-secondary {
+    animation: landing-orbit-drift-secondary var(--motion-duration-secondary-gradient) var(--motion-easing-smooth) infinite alternate;
+}
+
+  .landing-hero-particle {
+    animation: landing-particle-float var(--motion-duration-particle) var(--motion-easing-smooth) infinite;
+}
+
+  .landing-hero-particle-two {
+    animation-delay: var(--motion-phase-secondary);
+    animation-duration: var(--motion-duration-particle-secondary);
+}
+
+  .landing-hero-enter {
+    animation: page-enter var(--motion-duration-page) var(--motion-easing-emphasized) both;
+}
+
+  .landing-route [data-landing-revealed='true'] {
+    animation: page-enter var(--motion-duration-page) var(--motion-easing-emphasized) backwards;
+}
+
+  .landing-route[data-landing-reveal-ready='true'] [data-landing-reveal]:not([data-landing-revealed='true']) {
+    opacity: 0;
+    transform: translateY(var(--motion-intensity-landing-reveal-distance));
+}
+
+  .landing-preview-reveal[data-landing-revealed='true'] .landing-preview-progress {
+    animation: landing-progress-fill var(--motion-duration-celebration) var(--motion-easing-soft) both;
+    transform-origin: left center;
+}
+
+  .landing-preview-reveal[data-landing-revealed='true'] .landing-preview-stage {
+    animation: page-enter var(--motion-duration-page) var(--motion-easing-emphasized) both;
+}
+
+  .landing-preview-reveal[data-landing-revealed='true'] .landing-preview-completion {
+    animation: landing-checkmark-pop var(--motion-duration-page) var(--motion-easing-soft) var(--motion-delay-feedback) both;
+}
+
+  .landing-product-preview {
+    animation: landing-preview-float var(--motion-duration-preview) var(--motion-easing-smooth) var(--motion-delay-preview) infinite;
+}
+
+  .landing-nav-link {
+    transition: color var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+  .landing-nav-link::after {
+    transition: transform var(--motion-duration-interaction) var(--motion-easing-standard);
+    transform: scaleX(0);
+    transform-origin: left;
+}
+
+  .landing-nav-link:hover::after,
+  .landing-nav-link:focus-visible::after {
+    transform: scaleX(1);
+}
+
+  .landing-mobile-navigation:not([hidden]) {
+    animation: landing-mobile-menu-enter var(--motion-duration-standard) var(--motion-easing-emphasized) both;
+}
+
+  .auth-brand-gradient::after {
+    animation: auth-ambient-drift var(--motion-duration-auth-gradient) var(--motion-easing-smooth) infinite alternate;
+}
+
+  .workspace-gradient::before {
+    animation: workspace-ambient-drift var(--motion-duration-workspace-gradient) var(--motion-easing-smooth) infinite alternate;
+}
+
+  .spatial-motion-layer {
+    transition: opacity var(--motion-duration-interaction) var(--motion-easing-standard);
+}
+
+  .spatial-ambient-fallback {
+    animation: spatial-gradient-drift var(--motion-duration-secondary-gradient) var(--motion-easing-smooth) infinite alternate;
+}
+
+  .spatial-cursor-spotlight {
+    transition: opacity var(--motion-duration-interaction) var(--motion-easing-standard);
+}
+
+  .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card)::after {
+    transition: opacity var(--motion-duration-interaction) var(--motion-easing-standard);
+}
+
+  [data-spatial-card="tilt"] > :first-child {
+    transition: scale var(--motion-duration-medium) var(--motion-easing-emphasized);
+}
+
+  .spatial-fallback-field {
+    animation: spatial-gradient-drift var(--motion-duration-workspace-gradient) var(--motion-easing-smooth) infinite alternate;
+}
+
+  .spatial-fallback-field span {
+    animation: spatial-orbit var(--motion-duration-orbit) var(--motion-easing-linear) infinite;
+}
+
+  .spatial-fallback-field span + span {
+    animation-duration: var(--motion-duration-orbit-secondary);
+    animation-direction: reverse;
+}
+
+  @keyframes spatial-orbit {
+    to { transform: rotate(360deg); }
+  }
+
+  .spatial-motion-enabled .spatial-magnetic {
+    transition: transform var(--motion-duration-interaction) var(--motion-easing-emphasized),
+      translate var(--motion-duration-interaction) var(--motion-easing-emphasized), color var(--motion-duration-fast) var(--motion-easing-standard), background-color var(--motion-duration-fast) var(--motion-easing-standard), border-color var(--motion-duration-fast) var(--motion-easing-standard),
+      box-shadow var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+  .spatial-motion-enabled .spatial-magnetic:hover::after,
+  .spatial-motion-enabled .spatial-magnetic:focus-visible::after {
+    animation: spatial-button-sweep var(--motion-duration-shine) var(--motion-easing-emphasized) both;
+}
+
+  .spatial-progress-fallback circle {
+    transition: stroke-dashoffset var(--motion-duration-data) var(--motion-easing-emphasized);
+}
+
+  .spatial-tutor-avatar-animated:not(.spatial-tutor-avatar-ready) .spatial-tutor-avatar-fallback svg {
+    animation: spatial-avatar-float var(--motion-duration-dot) var(--motion-easing-smooth) infinite alternate;
+}
+
+  @keyframes spatial-avatar-float {
+    from { transform: translateY(-2px); }
+    to { transform: translateY(2px); }
+  }
+
+  @keyframes spatial-gradient-drift {
+    from { transform: translate3d(-1.5%, -1%, 0) scale(1); }
+    to { transform: translate3d(1.5%, 1%, 0) scale(1.04); }
+  }
+
+  @keyframes spatial-button-sweep {
+    0% { opacity: 0; background-position: 100% 0; }
+    15%,
+    82% { opacity: 1; }
+    100% { opacity: 0; background-position: 0 0; }
+  }
+
+  input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  animation: form-validation-feedback var(--motion-duration-feedback) var(--motion-easing-out);
+}
+
+  .assessment-exam-action-secondary {
+  transition: background-color var(--motion-duration-fast) var(--motion-easing-standard), color var(--motion-duration-fast) var(--motion-easing-standard), border-color var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+  @media (min-width: 1024px) {
+    .tutor-history {
+    animation: learning-panel-enter var(--motion-duration-standard) var(--motion-easing-soft) both;
+    }
+}
+
+.motion-spinner {
+  animation: motion-spin var(--motion-duration-spinner) var(--motion-easing-linear) infinite;
+}
+
+.motion-pulse {
+  animation: motion-pulse var(--motion-duration-pulse) var(--motion-easing-smooth) infinite;
+}
+
+.motion-page-stagger > * {
+  animation: page-enter var(--motion-duration-page) var(--motion-easing-emphasized) backwards;
+}
+
+.motion-page-stagger > :nth-child(2) {
+  animation-delay: calc(var(--motion-stagger-step) * 1);
+}
+
+.motion-page-stagger > :nth-child(3) {
+  animation-delay: calc(var(--motion-stagger-step) * 2);
+}
+
+.motion-page-stagger > :nth-child(4) {
+  animation-delay: calc(var(--motion-stagger-step) * 3);
+}
+
+.motion-page-stagger > :nth-child(n + 5) {
+  animation-delay: calc(var(--motion-stagger-step) * 4);
+}
+
+[data-motion-index='0'] { --motion-stagger-index: 0; }
+[data-motion-index='1'] { --motion-stagger-index: 1; }
+[data-motion-index='2'] { --motion-stagger-index: 2; }
+[data-motion-index='3'] { --motion-stagger-index: 3; }
+[data-motion-index='4'] { --motion-stagger-index: 4; }
+[data-motion-index='5'] { --motion-stagger-index: 5; }
+[data-motion-index='6'] { --motion-stagger-index: 6; }
+[data-motion-index='7'] { --motion-stagger-index: 7; }
+[data-motion-index='8'] { --motion-stagger-index: 8; }
+[data-motion-index='9'] { --motion-stagger-index: 9; }
+[data-motion-index='10'] { --motion-stagger-index: 10; }
+[data-motion-index='11'] { --motion-stagger-index: 11; }
+[data-motion-index='12'] { --motion-stagger-index: 12; }
+
+[data-motion-index] {
+  animation-delay: calc(var(--motion-stagger-step) * var(--motion-stagger-index, 0));
+}
+
+.motion-stagger-offset-3[data-motion-index] {
+  animation-delay: calc((var(--motion-stagger-index, 0) + 3) * var(--motion-stagger-step));
+}
+
+.motion-card,
+.dashboard-card,
+.surface-card,
+[data-spatial-card] {
+  transition:
+    transform var(--motion-duration-medium) var(--motion-easing-emphasized),
+    color var(--motion-duration-standard) var(--motion-easing-standard),
+    background-color var(--motion-duration-standard) var(--motion-easing-standard),
+    border-color var(--motion-duration-interaction) var(--motion-easing-standard),
+    box-shadow var(--motion-duration-interaction) var(--motion-easing-standard);
+}
+
+.motion-card--stat,
+[data-spatial-card='tilt'] {
+  transform-style: preserve-3d;
+}
+
+.motion-button,
+button {
+  transition:
+    transform var(--motion-duration-interaction) var(--motion-easing-emphasized),
+    color var(--motion-duration-fast) var(--motion-easing-standard),
+    background-color var(--motion-duration-fast) var(--motion-easing-standard),
+    border-color var(--motion-duration-fast) var(--motion-easing-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.motion-button--primary,
+[data-spatial-magnetic] {
+  position: relative;
+}
+
+.motion-button--primary::after,
+[data-spatial-magnetic]::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.34) 50%, transparent 65%);
+  background-size: 250% 100%;
+  background-position: 100% 0;
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+}
+
+.motion-button--primary:hover::after,
+.motion-button--primary:focus-visible::after,
+[data-spatial-magnetic]:hover::after,
+[data-spatial-magnetic]:focus-visible::after {
+  animation: spatial-button-sweep var(--motion-duration-shine) var(--motion-easing-emphasized) both;
+}
+
+.motion-navigation,
+.workspace-background nav a,
+.workspace-background [role='tab'],
+.workspace-background [role='menuitem'] {
+  transition:
+    color var(--motion-duration-interaction) var(--motion-easing-standard),
+    background-color var(--motion-duration-interaction) var(--motion-easing-standard),
+    border-color var(--motion-duration-interaction) var(--motion-easing-standard),
+    box-shadow var(--motion-duration-interaction) var(--motion-easing-standard),
+    transform var(--motion-duration-interaction) var(--motion-easing-emphasized),
+    gap var(--motion-duration-standard) var(--motion-easing-emphasized);
+}
+
+.motion-tab[aria-selected='true'],
+.workspace-background [role='tab'][aria-selected='true'] {
+  animation: tab-selection-enter var(--motion-duration-dialog) var(--motion-easing-emphasized) both;
+}
+
+.motion-menu,
+.workspace-background [role='menu'],
+.workspace-background [role='status'],
+.workspace-background [role='alert'],
+[data-toast].toast-enter {
+  animation: overlay-enter var(--motion-duration-standard) var(--motion-easing-emphasized) backwards;
+}
+
+.motion-dialog,
+dialog[open] {
+  animation: dialog-enter var(--motion-duration-dialog) var(--motion-easing-emphasized) backwards;
+}
+
+.motion-drawer,
+.workspace-mobile-drawer {
+  animation: mobile-drawer-enter var(--motion-duration-drawer) var(--motion-easing-emphasized) both;
+}
+
+.motion-progress,
+.progress-fill {
+  transform-origin: left center;
+  transition: width var(--motion-duration-data) var(--motion-easing-emphasized);
+  animation: progress-fill-enter var(--motion-duration-data) var(--motion-easing-emphasized) both;
+}
+
+.motion-chart,
+.activity-bar {
+  animation: activity-bar-enter var(--motion-duration-chart) var(--motion-easing-emphasized) both;
+}
+
+.motion-loading,
+.skeleton-shimmer {
+  animation: skeleton-shimmer var(--motion-duration-skeleton) var(--motion-easing-smooth) infinite;
+}
+
+.motion-feedback,
+.status-message {
+  animation: status-message-enter var(--motion-duration-dialog) var(--motion-easing-emphasized) both;
+}
+
+.motion-ambient {
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .motion-card--stat:hover,
+  .motion-card--content:hover,
+  .dashboard-card:hover,
+  .surface-card:hover,
+  [data-spatial-card='panel']:hover,
+  .workspace-background main article[class*='rounded']:not(.dashboard-card):not(.roadmap-topic-card):not([data-spatial-card]):hover,
+  .roadmap-topic-card:hover,
+  .lesson-resource-row:hover {
+    transform: translateY(calc(-1 * var(--motion-intensity-panel-lift)));
+    box-shadow: 0 12px 24px -16px rgb(15 23 42 / 0.44);
+  }
+
+  .motion-card--stat:hover,
+  .dashboard-card:hover,
+  [data-spatial-card='tilt']:hover {
+    transform: translateY(calc(-1 * var(--motion-intensity-card-lift)));
+  }
+
+  button:not(:disabled):not([class~='inset-0']):hover,
+  .motion-button--primary:hover,
+  .motion-button--secondary:hover,
+  .motion-button--icon:hover {
+    transform: translateY(calc(-1 * var(--motion-intensity-button-lift)));
+  }
+
+  .workspace-background aside nav a:not([aria-current='page']):hover {
+    transform: translateX(var(--motion-intensity-nav-shift));
+  }
+
+  .workspace-background main button[class*='bg-blue-']:not(:disabled):hover,
+  .workspace-background main button[class*='bg-indigo-']:not(:disabled):hover,
+  .assessment-answer-option:hover {
+    transform: translateY(calc(-1 * var(--motion-intensity-answer-lift)));
+  }
+
+  .lesson-resource-row:hover {
+    background-color: color-mix(in srgb, var(--app-primary) 3%, var(--app-surface));
+  }
+
+  .motion-button--icon:hover {
+    transform: scale(1.04);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .spatial-motion-enabled [data-spatial-card='tilt'].spatial-card-active {
+    transform:
+      perspective(var(--motion-intensity-card-perspective))
+      rotateX(var(--spatial-rotate-x, 0deg))
+      rotateY(var(--spatial-rotate-y, 0deg))
+      translateY(calc(-1 * var(--motion-intensity-card-lift)));
+  }
+
+  .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card).spatial-card-active::after {
+    opacity: var(--motion-intensity-card-glow);
+  }
+
+  .spatial-motion-enabled :is([data-spatial-card], .dashboard-card, .surface-card).spatial-card-active {
+    box-shadow: 0 12px 24px -18px color-mix(in srgb, var(--app-primary) var(--motion-intensity-card-shadow), transparent);
+  }
+
+  .spatial-motion-enabled :is(article, a, button)[data-spatial-card='panel'].spatial-card-active {
+    transform: translateY(calc(-1 * var(--motion-intensity-panel-lift)));
+  }
+
+  .spatial-motion-enabled [data-spatial-card='tilt'].spatial-card-active > :first-child {
+    scale: var(--motion-intensity-card-zoom);
+  }
+
+  .spatial-motion-enabled [data-spatial-magnetic]:not(:disabled) {
+    translate: var(--spatial-button-x, 0px) var(--spatial-button-y, 0px);
+  }
+}
+
+.motion-button:active,
+button:active:not(:disabled):not([class~='inset-0']) {
+  transform: scale(var(--motion-intensity-button-press));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: var(--motion-duration-reduced) !important;
+    animation-delay: var(--motion-duration-none) !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: var(--motion-duration-reduced) !important;
+    scroll-behavior: auto !important;
+  }
+
+  .landing-hero-gradient::after,
+  .landing-hero-orbit,
+  .landing-hero-orbit::after,
+  .landing-hero-orbit-secondary,
+  .landing-hero-particle,
+  .landing-product-preview,
+  .auth-brand-gradient::after,
+  .workspace-gradient::before,
+  .spatial-ambient-fallback,
+  .spatial-fallback-field,
+  .spatial-fallback-field span,
+  .spatial-tutor-avatar-animated:not(.spatial-tutor-avatar-ready) .spatial-tutor-avatar-fallback svg,
+  .motion-ambient,
+  .motion-spinner,
+  .motion-pulse {
+    animation: none !important;
+  }
+
+  .spatial-motion-layer,
+  .spatial-cursor-spotlight {
+    display: none !important;
+  }
+
+  .motion-card--stat:hover,
+  .motion-card--content:hover,
+  .motion-button:hover,
+  [data-spatial-card]:hover,
+  [data-spatial-magnetic]:hover {
+    transform: none !important;
+  }
+
+  .spatial-motion-enabled [data-spatial-card='tilt'].spatial-card-active,
+  .spatial-motion-enabled :is(article, a, button)[data-spatial-card='panel'].spatial-card-active {
+    transform: none !important;
+  }
+
+  [data-spatial-card='tilt'].spatial-card-active > :first-child {
+    scale: none !important;
+  }
+
+  .spatial-motion-enabled [data-spatial-magnetic] {
+    translate: none !important;
+  }
+
+}

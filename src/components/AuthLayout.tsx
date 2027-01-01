@@ -5,6 +5,7 @@ import { AppearanceControl } from './AppearanceControl';
 import { BrandHomeLink } from './BrandHomeLink';
 import { SpatialMotionLayer } from './spatial/SpatialMotionLayer';
 import { usePageMetadata } from '../utils/pageMetadata';
+import { MOTION_VARIANTS } from '../motion/motion';
 
 const learningSteps = [
   { title: 'Set your learning goal', Icon: Target },
@@ -27,7 +28,7 @@ export function AuthLayout({
   usePageMetadata(`${pageTitle} | PathCraft Learning`, description);
 
   return (
-    <div className="auth-page-shell spatial-motion-enabled relative isolate min-h-dvh bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+    <div className="auth-page-shell motion-page-scope spatial-motion-enabled relative isolate min-h-dvh bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
       <SpatialMotionLayer />
       <a
         href="#auth-main-content"
@@ -156,7 +157,7 @@ export function GoogleSignInButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+      className={`inline-flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-800  hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 ${MOTION_VARIANTS.button.secondary}`}
     >
       <svg viewBox="0 0 48 48" aria-hidden="true" className="h-4 w-4">
         <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 38.05 46.98 31.9 46.98 24.55Z" />

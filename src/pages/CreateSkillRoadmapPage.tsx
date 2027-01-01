@@ -373,7 +373,7 @@ export function CreateSkillRoadmapPage() {
                 onClick={() => void generateRoadmap()}
                 leadingIcon={
                   generating ? (
-                    <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    <LoaderCircle className="h-3.5 w-3.5 motion-spinner" aria-hidden="true" />
                   ) : (
                     <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                   )
@@ -390,7 +390,7 @@ export function CreateSkillRoadmapPage() {
                     onClick={() => void handleSaveAsSharedTemplate()}
                     leadingIcon={
                       savingTemplate ? (
-                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        <LoaderCircle className="h-3.5 w-3.5 motion-spinner" aria-hidden="true" />
                       ) : (
                         <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
                       )
@@ -406,7 +406,7 @@ export function CreateSkillRoadmapPage() {
                   onClick={() => void handleSaveAndStart()}
                   leadingIcon={
                     saving ? (
-                      <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      <LoaderCircle className="h-4 w-4 motion-spinner" aria-hidden="true" />
                     ) : (
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                     )
@@ -446,7 +446,7 @@ export function CreateSkillRoadmapPage() {
                         type="button"
                         aria-pressed={skill === suggestion}
                         onClick={() => updateConfiguration({ skill: suggestion })}
-                        className={`min-h-7 rounded-full border px-2.5 text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                        className={`min-h-7 rounded-full border px-2.5 text-[11px] font-medium  focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
                           skill === suggestion
                             ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200'
                             : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800'
@@ -462,7 +462,7 @@ export function CreateSkillRoadmapPage() {
                       className="inline-flex min-h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-indigo-300 dark:hover:bg-indigo-950/50"
                     >
                       {showAllSkills ? 'Show less' : 'Show more'}
-                      <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showAllSkills ? 'rotate-180' : ''}`} aria-hidden="true" />
+                      <ChevronDown className={`h-3.5 w-3.5  ${showAllSkills ? 'rotate-180' : ''}`} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -478,7 +478,7 @@ export function CreateSkillRoadmapPage() {
                         type="button"
                         aria-pressed={skillLevel === option.value}
                         onClick={() => updateConfiguration({ skillLevel: option.value })}
-                        className={`min-w-0 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                        className={`min-w-0 rounded-lg border px-3 py-2 text-left  focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
                           skillLevel === option.value
                             ? 'border-indigo-500 bg-indigo-50 dark:border-indigo-400 dark:bg-indigo-950/50'
                             : 'border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800'
@@ -541,7 +541,7 @@ export function CreateSkillRoadmapPage() {
                   disabled={generating || !skill.trim()}
                   leadingIcon={
                     generating ? (
-                      <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      <LoaderCircle className="h-4 w-4 motion-spinner" aria-hidden="true" />
                     ) : (
                       <Sparkles className="h-4 w-4" aria-hidden="true" />
                     )

@@ -31,6 +31,7 @@ import { getUserRoadmaps, getAllUserTopics } from '../services/firestoreService'
 import type { Roadmap, Topic, StudyPlannerData, StudySession, StudyPlannerPreferences } from '../types/models';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { MOTION_VARIANTS } from '../motion/motion';
 import {
   addMinutes,
   formatDateKey,
@@ -156,7 +157,7 @@ function SessionCard({
       onClick={() => onSelect(session)}
       data-spatial-card="panel"
       aria-label={`View ${session.topicTitle} session details`}
-      className={`w-full min-w-0 rounded-lg border border-l-4 p-2 text-left transition duration-150 hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${roadmapColor.border} ${roadmapColor.accent} ${roadmapColor.background}`}
+      className={`w-full min-w-0 rounded-lg border border-l-4 p-2 text-left   hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${roadmapColor.border} ${roadmapColor.accent} ${roadmapColor.background}`}
     >
       <div className="flex min-w-0 items-center justify-between gap-1 text-[10px] font-medium text-zinc-600 dark:text-zinc-300">
         <span className="truncate">{session.startTime}–{session.endTime}</span>
@@ -202,7 +203,7 @@ function DayColumn({
     <section
       data-spatial-card="panel"
       className={`planner-day-column flex min-w-0 flex-col rounded-xl border ${isToday ? 'border-indigo-300 bg-indigo-50/50 ring-1 ring-indigo-200 dark:border-indigo-800 dark:bg-indigo-950/20 dark:ring-indigo-900' : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}`}
-      style={{ animationDelay: `${day.index * 24}ms` }}
+      data-motion-index={day.index}
     >
       <header className={`flex min-h-[4.25rem] flex-col justify-center border-b px-2 py-2 ${isToday ? 'border-indigo-200 bg-indigo-100/50 dark:border-indigo-900 dark:bg-indigo-950/30' : 'border-zinc-100 dark:border-zinc-800'}`}>
         <div className="flex items-center justify-between gap-1">
@@ -503,7 +504,7 @@ export function StudyPlannerPage() {
     onMovePriority: (direction: 'up' | 'down') => void;
   }) {
     return (
-      <div className={`flex items-center gap-3 rounded-lg border p-2 transition-colors ${
+      <div className={`flex items-center gap-3 rounded-lg border p-2  ${
         isSelected
           ? 'border-indigo-200 bg-indigo-50/40 dark:border-indigo-900/70 dark:bg-indigo-950/20'
           : 'border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-900/60'
@@ -527,7 +528,7 @@ export function StudyPlannerPage() {
         </button>
         <div className="hidden h-3 w-14 shrink-0 overflow-hidden rounded-full bg-zinc-200 sm:block dark:bg-zinc-700">
           <div
-            className="h-full bg-indigo-600 transition-all"
+            className="h-full bg-indigo-600 "
             style={{ width: `${progress}%` }}
           />
         </div>
@@ -691,7 +692,7 @@ export function StudyPlannerPage() {
               setActionError(null);
               setShowPreferences(true);
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800 sm:text-sm"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium  hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800 sm:text-sm"
           >
             <Settings className="h-4 w-4" aria-hidden="true" />
             <span>Customize Plan</span>
@@ -700,9 +701,9 @@ export function StudyPlannerPage() {
             type="button"
             onClick={() => void handleGenerateSessions()}
             disabled={saving || !plannerData}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-60 sm:text-sm"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white  hover:bg-indigo-700 disabled:opacity-60 sm:text-sm"
           >
-            <RotateCcw className={`h-4 w-4 ${saving ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <RotateCcw className={`h-4 w-4 ${saving ? 'motion-spinner' : ''}`} aria-hidden="true" />
             <span>Auto Generate</span>
           </button>
         </div>
@@ -740,7 +741,7 @@ export function StudyPlannerPage() {
         </div>
       ) : (
         <div className="flex min-w-0 flex-none flex-col gap-3 md:min-h-0 md:flex-1">
-          <section data-motion-group="" className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3" aria-label="Weekly study summary">
+          <section data-motion-group="" className={`${MOTION_VARIANTS.pageStagger} grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3`} aria-label="Weekly study summary">
             {[
               { label: 'Study Time', value: `${week.totalHours}h`, detail: 'planned this week', Icon: Clock, iconStyle: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-300' },
               { label: 'Roadmaps', value: week.roadmapsCovered.length, detail: 'in this plan', Icon: Target, iconStyle: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300' },
@@ -766,7 +767,7 @@ export function StudyPlannerPage() {
                 type="button"
                 onClick={() => setWeekOffset((offset) => offset - 1)}
                 aria-label="Previous week"
-                className="shrink-0 rounded-lg p-2 text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                className="shrink-0 rounded-lg p-2 text-zinc-600  hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
@@ -783,7 +784,7 @@ export function StudyPlannerPage() {
                 type="button"
                 onClick={() => setWeekOffset((offset) => offset + 1)}
                 aria-label="Next week"
-                className="shrink-0 rounded-lg p-2 text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                className="shrink-0 rounded-lg p-2 text-zinc-600  hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>
@@ -795,7 +796,7 @@ export function StudyPlannerPage() {
                 setSelectedMobileDay(todayIndex);
               }}
               aria-current={weekOffset === 0 ? 'date' : undefined}
-              className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors sm:self-auto ${
+              className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold  sm:self-auto ${
                 weekOffset === 0
                   ? 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300'
                   : 'border-zinc-200 text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800'
@@ -815,7 +816,7 @@ export function StudyPlannerPage() {
                 role="tab"
                 aria-selected={selectedMobileDay === day.index}
                 onClick={() => setSelectedMobileDay(day.index)}
-                className={`flex min-w-0 flex-col items-center rounded-lg border px-0.5 py-2 transition-colors ${
+                className={`flex min-w-0 flex-col items-center rounded-lg border px-0.5 py-2  ${
                   selectedMobileDay === day.index
                     ? 'border-indigo-500 bg-indigo-600 text-white'
                     : day.isToday
@@ -894,14 +895,14 @@ export function StudyPlannerPage() {
 
       {selectedSession && (
         <div
-          className="study-planner-session-backdrop fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4"
+          className={`${MOTION_VARIANTS.backdrop} fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4`}
           onClick={() => setSelectedSession(null)}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="session-details-heading"
-            className="study-planner-session-dialog w-full max-w-md rounded-xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
+            className={`${MOTION_VARIANTS.dialog} w-full max-w-md rounded-xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950`}
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -1029,7 +1030,7 @@ export function StudyPlannerPage() {
                               ? editPreferences.availableDays.filter((d) => d !== day.index)
                               : [...editPreferences.availableDays, day.index].sort((a, b) => a - b),
                           })}
-                          className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[var(--app-control-radius)] border px-1 py-1 text-xs font-medium transition-colors ${
+                          className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[var(--app-control-radius)] border px-1 py-1 text-xs font-medium  ${
                             enabled
                               ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
                               : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800'
