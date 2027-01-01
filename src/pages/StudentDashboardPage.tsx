@@ -558,10 +558,16 @@ export function StudentDashboardPage() {
       <div
         className={`mx-auto flex min-w-0 w-full max-w-[1400px] flex-col gap-3 ${
           showRoadmapList
-            ? 'h-full min-h-0 p-4 sm:px-6 lg:px-9'
+            ? 'relative isolate h-full min-h-0 p-4 sm:px-6 lg:px-9'
             : 'relative isolate min-h-full xl:h-full xl:min-h-0'
         }`}
       >
+        {showRoadmapList && (
+          <div aria-hidden="true" className="roadmap-list-ambient-layer">
+            <span className="dashboard-ambient-orb dashboard-ambient-orb-primary" />
+            <span className="dashboard-ambient-orb dashboard-ambient-orb-secondary" />
+          </div>
+        )}
         {!showRoadmapList && (
           <div aria-hidden="true" className="dashboard-ambient-layer">
             <span className="dashboard-ambient-orb dashboard-ambient-orb-primary" />

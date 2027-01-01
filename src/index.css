@@ -59,18 +59,6 @@
   --font-display: 'Google Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
-@keyframes table-row-enter {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @layer base {
   :root {
     --font-display: 'Google Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -89,6 +77,8 @@
     --app-gradient-blue: #dbeafe;
     --app-gradient-dot: rgb(79 70 229 / 0.045);
     --app-control-radius: 0.65rem;
+    --app-motion-page-duration: 420ms;
+    --app-motion-page-easing: cubic-bezier(0.22, 1, 0.36, 1);
     --app-scrollbar-thumb: #cbd5e1;
     --app-scrollbar-thumb-hover: #94a3b8;
     color-scheme: light;
@@ -247,20 +237,21 @@
     transition: background-color 260ms ease, border-color 260ms ease, color 260ms ease;
   }
 
-  .landing-route {
-    animation: page-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  }
-
-  .auth-page-main > section {
-    animation: page-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  }
-
+  .landing-route,
+  .auth-page-main > section,
   .auth-brand-gradient > div {
-    animation: section-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: page-enter var(--app-motion-page-duration) var(--app-motion-page-easing) backwards;
   }
 
-  .auth-page-main > section > * {
-    animation: section-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  .auth-page-main > section > *,
+  .auth-brand-gradient ol li,
+  .workspace-background main .page-header,
+  .workspace-background main:not(.learning-main-shell) > *,
+  .dashboard-stagger,
+  .planner-day-column,
+  .roadmap-stage-enter,
+  .roadmap-topic-enter {
+    animation: page-enter var(--app-motion-page-duration) var(--app-motion-page-easing) backwards;
   }
 
   .auth-page-main > section > :nth-child(2) {
@@ -269,10 +260,6 @@
 
   .auth-page-main > section > :nth-child(3) {
     animation-delay: 160ms;
-  }
-
-  .auth-brand-gradient ol li {
-    animation: dashboard-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .auth-brand-gradient ol li:nth-child(2) {
@@ -399,22 +386,14 @@
     transform-origin: bottom left;
   }
 
-  .workspace-background main .page-header {
-    animation: section-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  }
-
   .workspace-background main .surface-card,
   .workspace-background main article[class*='rounded']:not(.dashboard-card):not(.roadmap-topic-card) {
     transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease,
       transform 180ms ease, box-shadow 180ms ease;
   }
 
-  .workspace-background main:not(.learning-main-shell) > * {
-    animation: page-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  }
-
   .workspace-background main:not(.learning-main-shell) table tbody tr {
-    animation: table-row-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: page-enter 380ms var(--app-motion-page-easing) backwards;
   }
 
   .workspace-background main:not(.learning-main-shell) table tbody tr:nth-child(2) {
@@ -468,16 +447,6 @@
     transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
   }
 
-  .dashboard-stagger {
-    backface-visibility: hidden;
-    transform-origin: center top;
-    animation: dashboard-card-enter 560ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  }
-
-  .planner-day-column {
-    animation: planner-day-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  }
-
   .progress-fill {
     transition: width 850ms cubic-bezier(0.22, 1, 0.36, 1);
     transform-origin: left center;
@@ -485,7 +454,7 @@
   }
 
   .assessment-question-content {
-    animation: assessment-question-enter 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: page-enter 300ms var(--app-motion-page-easing) both;
   }
 
   .assessment-answer-option {
@@ -615,15 +584,15 @@
   }
 
   .lesson-transition {
-    animation: lesson-transition-enter 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: page-enter 260ms var(--app-motion-page-easing) both;
   }
 
   .lesson-transition .lesson-header {
-    animation: lesson-section-reveal 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: page-enter 360ms var(--app-motion-page-easing) both;
   }
 
   .lesson-transition .lesson-primary-section {
-    animation: lesson-section-reveal 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: page-enter 380ms var(--app-motion-page-easing) both;
   }
 
   .lesson-transition .lesson-section-what {
@@ -755,11 +724,6 @@
     animation: roadmap-path-draw 900ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
   }
 
-  .roadmap-stage-enter,
-  .roadmap-topic-enter {
-    animation: dashboard-enter 480ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  }
-
   .roadmap-milestone {
     transform-origin: center;
     animation: roadmap-milestone-enter 460ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
@@ -838,18 +802,6 @@
     }
   }
 
-  @keyframes section-enter {
-    from {
-      opacity: 0;
-      transform: translateY(12px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
   @keyframes mobile-drawer-enter {
     from {
       opacity: 0.7;
@@ -881,18 +833,6 @@
 
     to {
       opacity: 1;
-    }
-  }
-
-  @keyframes landing-fade-up {
-    from {
-      opacity: 0;
-      transform: translateY(20px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0);
     }
   }
 
@@ -1060,59 +1000,6 @@
     }
   }
 
-  @keyframes dashboard-enter {
-    from {
-      opacity: 0;
-      transform: translateY(18px) scale(0.985);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  @keyframes dashboard-card-enter {
-    from {
-      opacity: 0;
-      transform: perspective(900px) translate3d(0, 28px, 0) rotateX(4deg) scale(0.97);
-    }
-
-    70% {
-      opacity: 1;
-      transform: perspective(900px) translate3d(0, -2px, 0) rotateX(-0.3deg) scale(1.005);
-    }
-
-    to {
-      opacity: 1;
-      transform: perspective(900px) translate3d(0, 0, 0) rotateX(0) scale(1);
-    }
-  }
-
-  @keyframes planner-day-enter {
-    from {
-      opacity: 0;
-      transform: translateY(12px) scale(0.985);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-
-  @keyframes assessment-question-enter {
-    from {
-      opacity: 0.68;
-      transform: translateY(10px) scale(0.99);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-
   @keyframes assessment-answer-select {
     0% {
       box-shadow: 0 0 0 0 color-mix(in srgb, var(--app-primary) 16%, transparent);
@@ -1194,30 +1081,6 @@
     100% {
       opacity: 0;
       transform: translate(var(--confetti-x), var(--confetti-y)) rotate(var(--confetti-rotate)) scale(0.75);
-    }
-  }
-
-  @keyframes lesson-transition-enter {
-    from {
-      opacity: 0;
-      transform: translateY(5px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  @keyframes lesson-section-reveal {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0);
     }
   }
 
@@ -1385,6 +1248,30 @@
     to {
       opacity: 0.68;
       transform: translate3d(-4%, 4%, 0) scale(1.04);
+    }
+  }
+
+  @keyframes roadmap-list-orb-primary {
+    from {
+      opacity: 0.3;
+      transform: translate3d(-10%, 7%, 0) scale(0.88);
+    }
+
+    to {
+      opacity: 0.78;
+      transform: translate3d(8%, -7%, 0) scale(1.08);
+    }
+  }
+
+  @keyframes roadmap-list-orb-secondary {
+    from {
+      opacity: 0.2;
+      transform: translate3d(8%, -6%, 0) scale(0.9);
+    }
+
+    to {
+      opacity: 0.62;
+      transform: translate3d(-8%, 7%, 0) scale(1.08);
     }
   }
 
@@ -1573,7 +1460,7 @@
   }
 
   .landing-hero-enter {
-    animation: landing-fade-up 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: page-enter var(--app-motion-page-duration) var(--app-motion-page-easing) both;
   }
 
   .landing-route[data-landing-reveal-ready='true'] [data-landing-reveal]:not([data-landing-revealed='true']) {
@@ -1582,7 +1469,7 @@
   }
 
   .landing-route [data-landing-revealed='true'] {
-    animation: landing-fade-up 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: page-enter var(--app-motion-page-duration) var(--app-motion-page-easing) both;
   }
 
   .landing-preview-reveal[data-landing-revealed='true'] .landing-preview-progress {
@@ -1591,7 +1478,7 @@
   }
 
   .landing-preview-reveal[data-landing-revealed='true'] .landing-preview-stage {
-    animation: landing-fade-up 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: page-enter var(--app-motion-page-duration) var(--app-motion-page-easing) both;
   }
 
   .landing-preview-reveal[data-landing-revealed='true'] .landing-preview-completion {
@@ -1723,6 +1610,23 @@
     inset: 0;
     overflow: hidden;
     pointer-events: none;
+  }
+
+  .roadmap-list-ambient-layer {
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 auto;
+    height: clamp(18rem, 48vh, 26rem);
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .roadmap-list-ambient-layer .dashboard-ambient-orb-primary {
+    animation: roadmap-list-orb-primary 11s ease-in-out infinite alternate;
+  }
+
+  .roadmap-list-ambient-layer .dashboard-ambient-orb-secondary {
+    animation: roadmap-list-orb-secondary 15s ease-in-out infinite alternate;
   }
 
   .dashboard-ambient-orb {
