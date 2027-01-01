@@ -374,7 +374,7 @@ export function AppShell({
 
         <main
           id="main-content"
-          className={`min-h-0 w-full flex-1 ${showWorkspaceGradient ? 'workspace-gradient' : ''} ${
+          className={`min-h-0 min-w-0 w-full flex-1 ${showWorkspaceGradient ? 'workspace-gradient' : ''} ${
             fullHeightContent
               ? 'overflow-hidden p-0'
               : examMode
@@ -382,6 +382,8 @@ export function AppShell({
               : hasLearningWorkspace
               ? 'learning-main-shell px-3 sm:px-4 lg:px-5'
               : `mx-auto max-w-[1440px] overflow-y-auto overscroll-contain ${
+                  isDashboardPage ? 'xl:overflow-hidden' : ''
+                } ${
                   isDashboardPage
                     ? 'px-4 py-4 sm:px-5 lg:px-6'
                     : 'px-4 py-7 sm:px-6 lg:px-9'
@@ -389,7 +391,7 @@ export function AppShell({
           }`}
         >
           {fullHeightContent ? (
-            <div className="h-full min-h-0 w-full">{children}</div>
+            <div className="h-full min-h-0 min-w-0 w-full">{children}</div>
           ) : hasLearningWorkspace ? (
             <>
               {examMode && examHeader}

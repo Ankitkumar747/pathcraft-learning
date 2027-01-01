@@ -1620,6 +1620,7 @@
   .workspace-gradient {
     position: relative;
     isolation: isolate;
+    overflow-x: clip;
     background-color: var(--app-background);
     background-image:
       radial-gradient(circle at 82% 8%, color-mix(in srgb, var(--app-gradient-indigo) 42%, transparent) 0, transparent 48%),
@@ -1629,7 +1630,7 @@
   .workspace-gradient::before {
     position: absolute;
     z-index: -1;
-    inset: -8% -10%;
+    inset: -8% 0;
     background:
       radial-gradient(ellipse at 24% 18%, color-mix(in srgb, var(--app-gradient-lavender) 28%, transparent) 0, transparent 38%),
       radial-gradient(ellipse at 78% 62%, color-mix(in srgb, var(--app-gradient-blue) 25%, transparent) 0, transparent 42%);

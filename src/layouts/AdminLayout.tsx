@@ -314,7 +314,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
             </span>
           }
         />
-        <main id="main-content" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <main id="main-content" className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
           <div className="mx-auto w-full max-w-[1440px] p-4 py-7 sm:px-6 sm:py-7 lg:px-9">{children}</div>
         </main>
       </div>

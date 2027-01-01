@@ -542,6 +542,7 @@ export function StudentDashboardPage() {
   return (
     <DashboardLayout
       breadcrumb={showRoadmapList ? 'Dashboard / My Roadmaps' : 'Dashboard'}
+      fullHeightContent={showRoadmapList}
       primaryAction={
         !showRoadmapList && (
           <Link
@@ -555,8 +556,10 @@ export function StudentDashboardPage() {
       }
     >
       <div
-        className={`mx-auto flex min-h-full w-full max-w-[1400px] flex-col gap-3 ${
-          showRoadmapList ? '' : 'xl:h-full xl:min-h-0'
+        className={`mx-auto flex min-w-0 w-full max-w-[1400px] flex-col gap-3 ${
+          showRoadmapList
+            ? 'h-full min-h-0 p-4 sm:px-6 lg:px-9'
+            : 'min-h-full xl:h-full xl:min-h-0'
         }`}
       >
         {showRoadmapList ? (
@@ -760,107 +763,109 @@ export function StudentDashboardPage() {
               )}
             </div>
 
-            {loading ? (
-              <LoadingSkeleton rows={3} />
-            ) : error && roadmaps.length === 0 ? (
-              <div className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-400">
-                Roadmaps are unavailable until loading succeeds.
-              </div>
-            ) : roadmaps.length === 0 ? (
-              <section className="rounded-xl border border-dashed border-zinc-300 bg-white px-5 py-8 text-center dark:border-zinc-700 dark:bg-zinc-900/80">
-                <Compass className="mx-auto h-8 w-8 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-                <h2 className="mt-3 text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                  Your learning library is ready
-                </h2>
-                <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
-                  Create a skill roadmap or add your academic syllabus to get started.
-                </p>
-                <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  <Link
-                    to="/create-roadmap/skill"
-                    state={{ from: roadmapListReturnTo }}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                  >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    Create Skill Roadmap
-                  </Link>
-                  <Link
-                    to="/create-roadmap/syllabus"
-                    state={{ from: roadmapListReturnTo }}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-zinc-200 px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                  >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    Create Academic Roadmap
-                  </Link>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              {loading ? (
+                <LoadingSkeleton rows={3} />
+              ) : error && roadmaps.length === 0 ? (
+                <div className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-400">
+                  Roadmaps are unavailable until loading succeeds.
                 </div>
-              </section>
-            ) : sortedRoadmaps.length === 0 ? (
-              <section className="rounded-xl border border-zinc-200 bg-white px-5 py-8 text-center dark:border-zinc-800 dark:bg-zinc-900/80">
-                <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                  {roadmapSearch.trim()
-                    ? 'No matching roadmaps'
-                    : `No ${roadmapModeFilter === 'skill' ? 'skill' : 'academic'} roadmaps yet`}
-                </h2>
-                <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                  {roadmapSearch.trim()
-                    ? 'Try another search or clear the current filters.'
-                    : 'Create a roadmap in this category to add it to your library.'}
-                </p>
-                <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  {roadmapSearch.trim() ? (
-                    <button
-                      type="button"
-                      onClick={() => updateRoadmapListParams({ q: null, mode: null }, false)}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-zinc-200 px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      Reset filters
-                    </button>
-                  ) : (
+              ) : roadmaps.length === 0 ? (
+                <section className="rounded-xl border border-dashed border-zinc-300 bg-white px-5 py-8 text-center dark:border-zinc-700 dark:bg-zinc-900/80">
+                  <Compass className="mx-auto h-8 w-8 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                  <h2 className="mt-3 text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                    Your learning library is ready
+                  </h2>
+                  <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
+                    Create a skill roadmap or add your academic syllabus to get started.
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
                     <Link
-                      to={roadmapModeFilter === 'academic' ? '/create-roadmap/syllabus' : '/create-roadmap/skill'}
+                      to="/create-roadmap/skill"
                       state={{ from: roadmapListReturnTo }}
                       className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                     >
                       <Plus className="h-4 w-4" aria-hidden="true" />
-                      Create {roadmapModeFilter === 'academic' ? 'Academic' : 'Skill'} Roadmap
+                      Create Skill Roadmap
                     </Link>
-                  )}
-                  {roadmapModeFilter && (
-                    <button
-                      type="button"
-                      onClick={() => updateRoadmapListParams({ mode: null }, false)}
-                      className="inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-blue-950/40"
+                    <Link
+                      to="/create-roadmap/syllabus"
+                      state={{ from: roadmapListReturnTo }}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-zinc-200 px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
                     >
-                      View all categories
-                    </button>
-                  )}
-                </div>
-              </section>
-            ) : (
-              <section aria-label="Roadmap results" className="@container">
-                <div
-                  className={
-                    displayMode === 'grid'
-                      ? 'grid grid-cols-1 gap-3 @2xl:grid-cols-2 @4xl:grid-cols-3'
-                      : 'flex flex-col gap-2'
-                  }
-                >
-                  {roadmapTopics.map(({ roadmap, topic }) => (
-                    <RoadmapLibraryCard
-                      key={roadmap.id}
-                      roadmap={roadmap}
-                      topics={topics}
-                      activityByRoadmap={activityByRoadmap}
-                      topic={topic}
-                      displayMode={displayMode}
-                      returnTo={roadmapListReturnTo}
-                      onDelete={() => setDeleteTarget(roadmap)}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      Create Academic Roadmap
+                    </Link>
+                  </div>
+                </section>
+              ) : sortedRoadmaps.length === 0 ? (
+                <section className="rounded-xl border border-zinc-200 bg-white px-5 py-8 text-center dark:border-zinc-800 dark:bg-zinc-900/80">
+                  <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                    {roadmapSearch.trim()
+                      ? 'No matching roadmaps'
+                      : `No ${roadmapModeFilter === 'skill' ? 'skill' : 'academic'} roadmaps yet`}
+                  </h2>
+                  <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                    {roadmapSearch.trim()
+                      ? 'Try another search or clear the current filters.'
+                      : 'Create a roadmap in this category to add it to your library.'}
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    {roadmapSearch.trim() ? (
+                      <button
+                        type="button"
+                        onClick={() => updateRoadmapListParams({ q: null, mode: null }, false)}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-zinc-200 px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        Reset filters
+                      </button>
+                    ) : (
+                      <Link
+                        to={roadmapModeFilter === 'academic' ? '/create-roadmap/syllabus' : '/create-roadmap/skill'}
+                        state={{ from: roadmapListReturnTo }}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      >
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                        Create {roadmapModeFilter === 'academic' ? 'Academic' : 'Skill'} Roadmap
+                      </Link>
+                    )}
+                    {roadmapModeFilter && (
+                      <button
+                        type="button"
+                        onClick={() => updateRoadmapListParams({ mode: null }, false)}
+                        className="inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-blue-950/40"
+                      >
+                        View all categories
+                      </button>
+                    )}
+                  </div>
+                </section>
+              ) : (
+                <section aria-label="Roadmap results" className="@container">
+                  <div
+                    className={
+                      displayMode === 'grid'
+                        ? 'grid grid-cols-1 gap-3 @2xl:grid-cols-2 @4xl:grid-cols-3'
+                        : 'flex flex-col gap-2'
+                    }
+                  >
+                    {roadmapTopics.map(({ roadmap, topic }) => (
+                      <RoadmapLibraryCard
+                        key={roadmap.id}
+                        roadmap={roadmap}
+                        topics={topics}
+                        activityByRoadmap={activityByRoadmap}
+                        topic={topic}
+                        displayMode={displayMode}
+                        returnTo={roadmapListReturnTo}
+                        onDelete={() => setDeleteTarget(roadmap)}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
           </>
         ) : (
           <>
