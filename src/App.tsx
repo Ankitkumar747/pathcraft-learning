@@ -5,6 +5,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { RoadmapCreationDraftProvider } from './context/RoadmapCreationDraftContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoadingSkeleton } from './components/LoadingSkeleton';
+import { SpatialMotionLayer } from './components/spatial/SpatialMotionLayer';
 import { ProtectedRoute } from './routes/ProtectedRoute';
 
 const LandingPage = lazy(() =>
@@ -106,7 +107,7 @@ const AdminReportsPage = lazy(() =>
 
 function RouteLoadingFallback() {
   return (
-    <div className="min-h-screen bg-slate-50 p-8 dark:bg-slate-950">
+    <div className="min-h-screen bg-transparent p-8">
       <div className="mx-auto max-w-4xl">
         <LoadingSkeleton rows={4} />
       </div>
@@ -121,8 +122,11 @@ export default function App() {
         <AuthProvider>
           <RoadmapCreationDraftProvider>
             <BrowserRouter>
-              <Suspense fallback={<RouteLoadingFallback />}>
-                <Routes>
+              <div className="spatial-app-shell spatial-motion-enabled">
+                <SpatialMotionLayer />
+                <div className="spatial-app-content">
+                  <Suspense fallback={<RouteLoadingFallback />}>
+                    <Routes>
               {/* Public Routes */}
               <Route path="/" element={<LandingPage />} />
               <Route path="/login" element={<LoginPage />} />
@@ -279,8 +283,10 @@ export default function App() {
               />
 
               <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
-              </Suspense>
+                    </Routes>
+                  </Suspense>
+                </div>
+              </div>
             </BrowserRouter>
           </RoadmapCreationDraftProvider>
         </AuthProvider>

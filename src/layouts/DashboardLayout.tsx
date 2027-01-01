@@ -19,7 +19,6 @@ import { AIAssistantWidget } from '../components/AIAssistantWidget';
 import { BrandHomeLink } from '../components/BrandHomeLink';
 import { GlobalNavbar } from '../components/GlobalNavbar';
 import { LearnerAccountMenu } from '../components/LearnerAccountMenu';
-import { SpatialMotionLayer } from '../components/spatial/SpatialMotionLayer';
 import type { Roadmap, Subtopic, Topic } from '../types/models';
 import { resolveRouteNavigation } from '../utils/routeNavigation';
 
@@ -92,15 +91,11 @@ export function AppShell({
   const isDashboardPage = location.pathname === '/dashboard';
   const showRoadmapList =
     isDashboardPage && new URLSearchParams(location.search).get('view') === 'roadmaps';
-  const showWorkspaceGradient =
-    (isDashboardPage && !showRoadmapList) ||
-    /^\/create-roadmap(?:\/|$)/.test(location.pathname);
   const showCurrentLearning = isLearningRoute && Boolean(learningContext);
   const learningPanelVisible =
     showCurrentLearning && Boolean(learningPanel) && learningPanelOpen && !focusMode && !tutorOpen;
   const contextualTutorVisible = !examMode && showCurrentLearning && tutorOpen && !focusMode;
   const hasLearningWorkspace = isLearningRoute && Boolean(learningPanel);
-  const spatialMotionEnabled = !examMode && !isLearningRoute;
   const showTutorTrigger =
     !examMode && !isLearningRoute && location.pathname !== '/assistant' && !hideTutorAction;
   const activeSubtopicTitle =
@@ -287,11 +282,8 @@ export function AppShell({
         if (!target || target.startsWith('#')) return;
         if (!navigationGuard(target)) event.preventDefault();
       }}
-      className={`workspace-background motion-page-scope relative isolate flex h-dvh flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex-row ${
-        spatialMotionEnabled ? 'spatial-motion-enabled' : ''
-      }`}
+      className="workspace-background motion-page-scope relative isolate flex h-dvh flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex-row"
     >
-      <SpatialMotionLayer key={spatialMotionEnabled ? 'ambient' : 'interaction'} ambient={spatialMotionEnabled} />
       <a
         href="#main-content"
         className="sr-only fixed left-4 top-4 z-[100] rounded-lg bg-white px-4 py-2 text-sm font-semibold text-blue-700 shadow-lg focus:not-sr-only dark:bg-zinc-900 dark:text-blue-300"
@@ -379,7 +371,7 @@ export function AppShell({
 
         <main
           id="main-content"
-          className={`min-h-0 min-w-0 w-full flex-1 ${showWorkspaceGradient ? 'workspace-gradient' : ''} ${
+          className={`min-h-0 min-w-0 w-full flex-1 ${
             fullHeightContent
               ? 'overflow-hidden p-0'
               : examMode

@@ -9,7 +9,6 @@ import {
 } from '../components/AuthLayout';
 import { BrandHomeLink } from '../components/BrandHomeLink';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
-import { SpatialMotionLayer } from '../components/spatial/SpatialMotionLayer';
 import { useAuth } from '../context/AuthContext';
 import { formatFriendlyError } from '../utils/errorFormat';
 import { isRouteWithinPath, resolveSafeReturnRoute } from '../utils/routeNavigation';
@@ -121,8 +120,7 @@ export function AdminLoginPage() {
   };
 
   return (
-    <div className="auth-page-shell spatial-motion-enabled relative isolate flex min-h-dvh flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-      <SpatialMotionLayer />
+    <div className="auth-page-shell relative isolate flex min-h-dvh flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       <a
         href="#admin-login-main"
         className="sr-only z-[100] rounded-lg bg-white px-3 py-2 text-sm font-semibold text-indigo-700 focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline focus:outline-2 focus:outline-indigo-600"

@@ -22,7 +22,6 @@ import {
 } from 'lucide-react';
 import { AppearanceControl } from '../components/AppearanceControl';
 import { BrandHomeLink } from '../components/BrandHomeLink';
-import { SpatialMotionLayer } from '../components/spatial/SpatialMotionLayer';
 import { MOTION_VARIANTS, REDUCED_MOTION_QUERY } from '../motion/motion';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -278,9 +277,8 @@ export function LandingPage() {
   return (
     <div
       ref={landingPageRef}
-      className={`landing-route ${MOTION_VARIANTS.page} motion-page-scope spatial-motion-enabled relative isolate min-h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100`}
+      className={`landing-route ${MOTION_VARIANTS.page} motion-page-scope relative isolate min-h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100`}
     >
-      <SpatialMotionLayer />
       <a
         href="#main-content"
         className="sr-only z-[100] rounded-lg bg-white px-3 py-2 text-sm font-semibold text-indigo-700 focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline focus:outline-2 focus:outline-indigo-600"
@@ -403,10 +401,6 @@ export function LandingPage() {
 
       <main id="main-content" tabIndex={-1} className="relative z-10">
         <section className="landing-hero-gradient border-b border-zinc-200 dark:border-zinc-800">
-          <span aria-hidden="true" className="landing-hero-orbit" />
-          <span aria-hidden="true" className="landing-hero-orbit landing-hero-orbit-secondary" />
-          <span aria-hidden="true" className="landing-hero-particle landing-hero-particle-one" />
-          <span aria-hidden="true" className="landing-hero-particle landing-hero-particle-two" />
           <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-2 lg:gap-14 lg:py-20">
             <div className="max-w-2xl">
               <p className="landing-hero-enter inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200" data-motion-index="0">

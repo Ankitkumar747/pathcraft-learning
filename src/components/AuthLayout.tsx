@@ -3,7 +3,6 @@ import { ArrowLeft, BookOpenCheck, Compass, Eye, EyeOff, Flag, Route, Target } f
 import { Link } from 'react-router-dom';
 import { AppearanceControl } from './AppearanceControl';
 import { BrandHomeLink } from './BrandHomeLink';
-import { SpatialMotionLayer } from './spatial/SpatialMotionLayer';
 import { usePageMetadata } from '../utils/pageMetadata';
 import { MOTION_VARIANTS } from '../motion/motion';
 
@@ -28,8 +27,7 @@ export function AuthLayout({
   usePageMetadata(`${pageTitle} | PathCraft Learning`, description);
 
   return (
-    <div className="auth-page-shell motion-page-scope spatial-motion-enabled relative isolate min-h-dvh bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-      <SpatialMotionLayer />
+    <div className="auth-page-shell motion-page-scope relative isolate min-h-dvh bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
       <a
         href="#auth-main-content"
         className="sr-only z-[100] rounded-lg bg-white px-3 py-2 text-sm font-semibold text-indigo-700 focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline focus:outline-2 focus:outline-indigo-600"

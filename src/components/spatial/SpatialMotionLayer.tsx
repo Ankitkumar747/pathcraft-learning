@@ -11,7 +11,7 @@ import { createSpatialRenderer, disposeSpatialScene, readThemeColor, useSpatialS
 const DESKTOP_PARTICLE_COUNT = 210;
 const MOBILE_PARTICLE_COUNT = 95;
 
-export function SpatialMotionLayer({ ambient = true }: { ambient?: boolean }) {
+export function SpatialMotionLayer() {
   const layerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -24,36 +24,8 @@ export function SpatialMotionLayer({ ambient = true }: { ambient?: boolean }) {
     const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
     const cardTiltMax = readMotionIntensity('card-tilt');
     const magneticLimit = readMotionIntensity('magnetic-limit');
-    const scope = layer.closest('.spatial-motion-enabled');
-    const content = scope?.querySelector<HTMLElement>('main');
-    if (!scope || !content) return;
-
-    // Keep the foreground scene inside the actual content viewport, not behind its cards or over navigation.
-    let boundsFrame = 0;
-    const syncBounds = () => {
-      boundsFrame = 0;
-      const bounds = content.getBoundingClientRect();
-      const left = Math.max(0, bounds.left);
-      const top = Math.max(0, bounds.top);
-      const right = Math.min(window.innerWidth, bounds.right);
-      const bottom = Math.min(window.innerHeight, bounds.bottom);
-      layer.style.setProperty('--spatial-content-left', `${left}px`);
-      layer.style.setProperty('--spatial-content-top', `${top}px`);
-      layer.style.setProperty('--spatial-content-width', `${Math.max(0, right - left)}px`);
-      layer.style.setProperty('--spatial-content-height', `${Math.max(0, bottom - top)}px`);
-    };
-    const queueBounds = () => {
-      if (!boundsFrame) boundsFrame = requestAnimationFrame(syncBounds);
-    };
-    if (ambient) syncBounds();
-    const resizeObserver = !ambient || typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(queueBounds);
-    resizeObserver?.observe(content);
-    resizeObserver?.observe(scope);
-    if (ambient) {
-      window.addEventListener('resize', queueBounds, { passive: true });
-      window.addEventListener('scroll', queueBounds, { passive: true, capture: true });
-      scope.addEventListener('animationend', queueBounds);
-    }
+    const scope = layer.closest('.spatial-app-shell');
+    if (!scope) return;
     let activeCard: HTMLElement | null = null;
     let activeButton: HTMLElement | null = null;
 
@@ -80,12 +52,10 @@ export function SpatialMotionLayer({ ambient = true }: { ambient?: boolean }) {
         clearButton();
         return;
       }
-      if (ambient) {
-        const bounds = layer.getBoundingClientRect();
-        spotlight.style.left = `${event.clientX - bounds.left}px`;
-        spotlight.style.top = `${event.clientY - bounds.top}px`;
-        spotlight.classList.toggle('spatial-cursor-spotlight-visible', content.contains(target));
-      }
+      const bounds = layer.getBoundingClientRect();
+      spotlight.style.left = `${event.clientX - bounds.left}px`;
+      spotlight.style.top = `${event.clientY - bounds.top}px`;
+      spotlight.classList.add('spatial-cursor-spotlight-visible');
 
       const card = target.closest<HTMLElement>('[data-spatial-card], .dashboard-card, .surface-card, .lesson-resource-row');
       if (card !== activeCard) {
@@ -149,15 +119,10 @@ export function SpatialMotionLayer({ ambient = true }: { ambient?: boolean }) {
       reducedMotion.removeEventListener('change', handleReducedMotion);
       finePointer.removeEventListener('change', handleReducedMotion);
       window.removeEventListener('blur', clearPointer);
-      window.removeEventListener('resize', queueBounds);
-      window.removeEventListener('scroll', queueBounds, true);
-      scope.removeEventListener('animationend', queueBounds);
-      resizeObserver?.disconnect();
-      if (boundsFrame) cancelAnimationFrame(boundsFrame);
       clearCard();
       clearButton();
     };
-  }, [ambient]);
+  }, []);
 
   const ready = useSpatialScene(canvasRef, (THREE, canvas) => {
     const renderer = createSpatialRenderer(THREE, canvas);

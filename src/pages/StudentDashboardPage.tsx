@@ -573,7 +573,7 @@ export function StudentDashboardPage() {
                       <p className="text-xs text-zinc-500 dark:text-zinc-400">{item.label}</p>
                       <p className="mt-0.5 text-lg font-semibold leading-5 tabular-nums text-zinc-950 dark:text-white">
                         {loading ? (
-                          <span className="inline-block h-5 w-8 motion-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
+                          <span className="skeleton-shimmer inline-block h-5 w-8 rounded bg-zinc-200 dark:bg-zinc-700" />
                         ) : (
                           <CountUpValue value={String(item.count)} />
                         )}

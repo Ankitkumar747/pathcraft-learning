@@ -19,7 +19,6 @@ import { BrandHomeLink } from '../components/BrandHomeLink';
 import { AppearanceControl } from '../components/AppearanceControl';
 import { GlobalNavbar } from '../components/GlobalNavbar';
 import { IconButton } from '../components/PagePrimitives';
-import { SpatialMotionLayer } from '../components/spatial/SpatialMotionLayer';
 import { resolveRouteNavigation } from '../utils/routeNavigation';
 
 interface AdminLayoutProps {
@@ -234,7 +233,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
             onClick={() => void handleLogout()}
             className="shrink-0 text-zinc-400 hover:text-red-600 dark:text-zinc-500 dark:hover:text-red-400"
           >
-            <LogOut className={`h-4 w-4 ${loggingOut ? 'motion-pulse' : ''}`} />
+            <LogOut className="h-4 w-4" />
           </IconButton>
         </div>
         <AppearanceControl collapsed={isCollapsed} />
@@ -246,8 +245,7 @@ export function AdminLayout({ children, breadcrumb }: AdminLayoutProps) {
   const routeNavigation = resolveRouteNavigation(location, breadcrumb);
 
   return (
-    <div className="workspace-background motion-page-scope spatial-motion-enabled relative isolate flex h-dvh overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <SpatialMotionLayer />
+    <div className="workspace-background motion-page-scope relative isolate flex h-dvh overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <a
         href="#main-content"
         className="sr-only fixed left-4 top-4 z-[100] rounded-lg bg-white px-4 py-2 text-sm font-semibold text-blue-700 shadow-lg focus:not-sr-only dark:bg-zinc-900 dark:text-blue-300"

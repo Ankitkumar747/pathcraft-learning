@@ -79,16 +79,12 @@ export function TutorAvatar3D({
         pointerY = y;
       },
       themeChanged: updateTheme,
-      render(time, reducedMotion) {
+      render(_time, reducedMotion) {
         if (reducedMotion) {
           head.rotation.set(0, 0, 0);
-          head.position.y = 0;
         } else {
-          const seconds = time * 0.001;
           head.rotation.y += (pointerX * MOTION_INTENSITY.scene.tutorPointerYaw - head.rotation.y) * 0.08;
           head.rotation.x += (-pointerY * MOTION_INTENSITY.scene.tutorPointerPitch - head.rotation.x) * 0.08;
-          head.position.y = Math.sin(seconds * MOTION_INTENSITY.scene.tutorFloatSpeed) * MOTION_INTENSITY.scene.tutorFloat;
-          halo.rotation.z = seconds * MOTION_INTENSITY.scene.tutorHaloRotation;
         }
         renderer.render(scene, camera);
       },
@@ -100,7 +96,7 @@ export function TutorAvatar3D({
 
   return (
     <span
-      className={`spatial-tutor-avatar${ready ? ' spatial-tutor-avatar-ready' : ''}${animate ? ' spatial-tutor-avatar-animated' : ''} ${className}`}
+      className={`spatial-tutor-avatar${ready ? ' spatial-tutor-avatar-ready' : ''} ${className}`}
       style={{ width: size, height: size }}
       aria-hidden="true"
     >

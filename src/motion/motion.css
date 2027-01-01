@@ -22,22 +22,13 @@
   --motion-duration-celebration: 900ms;
   --motion-duration-skeleton: 1.3s;
   --motion-duration-spinner: 1s;
-  --motion-duration-pulse: 2s;
-  --motion-duration-dot: 3.8s;
-  --motion-duration-particle: 5.8s;
-  --motion-duration-particle-secondary: 7.2s;
-  --motion-duration-preview: 9s;
-  --motion-duration-landing-gradient: 20s;
-  --motion-duration-workspace-gradient: 22s;
-  --motion-duration-auth-gradient: 24s;
-  --motion-duration-secondary-gradient: 26s;
-  --motion-duration-orbit: 38s;
-  --motion-duration-orbit-secondary: 54s;
+  --motion-duration-spatial-fallback: 22s;
+  --motion-duration-spatial-gradient-fallback: 26s;
+  --motion-duration-spatial-orbit: 38s;
+  --motion-duration-spatial-orbit-secondary: 54s;
   --motion-stagger-step: 45ms;
   --motion-delay-feedback: 100ms;
   --motion-delay-roadmap-path: 120ms;
-  --motion-delay-preview: 650ms;
-  --motion-phase-secondary: -1.8s;
   --motion-easing-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-easing-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
   --motion-easing-celebration: cubic-bezier(0.16, 0.7, 0.3, 1);
@@ -83,10 +74,6 @@
 }
 @keyframes motion-spin {
   to { transform: rotate(360deg); }
-}
-
-@keyframes motion-pulse {
-  50% { opacity: 0.5; }
 }
 
 body {
@@ -360,74 +347,6 @@ dialog[open]::backdrop {
 
     to {
       opacity: 1;
-    }
-  }
-
-  @keyframes landing-gradient-drift {
-    0%,
-    100% {
-      transform: translate3d(-3.5%, -1.5%, 0) scale(0.97);
-    }
-
-    50% {
-      transform: translate3d(3.5%, 1.5%, 0) scale(1.06);
-    }
-  }
-
-  @keyframes landing-preview-float {
-    0%,
-    100% {
-      transform: translateY(0) rotate(0deg);
-    }
-
-    50% {
-      transform: translateY(-8px) rotate(0.35deg);
-    }
-  }
-
-  @keyframes landing-orbit-drift {
-    from {
-      transform: translate3d(-2%, -0.5%, 0) rotate(-17deg);
-    }
-
-    to {
-      transform: translate3d(2%, 1%, 0) rotate(-12deg);
-    }
-  }
-
-  @keyframes landing-orbit-drift-secondary {
-    from {
-      transform: translate3d(1.5%, 0.5%, 0) rotate(21deg);
-    }
-
-    to {
-      transform: translate3d(-2%, -1%, 0) rotate(16deg);
-    }
-  }
-
-  @keyframes orbit-dot-glow {
-    0%,
-    100% {
-      opacity: 0.78;
-      transform: scale(0.82);
-    }
-
-    50% {
-      opacity: 1;
-      transform: scale(1.18);
-    }
-  }
-
-  @keyframes landing-particle-float {
-    0%,
-    100% {
-      opacity: 0.68;
-      transform: translate3d(0, 0, 0) scale(0.82);
-    }
-
-    50% {
-      opacity: 1;
-      transform: translate3d(8px, -16px, 0) scale(1.2);
     }
   }
 
@@ -742,28 +661,6 @@ dialog[open]::backdrop {
     }
   }
 
-  @keyframes workspace-ambient-drift {
-    0% {
-      opacity: 0.56;
-      transform: translate3d(-2.5%, -1%, 0) scale(0.96);
-    }
-
-    100% {
-      opacity: 1;
-      transform: translate3d(2.5%, 1%, 0) scale(1.06);
-    }
-  }
-
-  @keyframes auth-ambient-drift {
-    0% {
-      transform: translate3d(-2.5%, -1%, 0) scale(0.96);
-    }
-
-    100% {
-      transform: translate3d(2.5%, 1.5%, 0) scale(1.05);
-    }
-  }
-
   @keyframes roadmap-checkmark {
     0% {
       opacity: 0;
@@ -815,31 +712,6 @@ dialog[open]::backdrop {
     }
   }
 
-  .landing-hero-gradient::after {
-    animation: landing-gradient-drift var(--motion-duration-landing-gradient) var(--motion-easing-smooth) infinite;
-}
-
-  .landing-hero-orbit {
-    animation: landing-orbit-drift var(--motion-duration-landing-gradient) var(--motion-easing-smooth) infinite alternate;
-}
-
-  .landing-hero-orbit::after {
-    animation: orbit-dot-glow var(--motion-duration-dot) var(--motion-easing-smooth) infinite;
-}
-
-  .landing-hero-orbit-secondary {
-    animation: landing-orbit-drift-secondary var(--motion-duration-secondary-gradient) var(--motion-easing-smooth) infinite alternate;
-}
-
-  .landing-hero-particle {
-    animation: landing-particle-float var(--motion-duration-particle) var(--motion-easing-smooth) infinite;
-}
-
-  .landing-hero-particle-two {
-    animation-delay: var(--motion-phase-secondary);
-    animation-duration: var(--motion-duration-particle-secondary);
-}
-
   .landing-hero-enter {
     animation: page-enter var(--motion-duration-page) var(--motion-easing-emphasized) both;
 }
@@ -866,10 +738,6 @@ dialog[open]::backdrop {
     animation: landing-checkmark-pop var(--motion-duration-page) var(--motion-easing-soft) var(--motion-delay-feedback) both;
 }
 
-  .landing-product-preview {
-    animation: landing-preview-float var(--motion-duration-preview) var(--motion-easing-smooth) var(--motion-delay-preview) infinite;
-}
-
   .landing-nav-link {
     transition: color var(--motion-duration-fast) var(--motion-easing-standard);
 }
@@ -889,20 +757,12 @@ dialog[open]::backdrop {
     animation: landing-mobile-menu-enter var(--motion-duration-standard) var(--motion-easing-emphasized) both;
 }
 
-  .auth-brand-gradient::after {
-    animation: auth-ambient-drift var(--motion-duration-auth-gradient) var(--motion-easing-smooth) infinite alternate;
-}
-
-  .workspace-gradient::before {
-    animation: workspace-ambient-drift var(--motion-duration-workspace-gradient) var(--motion-easing-smooth) infinite alternate;
-}
-
   .spatial-motion-layer {
     transition: opacity var(--motion-duration-interaction) var(--motion-easing-standard);
 }
 
   .spatial-ambient-fallback {
-    animation: spatial-gradient-drift var(--motion-duration-secondary-gradient) var(--motion-easing-smooth) infinite alternate;
+    animation: spatial-gradient-drift var(--motion-duration-spatial-gradient-fallback) var(--motion-easing-smooth) infinite alternate;
 }
 
   .spatial-cursor-spotlight {
@@ -918,15 +778,15 @@ dialog[open]::backdrop {
 }
 
   .spatial-fallback-field {
-    animation: spatial-gradient-drift var(--motion-duration-workspace-gradient) var(--motion-easing-smooth) infinite alternate;
+    animation: spatial-gradient-drift var(--motion-duration-spatial-fallback) var(--motion-easing-smooth) infinite alternate;
 }
 
   .spatial-fallback-field span {
-    animation: spatial-orbit var(--motion-duration-orbit) var(--motion-easing-linear) infinite;
+    animation: spatial-orbit var(--motion-duration-spatial-orbit) var(--motion-easing-linear) infinite;
 }
 
   .spatial-fallback-field span + span {
-    animation-duration: var(--motion-duration-orbit-secondary);
+    animation-duration: var(--motion-duration-spatial-orbit-secondary);
     animation-direction: reverse;
 }
 
@@ -948,15 +808,6 @@ dialog[open]::backdrop {
   .spatial-progress-fallback circle {
     transition: stroke-dashoffset var(--motion-duration-data) var(--motion-easing-emphasized);
 }
-
-  .spatial-tutor-avatar-animated:not(.spatial-tutor-avatar-ready) .spatial-tutor-avatar-fallback svg {
-    animation: spatial-avatar-float var(--motion-duration-dot) var(--motion-easing-smooth) infinite alternate;
-}
-
-  @keyframes spatial-avatar-float {
-    from { transform: translateY(-2px); }
-    to { transform: translateY(2px); }
-  }
 
   @keyframes spatial-gradient-drift {
     from { transform: translate3d(-1.5%, -1%, 0) scale(1); }
@@ -988,10 +839,6 @@ textarea[aria-invalid='true'] {
 
 .motion-spinner {
   animation: motion-spin var(--motion-duration-spinner) var(--motion-easing-linear) infinite;
-}
-
-.motion-pulse {
-  animation: motion-pulse var(--motion-duration-pulse) var(--motion-easing-smooth) infinite;
 }
 
 .motion-page-stagger > * {
@@ -1150,6 +997,50 @@ dialog[open] {
   pointer-events: none;
 }
 
+.spatial-app-content > :is(.landing-route, .workspace-background, .auth-page-shell),
+.spatial-app-content .workspace-background main,
+.spatial-app-content .landing-hero-gradient {
+  background-color: transparent;
+  background-image: none;
+}
+
+.spatial-app-content .auth-brand-gradient {
+  background-color: var(--app-glass-surface);
+  backdrop-filter: blur(16px) saturate(120%);
+}
+
+.spatial-app-content .workspace-background > aside,
+.spatial-app-content .workspace-background > div > header,
+.spatial-app-content .landing-route > header,
+.spatial-app-content .auth-page-header,
+.spatial-app-content .workspace-mobile-drawer {
+  background-color: var(--app-glass-raised);
+  backdrop-filter: blur(16px) saturate(120%);
+}
+
+.spatial-app-content :is(
+  .dashboard-card,
+  .surface-card,
+  .roadmap-topic-card,
+  .planner-day-column,
+  .assessment-question-card,
+  [data-spatial-card='panel'],
+  [class~='rounded-xl'][class~='border'][class~='bg-white'],
+  [class~='rounded-2xl'][class~='border'][class~='bg-white'],
+  [class~='rounded-xl'][class~='border'][class~='bg-white/80']
+):not(button):not(input):not(select):not(textarea) {
+  background-color: var(--app-glass-surface);
+  backdrop-filter: blur(12px) saturate(115%);
+}
+
+.spatial-app-content .dashboard-card[class*='bg-gradient'] {
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--app-primary) 8%, transparent),
+    transparent
+  );
+}
+
 @media (hover: hover) {
   .motion-card--stat:hover,
   .motion-card--content:hover,
@@ -1241,25 +1132,15 @@ button:active:not(:disabled):not([class~='inset-0']) {
     scroll-behavior: auto !important;
   }
 
-  .landing-hero-gradient::after,
-  .landing-hero-orbit,
-  .landing-hero-orbit::after,
-  .landing-hero-orbit-secondary,
-  .landing-hero-particle,
-  .landing-product-preview,
-  .auth-brand-gradient::after,
-  .workspace-gradient::before,
   .spatial-ambient-fallback,
   .spatial-fallback-field,
   .spatial-fallback-field span,
-  .spatial-tutor-avatar-animated:not(.spatial-tutor-avatar-ready) .spatial-tutor-avatar-fallback svg,
   .motion-ambient,
   .motion-spinner,
-  .motion-pulse {
+  .skeleton-shimmer {
     animation: none !important;
   }
 
-  .spatial-motion-layer,
   .spatial-cursor-spotlight {
     display: none !important;
   }

@@ -36,18 +36,8 @@ export const MOTION_INTENSITY = {
     ambientWireRotationY: 0.0009,
     ambientWireFloat: 0.16,
     ambientWireFloatSpeed: 0.28,
-    roadmapCoreRotation: 0.22,
-    roadmapCoreNod: 0.09,
-    roadmapCoreNodSpeed: 0.32,
-    roadmapArcRotation: 0.07,
-    roadmapOrbitRotation: 0.1,
-    roadmapFloat: 0.025,
-    roadmapFloatSpeed: 0.7,
     tutorPointerYaw: 0.22,
     tutorPointerPitch: 0.15,
-    tutorFloat: 0.055,
-    tutorFloatSpeed: 1.2,
-    tutorHaloRotation: 0.18,
   },
 } as const;
 

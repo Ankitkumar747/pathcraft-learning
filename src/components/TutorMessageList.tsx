@@ -104,7 +104,7 @@ export function TutorMessageList({
           {sending && (
             <div role="status" aria-label="AI Tutor is thinking" className="flex items-center gap-2 text-sm text-zinc-500">
               <Bot className="h-4 w-4 text-indigo-600" />
-              <span className="motion-pulse">Thinking...</span>
+              <span>Thinking...</span>
             </div>
           )}
         </div>

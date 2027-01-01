@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Zap } from 'lucide-react';
-import { animateMotionValue, MOTION_INTENSITY } from '../../motion/motion';
+import { animateMotionValue } from '../../motion/motion';
 import { createSpatialRenderer, disposeSpatialScene, readThemeColor, useSpatialScene } from './threeScene';
 
 interface RoadmapProgressSceneProps {
@@ -125,7 +125,7 @@ export function RoadmapProgressScene({
         group.rotation.x = -y * 0.13;
       },
       themeChanged: updateTheme,
-      render(time, reducedMotion) {
+      render() {
         const snapshot = values.current;
         const ratio = Math.max(0, Math.min(1, snapshot.progress / 100));
         if (Math.abs(ratio - lastRatio) > 0.005) {
@@ -153,14 +153,6 @@ export function RoadmapProgressScene({
           material.emissiveIntensity = isComplete ? 0.5 : 0.08;
         });
 
-        if (!reducedMotion) {
-          const seconds = time * 0.001;
-          core.rotation.y = seconds * MOTION_INTENSITY.scene.roadmapCoreRotation;
-          core.rotation.x = Math.sin(seconds * MOTION_INTENSITY.scene.roadmapCoreNodSpeed) * MOTION_INTENSITY.scene.roadmapCoreNod;
-          progressArc.rotation.z = -Math.PI / 2 + seconds * MOTION_INTENSITY.scene.roadmapArcRotation;
-          milestoneOrbit.rotation.z = seconds * MOTION_INTENSITY.scene.roadmapOrbitRotation;
-          group.position.y = Math.sin(seconds * MOTION_INTENSITY.scene.roadmapFloatSpeed) * MOTION_INTENSITY.scene.roadmapFloat;
-        }
         renderer.render(scene, camera);
       },
       dispose() {
